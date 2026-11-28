@@ -9,6 +9,7 @@ refuses any field that is not listed here.
 {
   "commit": "33df8b3b4b18c9da693fe1742e4a01f738e0be02",
   "dirty": false,
+  "ref": "origin/main",
   "scope": { "kind": "repository" },
   "status": "complete",
   "ran_target_code": false,
@@ -17,21 +18,27 @@ refuses any field that is not listed here.
   "gaps": [
     { "area": "src/routes/admin.js", "reason": "Not read in this run." }
   ],
-  "hardening": ["Password hashes use a fast hash with no salt."]
+  "hardening": ["Password hashes use a fast hash with no salt."],
+  "actors": [
+    "The owner is the only person with write access.",
+    "Dependabot opens pull requests, and patch updates merge on their own."
+  ]
 }
 ```
 
 | Field             | Rule                                                                                                         |
 | ----------------- | ------------------------------------------------------------------------------------------------------------ |
 | `commit`          | The full commit from `git rev-parse HEAD`, 40 characters                                                     |
-| `dirty`           | `true` when `git status --porcelain` printed anything. The review then read a clone at the commit            |
+| `dirty`           | `true` when `git status --porcelain` printed anything and `HEAD` was reviewed. The review then read a clone  |
+| `ref`             | Optional. The ref that was reviewed, such as `origin/main`, when the request named one                       |
 | `scope`           | `{"kind": "repository"}`, `{"kind": "paths", "paths": [...]}` or `{"kind": "diff", "base": "<full commit>"}` |
 | `status`          | `complete`, or `incomplete` with an `incomplete_reason`                                                      |
 | `ran_target_code` | `true` if any agent ran the target's code. Then add `isolation`, as the request gave it                      |
 | `reviewed_paths`  | Every file that was read, relative to the repository. Never empty                                            |
 | `candidates`      | The fingerprint of every candidate the hunt produced, written before verification                            |
 | `gaps`            | Parts in scope that were not read, or leads that were not followed, each with a reason                       |
-| `hardening`       | Weak practice with no crossed boundary. These are notes and never records                                    |
+| `hardening`       | Weak practice with no crossed boundary, from the hunt and the verifiers. These are notes and never records   |
+| `actors`          | Optional. Who can change the repository and run its automation, as short lines                               |
 
 ## `findings.json`
 

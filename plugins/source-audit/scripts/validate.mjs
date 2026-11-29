@@ -160,6 +160,18 @@ export function checkRun(run) {
   if (typeof run.dirty !== "boolean") {
     bad("dirty", "set it to true or false, from `git status --porcelain`");
   }
+  if (run.ref !== undefined && !isText(run.ref)) {
+    bad("ref", "write the ref that was reviewed as text, or leave it out");
+  }
+  if (
+    run.actors !== undefined &&
+    !(Array.isArray(run.actors) && run.actors.every(isText))
+  ) {
+    bad(
+      "actors",
+      "make it a list of who can change the repository and run its automation, or leave it out",
+    );
+  }
   if (
     !isObject(run.scope) ||
     !["repository", "paths", "diff"].includes(run.scope.kind)

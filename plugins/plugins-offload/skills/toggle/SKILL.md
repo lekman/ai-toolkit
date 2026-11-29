@@ -28,8 +28,9 @@ short, such as `understand-anything`, or the full id, such as
 claude plugin list --json
 ```
 
-Find the entries whose `id` starts with the name, followed by `@`. Use only
-the entries with `"scope": "user"`.
+Use only the entries with `"scope": "user"`. When the name holds an `@`, it
+is a full id, so find the entry whose `id` equals it. Otherwise find the
+entries whose `id` starts with the name, followed by `@`.
 
 - **No entry**: the plugin is not installed. Say so and stop. Do not install
   it.

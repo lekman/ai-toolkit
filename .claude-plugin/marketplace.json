@@ -129,7 +129,7 @@
     {
       "name": "plugins-offload",
       "source": "./plugins/plugins-offload",
-      "description": "Find the plugins and skills you have stopped using and turn off the ones you choose: joins Claude Code's own record of when each skill was last used with your enabled plugins and your own skills, lists what has gone unused for a number of days, and disables a plugin only after you say yes",
+      "description": "Find the plugins and skills you have stopped using and turn off the ones you choose: joins Claude Code's own record of when each skill was last used with your enabled plugins and your own skills, lists what has gone unused for a number of days, and disables a plugin only after you say yes; turns a plugin on for the work that needs it and off again afterwards",
       "category": "workflow",
       "tags": ["plugins", "skills", "context", "usage", "cleanup"]
     },

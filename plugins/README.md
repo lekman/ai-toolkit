@@ -139,14 +139,16 @@ Then invoke a skill, for example `/git:commit`.
   proposes changes without applying them. A Bun script does the validation,
   the grouping and the arithmetic. See
   [skill-feedback/README.md](skill-feedback/README.md).
-- **plugins-offload**, [review](plugins-offload/skills/review/SKILL.md): find
+- **plugins-offload**, [review](plugins-offload/skills/review/SKILL.md) and
+  [toggle](plugins-offload/skills/toggle/SKILL.md): find
   the plugins and skills you have stopped using and turn off the ones you
   choose. Claude Code records when each skill was last used. A script joins
   that record with your enabled plugins and your own skills and lists what has
   gone unused for a number of days. It marks a plugin whose hooks, agents or
   MCP server may still be in use, and the skill disables a plugin only after
-  you say yes. The script is TypeScript bundled to one file that runs under
-  Node. See [plugins-offload/README.md](plugins-offload/README.md).
+  you say yes. The toggle turns a plugin you need now and then on for that
+  work and off again afterwards. The script is TypeScript bundled to one file
+  that runs under Node. See [plugins-offload/README.md](plugins-offload/README.md).
 - **tone**, [write](tone/skills/write/SKILL.md): the house documentation
   tone for markdown, Word, PDF, and HTML deliverables: plain language, banned
   filler and empty modifiers, UK English, title case headings, and export-safe

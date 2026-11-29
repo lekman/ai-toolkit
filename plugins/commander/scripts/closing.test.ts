@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { hasClosing, lastReply, REASON, verdict } from "./closing.ts";
+
+const quick = { times: 2, waitMs: 20 };
 
 const dir = mkdtempSync(join(tmpdir(), "closing-"));
 
@@ -32,18 +34,18 @@ function transcript(...lines: string[]): string {
 const herdr = { HC_TERMINAL_ID: "t3" };
 
 describe("hasClosing", () => {
-  it("accepts a To do heading in its usual forms", () => {
+  it("accepts a To do heading in its usual forms", async () => {
     expect(hasClosing("Merged.\n\n**To do**\n1. Approve #4.")).toBe(true);
     expect(hasClosing("## To do\n1. Restart the app.")).toBe(true);
     expect(hasClosing("To do: 1. merge it")).toBe(true);
   });
 
-  it("accepts Nothing for you", () => {
+  it("accepts Nothing for you", async () => {
     expect(hasClosing("Merged and deployed.\n\nNothing for you.")).toBe(true);
     expect(hasClosing("**Nothing for you.**")).toBe(true);
   });
 
-  it("counts only a closing at the end", () => {
+  it("counts only a closing at the end", async () => {
     expect(hasClosing("Nothing for you.\n\nPlease approve the release.")).toBe(
       false,
     );
@@ -55,7 +57,7 @@ describe("hasClosing", () => {
     );
   });
 
-  it("refuses prose that hides the ask", () => {
+  it("refuses prose that hides the ask", async () => {
     expect(
       hasClosing("If the console is open there, quit and reopen that one too."),
     ).toBe(false);
@@ -65,7 +67,7 @@ describe("hasClosing", () => {
 });
 
 describe("lastReply", () => {
-  it("joins the reply's text after the last thing typed, across tool calls", () => {
+  it("joins the reply's text after the last thing typed, across tool calls", async () => {
     expect(
       lastReply([
         typed("go"),
@@ -81,18 +83,22 @@ describe("lastReply", () => {
 });
 
 describe("verdict", () => {
-  it("blocks a reply without a closing, once, in a Herdr terminal", () => {
+  it("blocks a reply without a closing, once, in a Herdr terminal", async () => {
     const path = transcript(typed("go"), said("I merged it."));
-    expect(verdict({ transcript_path: path }, herdr)).toEqual({
+    expect(await verdict({ transcript_path: path }, herdr, quick)).toEqual({
       decision: "block",
       reason: REASON,
     });
     expect(
-      verdict({ transcript_path: path, stop_hook_active: true }, herdr),
+      await verdict(
+        { transcript_path: path, stop_hook_active: true },
+        herdr,
+        quick,
+      ),
     ).toBeNull();
   });
 
-  it("blocks when the closing came before a tool call and the end has none", () => {
+  it("blocks when the closing came before a tool call and the end has none", async () => {
     const path = transcript(
       typed("go"),
       said("Nothing for you."),
@@ -100,25 +106,64 @@ describe("verdict", () => {
       toolResult,
       said("Please approve the release."),
     );
-    expect(verdict({ transcript_path: path }, herdr)?.decision).toBe("block");
+    expect(
+      (await verdict({ transcript_path: path }, herdr, quick))?.decision,
+    ).toBe("block");
   });
 
-  it("lets a closed reply through", () => {
+  it("lets a closed reply through", async () => {
     const path = transcript(
       typed("go"),
       said("Merged.\n\n**To do**\n1. Approve #4."),
     );
-    expect(verdict({ transcript_path: path }, herdr)).toBeNull();
+    expect(await verdict({ transcript_path: path }, herdr, quick)).toBeNull();
   });
 
-  it("does nothing outside Herdr, when turned off, or without a transcript", () => {
+  it("does nothing outside Herdr, when turned off, or without a transcript", async () => {
     const path = transcript(typed("go"), said("I merged it."));
-    expect(verdict({ transcript_path: path }, {})).toBeNull();
+    expect(await verdict({ transcript_path: path }, {}, quick)).toBeNull();
     expect(
-      verdict({ transcript_path: path }, { ...herdr, CLOSING_CHECK: "off" }),
+      await verdict(
+        { transcript_path: path },
+        { ...herdr, CLOSING_CHECK: "off" },
+        quick,
+      ),
     ).toBeNull();
     expect(
-      verdict({ transcript_path: join(dir, "missing.jsonl") }, herdr),
+      await verdict(
+        { transcript_path: join(dir, "missing.jsonl") },
+        herdr,
+        quick,
+      ),
     ).toBeNull();
+  });
+});
+
+describe("a reply still being written", () => {
+  it("reads the transcript again and passes once the closing lands", async () => {
+    const path = transcript(typed("go"), said("Working on it."));
+    setTimeout(() => {
+      appendFileSync(path, said("Done.\n\nNothing for you.") + "\n");
+    }, 60);
+    expect(
+      await verdict({ transcript_path: path }, herdr, {
+        times: 10,
+        waitMs: 25,
+      }),
+    ).toBeNull();
+  });
+
+  it("reads the reply from the input when Claude Code gives it", async () => {
+    expect(
+      await verdict(
+        { last_assistant_message: "Done.\n\nNothing for you." },
+        herdr,
+        quick,
+      ),
+    ).toBeNull();
+    expect(
+      (await verdict({ last_assistant_message: "Done." }, herdr, quick))
+        ?.decision,
+    ).toBe("block");
   });
 });

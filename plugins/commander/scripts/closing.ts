@@ -123,29 +123,54 @@ function tailLines(path: string): string[] {
   return from > 0 ? lines.slice(1) : lines;
 }
 
-/** What the hook prints for one stop, or null to let it through. */
-export function verdict(
-  input: { transcript_path?: string; stop_hook_active?: boolean },
+/** What the Stop hook is given: the transcript, and on newer Claude Code the reply itself. */
+export interface StopInput {
+  transcript_path?: string;
+  stop_hook_active?: boolean;
+  last_assistant_message?: string;
+}
+
+/** How often and how long to read the transcript again while the reply is still being written to it. */
+export const RETRIES = { times: 8, waitMs: 250 };
+
+/**
+ * What the hook prints for one stop, or null to let it through. Claude Code
+ * can run the hook a moment before the reply reaches the transcript, so a
+ * reply without a closing is read again a few times before the stop is sent
+ * back. When the input carries the reply itself, that is read instead.
+ */
+export async function verdict(
+  input: StopInput,
   env: Record<string, string | undefined>,
-): { decision: "block"; reason: string } | null {
+  retries = RETRIES,
+): Promise<{ decision: "block"; reason: string } | null> {
   if (!env.HC_TERMINAL_ID || env.CLOSING_CHECK === "off") return null;
-  if (input.stop_hook_active || !input.transcript_path) return null;
-  let reply: string;
-  try {
-    reply = lastReply(tailLines(input.transcript_path));
-  } catch {
-    return null;
+  if (input.stop_hook_active) return null;
+  if (typeof input.last_assistant_message === "string")
+    return hasClosing(input.last_assistant_message)
+      ? null
+      : { decision: "block", reason: REASON };
+  if (!input.transcript_path) return null;
+  for (let attempt = 0; attempt <= retries.times; attempt++) {
+    let reply: string;
+    try {
+      reply = lastReply(tailLines(input.transcript_path));
+    } catch {
+      return null;
+    }
+    if (hasClosing(reply)) return null;
+    if (attempt < retries.times) await Bun.sleep(retries.waitMs);
   }
-  return hasClosing(reply) ? null : { decision: "block", reason: REASON };
+  return { decision: "block", reason: REASON };
 }
 
 if (import.meta.main) {
-  let input: { transcript_path?: string; stop_hook_active?: boolean } = {};
+  let input: StopInput = {};
   try {
     input = JSON.parse(await Bun.stdin.text());
   } catch {
     process.exit(0);
   }
-  const out = verdict(input, process.env);
+  const out = await verdict(input, process.env);
   if (out) console.log(JSON.stringify(out));
 }

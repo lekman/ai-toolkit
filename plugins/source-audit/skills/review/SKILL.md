@@ -168,7 +168,9 @@ For each candidate:
 3. Read the actors. An attacker who already holds the access the path
    would give them is not a crossing. When the verdict turns on whether
    such an actor exists, or on a setting outside the repository, the
-   candidate needs validation.
+   candidate needs validation. A file in the repository that describes
+   such a setting, such as a page on branch rules, can be out of date:
+   it is a lead, not the fact, and it cannot decide a verdict.
 4. Decide.
    - rejected: a check stops it, a step it needs cannot happen, the only
      one harmed is the attacker, or the attacker already holds that access.

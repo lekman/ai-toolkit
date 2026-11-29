@@ -133,6 +133,9 @@ these:
   `run.json`.
 - The verifier's list of layers fitted application code only. It now names
   the layers of a workflow file.
+- Two rejections rested on a repository page that described the branch
+  rules, and the page was out of date. Both rejections were still right,
+  but the verifier now treats such a page as a lead, not the fact.
 - Files read and hardening notes came back from the verifiers by hand. The
   verifier now returns them in its answer.
 

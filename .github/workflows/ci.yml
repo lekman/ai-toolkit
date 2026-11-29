@@ -69,6 +69,11 @@ jobs:
       - name: Test repository guards
         run: bun test ./scripts ./.claude/hooks
 
+      # The git plugin's stack guard, run against a throwaway repository and
+      # a fake gh.
+      - name: Test the stack guard
+        run: bun test ./plugins/git/hooks
+
       # Each documentation page carries a generated line of links back up to
       # the front page. This fails when one is missing or out of date.
       - name: Check breadcrumbs

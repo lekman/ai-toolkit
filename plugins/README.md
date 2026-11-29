@@ -36,10 +36,10 @@ Then invoke a skill, for example `/git:commit`.
   strict hook compliance; open pull requests from the repository's own template,
   falling back to a tracker-agnostic
   [default](git/templates/pull_request_template.md). Ships a `PreToolUse`
-  [stack guard](git/hooks/stack-guard.sh) that blocks a second `gh pr create`
-  against the default branch while one of your pull requests is still open, and
-  redirects to `gh stack`, with a typed `STACK_OK=1` escape for work that is
-  genuinely independent. Purge fast-forwards the default branch and clears
+  [stack guard](git/hooks/stack-guard.sh) that blocks a `gh pr create`
+  against the default branch when the branch shares files or commits with one
+  of your open pull requests, and redirects to `gh stack`, with a typed
+  `STACK_OK=1` escape for an overlap that is harmless. Purge fast-forwards the default branch and clears
   merged branches local and remote, judging "merged" from the pull request
   rather than the commit graph, because a squash merge leaves none of the
   branch's commits on the default branch. See [git/README.md](git/README.md).

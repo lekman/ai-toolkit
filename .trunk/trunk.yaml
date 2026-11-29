@@ -31,6 +31,13 @@ lint:
       paths:
         - CHANGELOG.md
         - packages/**/CHANGELOG.md
+
+    # A bundle that Bun writes from `src/offload.ts`. A test fails when the
+    # committed file differs from a fresh build, so formatting it would break
+    # that test.
+    - linters: [prettier]
+      paths:
+        - plugins/plugins-offload/scripts/offload.mjs
   enabled:
     - gitleaks@8.30.1
     - git-diff-check

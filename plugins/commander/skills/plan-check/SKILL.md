@@ -90,7 +90,7 @@ Step 3a brief as the message:
 
 - Step 2 decides whether it can be sent. An owner that is not running is
   recorded as `queued`, and its start command goes in the Step 5 report as a
-  Do item.
+  To do item.
 - Steps 5 and 6 send and record it, one row per owner.
 
 Send them one after another. Each takes the next id, so the ledger reads in
@@ -108,7 +108,7 @@ Plan checks for Tuesday 29 September
 - Hooli: gap, no roster agent for this client
 ```
 
-Then a **Do** list with a start command for each queued owner, if there is
+Then a **To do** list with a start command for each queued owner, if there is
 one.
 
 ## Step 6: Review the Replies

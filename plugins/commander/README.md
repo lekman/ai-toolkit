@@ -186,6 +186,23 @@ links. No transcripts, because every reply lands in the commander's context.
   worker idle, and when it last nudged it. Safe to delete; the next tick
   starts again.
 
+## Every Turn Says What Waits on the Owner
+
+Herdr reports a finished turn as done whether or not it ended on something
+for the owner. Atlas tells the two apart from the turn's closing, which
+[SOUL.md](../../standards/SOUL.md) asks for: a **To do** heading with a
+numbered list, or the line `Nothing for you.`
+
+[scripts/closing.ts](scripts/closing.ts) is a `Stop` hook that holds agents
+to it. When the last reply has neither closing, it blocks the stop once and
+asks the agent to add one; the agent then writes the list itself.
+
+- It runs only in a Herdr terminal, where `HC_TERMINAL_ID` is set.
+- It asks once per stop: never while `stop_hook_active` is set.
+- `CLOSING_CHECK=off` turns it off for a session.
+- It reads only the transcript's last 512 KB, and lets the stop through when
+  the transcript cannot be read.
+
 ## Questions and Messages Across Accounts
 
 These hooks run in every session where the plugin is enabled, on every

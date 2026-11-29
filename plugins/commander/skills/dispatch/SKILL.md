@@ -45,9 +45,9 @@ Call `ListAgents` and find the exact name.
 - **Listed** (idle or busy) → continue. A busy session receives the message at
   its next tool round; it is queued, not lost.
 - **Missing, `always_on: true`** → a fault. Tell the operator and give the
-  start command as a Do item (Step 2a). Do not send.
+  start command as a To do item (Step 2a). Do not send.
 - **Missing, `always_on: false`** → record the row as `queued` in the ledger
-  and give the start command as a Do item. Send when it appears.
+  and give the start command as a To do item. Send when it appears.
 
 ### Step 2a: Start Command
 

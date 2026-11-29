@@ -35,7 +35,7 @@ If no task passes, say "No parallel work worth a new session" and stop.
 
 ## Step 3: Recommend
 
-For each task that passes, give a Do item with the command and the name. Use a
+For each task that passes, give a To do item with the command and the name. Use a
 worktree when the new session shares a repository with a running session, so
 the two do not edit one checkout.
 

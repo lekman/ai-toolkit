@@ -16,7 +16,7 @@
  * so it asks at most once per stop. `CLOSING_CHECK=off` turns it off. Every
  * failure lets the stop through: no transcript, or one it cannot read.
  */
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 
 /** How much of the transcript's end is read to find the last message. */
 const TAIL_BYTES = 512 * 1024;
@@ -94,11 +94,14 @@ export function lastReply(lines: readonly string[]): string {
 
 /** The transcript's last lines, read from its end only. */
 function tailLines(path: string): string[] {
-  const size = statSync(path).size;
-  const from = Math.max(0, size - TAIL_BYTES);
-  const buffer = Buffer.alloc(size - from);
+  // One open file for both the size and the read, so they agree.
   const fd = openSync(path, "r");
+  let buffer: Buffer;
+  let from: number;
   try {
+    const size = fstatSync(fd).size;
+    from = Math.max(0, size - TAIL_BYTES);
+    buffer = Buffer.alloc(size - from);
     readSync(fd, buffer, 0, buffer.length, from);
   } finally {
     closeSync(fd);

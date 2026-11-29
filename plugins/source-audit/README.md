@@ -91,10 +91,53 @@ of the service. The records failed validation once, on a field that did not
 belong to a lead. The agent repaired them from the failure message, and they
 then passed.
 
-This is one run on a small sample, so read it as a first measurement. The
-skill has not been run on a large codebase. Severity also varies between
-runs. An earlier run of the skill, before the second pass was added, rated
-one of the same findings a level higher.
+This is one run on a small sample, so read it as a first measurement.
+Severity also varies between runs. An earlier run of the skill, before the
+second pass was added, rated one of the same findings a level higher.
+
+## Measured on a Real Repository
+
+The first run on a real repository was on 28 Nov 2026: a private repository
+of about 20,000 lines, with a static site, a small public API and seven CI
+workflows. The model was `claude-opus-5-5`, in a session with no container,
+and no agent ran the target's code.
+
+| Measure                                | Result                                            |
+| -------------------------------------- | ------------------------------------------------- |
+| Candidates after merging the two hunts | 16: 9 from both passes, 7 from the second only    |
+| Confirmed                              | 5, all `medium`                                   |
+| Needs validation                       | 7, of which 3 were answered by read-only settings |
+| Rejected                               | 4                                                 |
+| Files read                             | 48                                                |
+| Agents started                         | 5: the second pass and 4 verifiers                |
+| Wall time                              | About 11 minutes                                  |
+| Agent tokens, input and output         | About 773,000                                     |
+| Validation failures before it passed   | 0                                                 |
+
+All five confirmed findings were judged real on review, and fixes are under
+way. Two need an upstream compromise first, which is why severity now has a
+rule for that.
+
+The run also showed where the skill was unclear, and version 0.2.0 changes
+these:
+
+- Two verifiers judged the same question differently: whether a path gives
+  an attacker anything when only the owner can write to the repository. The
+  skill now records the actors at the start and gives them to every
+  verifier.
+- Three leads were settled by one read-only call to the repository's
+  settings. Step 6 now answers leads that way, in the report, without
+  changing a record.
+- The request named the default branch, and the skill assumed the working
+  tree. A named ref is now reviewed through a clone, with `ref` in
+  `run.json`.
+- The verifier's list of layers fitted application code only. It now names
+  the layers of a workflow file.
+- Two rejections rested on a repository page that described the branch
+  rules, and the page was out of date. Both rejections were still right,
+  but the verifier now treats such a page as a lead, not the fact.
+- Files read and hardening notes came back from the verifiers by hand. The
+  verifier now returns them in its answer.
 
 ## Record Rules
 
@@ -111,7 +154,8 @@ somewhere else.
 ### The Run Record Is Complete
 
 Give `run.json` the full commit, the scope, the state, every file that was
-read, the gaps and the hardening notes. The formats page lists each field.
+read, the gaps and the hardening notes. The ref is optional text, and the
+actors are an optional list of text entries. The formats page lists each field.
 
 A short commit is refused, because a gate compares the commit with the one it
 checked out. An empty list of files read is refused, so a run that did nothing

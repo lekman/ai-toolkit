@@ -188,6 +188,22 @@ describe("the run record", () => {
     );
   });
 
+  test("a ref and a list of actors are optional, and text when given", () => {
+    expect(
+      checkRun(
+        run({
+          actors: ["The owner, the only person with write access."],
+          ref: "main",
+        }),
+      ),
+    ).toEqual([]);
+    expect(checkRun(run({ ref: ["main"] }))[0]?.where).toBe("run.json ref");
+    expect(checkRun(run({ actors: "the owner" }))[0]?.where).toBe(
+      "run.json actors",
+    );
+    expect(checkRun(run({ actors: [1] }))[0]?.where).toBe("run.json actors");
+  });
+
   test("running the target has to be declared with what isolated it", () => {
     const failures = checkRun(run({ ran_target_code: true }));
     expect(rules(failures)).toEqual(["source-audit/ran-code"]);

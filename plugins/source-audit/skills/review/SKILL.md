@@ -15,13 +15,24 @@ of the toolkit it is `node plugins/source-audit/scripts/validate.mjs`.
 ## What to Settle First
 
 - **Target.** The repository root. Default is the working directory.
+- **Ref.** The commit to review. Default is `HEAD` of the working tree. A
+  request may name a ref instead, such as "the default branch". Then fetch
+  it and review its commit through a clone, as Step 1 describes.
 - **Scope.** The whole repository, named paths, or the diff from a base commit.
 - **Run folder.** Where the records go. Use the folder the request names, else
   `~/source-audit/<repository name>/run-<N>` with the next unused number. Never
   write inside the target unless Git ignores that folder. The records hold the
   steps to reproduce open weaknesses, so the folder is private.
 - **Earlier runs.** If earlier run folders exist for this repository, read
-  their `findings.json` first.
+  their `findings.json` first, and the answers to leads in their
+  `REPORT.md`.
+- **Actors.** Who can change the repository and run its automation: the
+  people with write access, the apps and bots that push or merge, the coding
+  agents that push branches and what stops them, and whether the repository
+  is public. Take it from the request, the repository's own files and, when
+  the session can read them, its settings. Write it as a few short lines.
+  Every verifier gets it, because a path that only gives an actor access
+  they already hold is not a crossing.
 
 Never change the target. The review describes fixes and applies none.
 
@@ -33,6 +44,14 @@ full commit. A review is of that commit and of nothing else.
 If the status prints anything, the working tree differs from the commit. Do
 not read it. Clone the target into a new folder beside the run folder and
 check the commit out there.
+
+For a named ref, fetch that ref by name, for example
+`git fetch origin main`, because a plain `git fetch` follows the configured
+refspec and can skip it. Then take the commit with
+`git rev-parse FETCH_HEAD`. Always review a named ref
+through the clone, whatever the working tree holds. `dirty` is then false,
+because the review read the commit and no working tree, and `ref` names the
+ref.
 
 ```bash
 git clone --quiet --no-checkout "<target>" "<run folder>/../source-<short commit>" && git -C "<run folder>/../source-<short commit>" checkout --quiet --detach "<full commit>"
@@ -135,8 +154,8 @@ candidate that later vanishes with no record fails validation.
 Give every candidate to a fresh agent that did not hunt. One verifier takes up
 to five candidates from the same part of the code. Start them together.
 
-Send each verifier the candidates, the source path, the record formats, and
-this instruction.
+Send each verifier the candidates, the source path, the record formats, the
+actors, and this instruction.
 
 ```text
 You did not find these candidates. Try to disprove each one from the source.
@@ -145,22 +164,35 @@ Do not run the target's code and do not contact any service.
 For each candidate:
 1. Read every file and line it cites. Correct any that is wrong.
 2. Find the strongest check on the path, in this file and in every layer
-   around it: router, middleware, framework, database.
-3. Decide.
-   - rejected: a check stops it, a step it needs cannot happen, or the only
-     one harmed is the attacker. Give the reason.
+   around it. For application code: router, middleware, framework,
+   database. For a workflow or build file: the trigger, the job's
+   permissions and secrets, the environment, and the branch rules.
+3. Read the actors. An attacker who already holds the access the path
+   would give them is not a crossing. When the verdict turns on whether
+   such an actor exists, or on a setting outside the repository, the
+   candidate needs validation. A file in the repository that describes
+   such a setting, such as a page on branch rules, can be out of date:
+   it is a lead, not the fact, and it cannot decide a verdict.
+4. Decide.
+   - rejected: a check stops it, a step it needs cannot happen, the only
+     one harmed is the attacker, or the attacker already holds that access.
+     Give the reason.
    - needs_validation: the path is real, and one fact outside the repository
      decides it, such as a proxy rule or a cloud setting. Name that fact and
      who can observe it. Give no severity.
    - confirmed: the path is complete in the source and nothing stops it.
      State the attacker, the boundary and the result, and set the severity.
-4. Return one JSON record for each candidate, in the given format, with
-   verified_by set to your own name. On a confirmed record, set method to
-   "source". No other text.
+5. Return one JSON object and no other text: {"records": [one record for
+   each candidate, in the given format, with verified_by set to your own
+   name, and method set to "source" on a confirmed record], "files_read":
+   [every file you read, relative to the repository], "hardening": [weak
+   practice you saw that crosses no boundary]}.
 ```
 
 Set the severity from what the path shows, never from how alarming the class
-sounds.
+sounds. A path that first needs someone outside the repository to be
+compromised, such as a package, an action or a vendor's repository, is at
+most `medium`. Say in `severity_reason` which compromise it needs.
 
 | Severity        | When                                                                                                   |
 | --------------- | ------------------------------------------------------------------------------------------------------ |
@@ -175,8 +207,10 @@ once. If that also fails, set the run to `incomplete`.
 
 ## Step 5: Write and Validate the Records
 
-Write `findings.json`, sorted by fingerprint. Complete `run.json` with every
-file that was read, the gaps and the hardening notes. Then run the validator.
+Write `findings.json` from the verifiers' records, sorted by fingerprint.
+Complete `run.json`: `reviewed_paths` holds the files you read and every
+verifier's `files_read`, `hardening` holds your notes and theirs, and
+`actors` holds the lines you wrote at the start. Then run the validator.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/validate.mjs" "<run folder>" --commit "<full commit>"
@@ -185,7 +219,22 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/validate.mjs" "<run folder>" --commit "<full
 Each failure says what to change. Fix the records and run it again until it
 passes. Never edit a verdict or a severity to make it pass.
 
-## Step 6: Report
+## Step 6: Answer Leads You Can Read
+
+This step is optional. Take it when the session can read the target's own
+settings on its forge, read-only, for example with `gh api` on GitHub.
+
+For each `needs_validation` record, look for the fact its blocker names. For
+example, read the branch rules (`repos/<owner>/<repo>/rulesets`), the
+environments and their protection, the collaborators, or whether a release
+is immutable. Never change a setting, never contact a deployed system, and
+never call a service the target runs.
+
+Do not change the record. Write each answer in `REPORT.md` under its lead,
+with the call that showed it and the time. A later run reads the answer and
+treats the lead as a candidate with that fact.
+
+## Step 7: Report
 
 Write `REPORT.md` in the run folder from the records. The report never changes
 a verdict.
@@ -193,8 +242,8 @@ a verdict.
 1. The commit, the scope, and whether the tree was clean.
 2. A table of confirmed findings: severity, title, file and line, result.
 3. Each confirmed finding: attacker, boundary, result, evidence and fix.
-4. Each lead that needs validation: the fact that decides it, and who can
-   observe that fact.
+4. Each lead that needs validation: the fact that decides it, who can
+   observe that fact, and the answer from Step 6 when there is one.
 5. Hardening notes.
 6. Gaps: what was in scope and not read.
 

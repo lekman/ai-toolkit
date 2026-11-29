@@ -43,6 +43,18 @@ describe("hasClosing", () => {
     expect(hasClosing("**Nothing for you.**")).toBe(true);
   });
 
+  it("counts only a closing at the end", () => {
+    expect(hasClosing("Nothing for you.\n\nPlease approve the release.")).toBe(
+      false,
+    );
+    expect(hasClosing("**To do**\n1. Merge it.\n\nThen I deploy it.")).toBe(
+      false,
+    );
+    expect(hasClosing("**To do**\n1. Merge it.\n   Then restart.\n")).toBe(
+      true,
+    );
+  });
+
   it("refuses prose that hides the ask", () => {
     expect(
       hasClosing("If the console is open there, quit and reopen that one too."),
@@ -78,6 +90,17 @@ describe("verdict", () => {
     expect(
       verdict({ transcript_path: path, stop_hook_active: true }, herdr),
     ).toBeNull();
+  });
+
+  it("blocks when the closing came before a tool call and the end has none", () => {
+    const path = transcript(
+      typed("go"),
+      said("Nothing for you."),
+      toolCall,
+      toolResult,
+      said("Please approve the release."),
+    );
+    expect(verdict({ transcript_path: path }, herdr)?.decision).toBe("block");
   });
 
   it("lets a closed reply through", () => {

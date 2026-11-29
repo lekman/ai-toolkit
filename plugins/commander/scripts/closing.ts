@@ -28,15 +28,27 @@ const plain = (line: string) =>
     .replace(/\*\*|__|[*_`]/g, "")
     .trim();
 
-/** Whether a message closes with what it hands the operator: a To do heading, or "Nothing for you." */
+const TO_DO = /^to do\s*(?::.*)?$/i;
+const NOTHING = /^nothing for you\.?$/i;
+/** A list item, or a line indented under one. */
+const LIST_LINE = /^\s*(?:\d+[.)]|[-*•])\s+\S|^\s{2,}\S/;
+
+/**
+ * Whether a message ends with what it hands the operator: its last line is
+ * "Nothing for you.", or its last block is a To do heading followed by
+ * nothing but list items. A closing earlier in the reply does not count.
+ */
 export function hasClosing(text: string): boolean {
-  return text
-    .split("\n")
-    .map(plain)
-    .some(
-      (line) =>
-        /^to do\s*(?::.*)?$/i.test(line) || /^nothing for you\.?$/i.test(line),
-    );
+  const lines = text.trimEnd().split("\n");
+  if (NOTHING.test(plain(lines.at(-1) ?? ""))) return true;
+  let heading = -1;
+  lines.forEach((line, i) => {
+    if (TO_DO.test(plain(line))) heading = i;
+  });
+  if (heading < 0) return false;
+  return lines
+    .slice(heading + 1)
+    .every((line) => !line.trim() || LIST_LINE.test(line));
 }
 
 /** The reason that sends the agent back to add its closing. */

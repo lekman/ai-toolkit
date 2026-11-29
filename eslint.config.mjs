@@ -6,7 +6,16 @@ import tseslint from "typescript-eslint";
 export default [
   // `.ua/` holds generated knowledge-graph data and the scratch scripts the
   // analysis writes. Gitignored, but eslint keeps its own list.
-  { ignores: ["**/dist/", "**/node_modules/", "**/.ua/"] },
+  // `plugins/plugins-offload/scripts/offload.mjs` is a bundle that Bun writes
+  // from `src/offload.ts`, which is linted.
+  {
+    ignores: [
+      "**/dist/",
+      "**/node_modules/",
+      "**/.ua/",
+      "plugins/plugins-offload/scripts/offload.mjs",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

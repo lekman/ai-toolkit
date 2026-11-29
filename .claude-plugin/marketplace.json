@@ -127,6 +127,13 @@
       "tags": ["skills", "feedback", "fmea", "logging", "quality"]
     },
     {
+      "name": "plugins-offload",
+      "source": "./plugins/plugins-offload",
+      "description": "Find the plugins and skills you have stopped using and turn off the ones you choose: joins Claude Code's own record of when each skill was last used with your enabled plugins and your own skills, lists what has gone unused for a number of days, and disables a plugin only after you say yes",
+      "category": "workflow",
+      "tags": ["plugins", "skills", "context", "usage", "cleanup"]
+    },
+    {
       "name": "source-audit",
       "source": "./plugins/source-audit",
       "description": "Source security review with a second opinion: one agent hunts for places where a trust boundary fails, a fresh agent tries to disprove each candidate, and the run leaves records under three verdicts that a script validates and a release gate can read",

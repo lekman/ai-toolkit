@@ -114,9 +114,17 @@ function markdownFiles(dir) {
     return [];
   return readdirSync(dir).filter((name) => name.endsWith(".md") && isFile(join(dir, name))).sort();
 }
-function countMarkdown(dir, depth = 0) {
-  const below = depth < 3 ? folders(dir).map((name) => countMarkdown(join(dir, name), depth + 1)) : [];
-  return below.reduce((sum, count) => sum + count, markdownFiles(dir).length);
+function countMarkdown(dir, seen = new Set) {
+  let real;
+  try {
+    real = realpathSync(dir);
+  } catch {
+    return 0;
+  }
+  if (seen.has(real))
+    return 0;
+  seen.add(real);
+  return folders(dir).reduce((sum, name) => sum + countMarkdown(join(dir, name), seen), markdownFiles(dir).length);
 }
 function skillsIn(dir, ownName = basename(dir)) {
   const own = join(dir, "SKILL.md");

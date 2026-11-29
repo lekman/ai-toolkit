@@ -436,6 +436,8 @@ test("agents are counted from the manifest's list, and from folders under agents
   const nested = join(dir, "cache", "nested", "1.0.0");
   write(join(nested, "agents", "top.md"), "# Top\n");
   write(join(nested, "agents", "team", "member.md"), "# Member\n");
+  write(join(nested, "agents", "a", "b", "c", "d", "deep.md"), "# Deep\n");
+  symlinkSync(join(nested, "agents"), join(nested, "agents", "a", "loop"));
   skill(join(nested, "skills", "one"), "one");
   enable("nested@market", nested);
 
@@ -443,7 +445,7 @@ test("agents are counted from the manifest's list, and from folders under agents
   expect(report.plugins.find((p) => p.id === "declared@market")?.agents).toBe(
     1,
   );
-  expect(report.plugins.find((p) => p.id === "nested@market")?.agents).toBe(2);
+  expect(report.plugins.find((p) => p.id === "nested@market")?.agents).toBe(3);
   expect(render(report)).toContain("also has: agents (1)");
 });
 

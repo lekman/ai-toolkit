@@ -206,13 +206,23 @@ function markdownFiles(dir: string): string[] {
     .sort();
 }
 
-/** Markdown files in a folder and up to three levels of folders under it. */
-function countMarkdown(dir: string, depth = 0): number {
-  const below =
-    depth < 3
-      ? folders(dir).map((name) => countMarkdown(join(dir, name), depth + 1))
-      : [];
-  return below.reduce((sum, count) => sum + count, markdownFiles(dir).length);
+/**
+ * Markdown files in a folder and in every folder under it. A folder that a
+ * link leads back to is counted once, so a loop of links ends.
+ */
+function countMarkdown(dir: string, seen: Set<string> = new Set()): number {
+  let real: string;
+  try {
+    real = realpathSync(dir);
+  } catch {
+    return 0;
+  }
+  if (seen.has(real)) return 0;
+  seen.add(real);
+  return folders(dir).reduce(
+    (sum, name) => sum + countMarkdown(join(dir, name), seen),
+    markdownFiles(dir).length,
+  );
 }
 
 /**

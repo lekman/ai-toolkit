@@ -11,8 +11,23 @@ let root = "";
 let work = "";
 let fake = "";
 
+/**
+ * The environment without Git's repository variables. A test run from a Git
+ * hook inherits GIT_DIR and friends, which would point git at the caller's
+ * repository instead of the throwaway one.
+ */
+function cleanEnvironment(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env))
+    if (value !== undefined && !key.startsWith("GIT_")) env[key] = value;
+  return env;
+}
+
 function git(...args: string[]): string {
-  const run = Bun.spawnSync(["git", ...args], { cwd: work });
+  const run = Bun.spawnSync(["git", ...args], {
+    cwd: work,
+    env: cleanEnvironment(),
+  });
   if (run.exitCode !== 0) throw new Error(run.stderr.toString());
   return run.stdout.toString().trim();
 }
@@ -48,7 +63,7 @@ function guard(command: string) {
     stdin: new TextEncoder().encode(
       JSON.stringify({ tool_input: { command } }),
     ),
-    env: { ...process.env, PATH: `${fake}:${process.env.PATH}` },
+    env: { ...cleanEnvironment(), PATH: `${fake}:${process.env.PATH}` },
   });
   return { code: run.exitCode, said: run.stderr.toString() };
 }
@@ -57,8 +72,12 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "stack-guard-"));
   work = join(root, "work");
   fake = join(root, "bin");
-  Bun.spawnSync(["git", "init", "-q", "--bare", join(root, "origin.git")]);
-  Bun.spawnSync(["git", "clone", "-q", join(root, "origin.git"), work]);
+  const quiet = { env: cleanEnvironment() };
+  Bun.spawnSync(
+    ["git", "init", "-q", "--bare", join(root, "origin.git")],
+    quiet,
+  );
+  Bun.spawnSync(["git", "clone", "-q", join(root, "origin.git"), work], quiet);
   Bun.spawnSync(["mkdir", "-p", fake]);
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test");
@@ -191,13 +210,69 @@ test("follows a cd into another repository", () => {
         stdin: new TextEncoder().encode(
           JSON.stringify({ tool_input: { command } }),
         ),
-        env: { ...process.env, PATH: `${fake}:${process.env.PATH}` },
+        env: { ...cleanEnvironment(), PATH: `${fake}:${process.env.PATH}` },
       }).exitCode;
     expect(run("gh pr create --title x")).toBe(0);
     expect(run(`cd "${work}" && gh pr create --title x`)).toBe(2);
   } finally {
     rmSync(elsewhere, { recursive: true, force: true });
   }
+});
+
+test("a <<- heredoc ends at its word after leading tabs", () => {
+  openPullRequests([{ number: 7, head: "docs/readme", files: ["README.md"] }]);
+  const command = "cat <<-EOF\n\tNotes.\n\tEOF\ngh pr create --title x";
+  expect(guard(command).code).toBe(2);
+});
+
+test("apostrophes inside double quotes do not hide the command", () => {
+  openPullRequests([{ number: 7, head: "docs/readme", files: ["README.md"] }]);
+  const command = `git commit -m "fix: don't lose state" && gh pr create --title "fix: it's safe"`;
+  expect(guard(command).code).toBe(2);
+});
+
+test("follows several cd in order, including a quoted folder", () => {
+  openPullRequests([{ number: 7, head: "docs/readme", files: ["b.txt"] }]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("b.txt", "b");
+  const parent = join(root, "with space");
+  Bun.spawnSync(["mkdir", "-p", parent]);
+  Bun.spawnSync(["mv", work, join(parent, "work")]);
+  work = join(parent, "work");
+  const run = Bun.spawnSync(["bash", HOOK], {
+    cwd: root,
+    stdin: new TextEncoder().encode(
+      JSON.stringify({
+        tool_input: {
+          command: `cd "with space" && cd work && gh pr create --title x`,
+        },
+      }),
+    ),
+    env: { ...cleanEnvironment(), PATH: `${fake}:${process.env.PATH}` },
+  });
+  expect(run.exitCode).toBe(2);
+});
+
+test("compares file names with characters git would quote", () => {
+  openPullRequests([{ number: 7, head: "docs/readme", files: ["café.txt"] }]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("café.txt", "c");
+  expect(guard("gh pr create --title x").code).toBe(2);
+});
+
+test("blocks when there are more open pull requests than it can read", () => {
+  openPullRequests(
+    Array.from({ length: 100 }, (_, i) => ({
+      number: i + 1,
+      head: `feat/other-${i}`,
+      files: [`other-${i}.txt`],
+    })),
+  );
+  git("checkout", "-q", "-b", "feat/a");
+  commit("a.txt", "a");
+  const result = guard("gh pr create --title x");
+  expect(result.code).toBe(2);
+  expect(result.said).toContain("not all could be checked");
 });
 
 test("still guards gh pr create that reads its body from a heredoc", () => {

@@ -91,12 +91,15 @@ without being asked. When the branch's own changes or a pull request's files
 cannot be read, the guard counts it as dependent, because letting dependent
 work through is the costlier mistake.
 
-When the command starts with `cd <folder> &&`, the guard reads the
-repository in that folder, not the session's own.
+When the command changes folder before `gh pr create` (`cd <folder> &&`,
+once or several times), the guard follows each `cd` in order and reads the
+repository it ends in, not the session's own. It reads up to 100 of your open
+pull requests; with 100 or more, it blocks, since one it did not read could be
+the one the branch depends on.
 
-It reads the command without its quoted strings and heredoc bodies, so
-`gh pr create` written in a commit message, a pull request body or a JSON
-string does not set it off.
+It reads the command without heredoc bodies, and with quoted text masked by
+[stack-guard-scan.awk](hooks/stack-guard-scan.awk), so `gh pr create` written
+in a commit message, a pull request body or a JSON string does not set it off.
 
 It never fires on `gh stack submit`, which opens its pull requests through the
 extension, so the guard that asks for stacking never blocks stacking.

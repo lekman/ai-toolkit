@@ -28,25 +28,18 @@ payload="$(cat)"
 command="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null)"
 [ -z "$command" ] && exit 0
 
-# The command as the shell runs it, without heredoc bodies or quoted strings, so
-# `gh pr create` written inside a pull request body, a commit message or a JSON
-# string is not taken for the command itself.
-bare="$(printf '%s\n' "$command" | awk '
-  ending != "" { if ($0 == ending) ending = ""; next }
-  {
-    print
-    if (match($0, /<<-?[[:space:]]*["'"'"']?[A-Za-z_][A-Za-z0-9_]*/)) {
-      word = substr($0, RSTART, RLENGTH)
-      sub(/^<<-?[[:space:]]*["'"'"']?/, "", word)
-      ending = word
-    }
-  }' | sed -E "s/'[^']*'//g; s/\"([^\"\\\\]|\\\\.)*\"//g")"
+# The command as the shell runs it, without heredoc bodies, and with quoted
+# text masked (see stack-guard-scan.awk), so `gh pr create` written inside a
+# pull request body, a commit message or a JSON string is not taken for the
+# command itself.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+bare="$(printf '%s\n' "$command" | awk -f "${here}/stack-guard-scan.awk")"
+pr_create='(^|[^[:alnum:]_-])gh([[:space:]]+-[^[:space:]]+)*[[:space:]]+pr[[:space:]]+create'
 
 # Only `gh pr create`. `gh stack submit` opens its pull requests through the
 # extension and never reaches this, so stacking is never blocked by the guard
 # that asks for it.
-printf '%s' "$bare" |
-  grep -Eq '(^|[^[:alnum:]_-])gh([[:space:]]+-[^[:space:]]+)*[[:space:]]+pr[[:space:]]+create' || exit 0
+printf '%s' "$bare" | grep -Eq "$pr_create" || exit 0
 
 # The typed escape. Read from the command text rather than the environment:
 # the hook is a separate process and never sees a variable the agent exported
@@ -54,15 +47,28 @@ printf '%s' "$bare" |
 printf '%s' "$bare" | grep -Eq '(^|[[:space:]])STACK_OK=1' && exit 0
 
 # The hook runs in the session's folder, but the command may `cd` elsewhere
-# first, often into another repository. Follow the last `cd` so git and gh
-# read the repository the pull request is opened from.
-target="$(printf '%s' "$command" | head -1 |
-  grep -oE '(^|[;&|][[:space:]]*)cd[[:space:]]+("[^"]+"|'"'"'[^'"'"']+'"'"'|[^;&|[:space:]]+)' |
-  tail -1 | sed -E 's/^[;&|[:space:]]*cd[[:space:]]+//; s/^["'"'"']//; s/["'"'"']$//')"
-if [ -n "$target" ]; then
+# first, often into another repository. Follow every `cd` before `gh pr create`,
+# in order, so git and gh read the repository the pull request is opened from.
+# A `cd` that fails here would stop an `&&` chain in the shell too, so the
+# guard lets the command through.
+before=""
+while IFS= read -r line; do
+  if [[ $line =~ $pr_create ]]; then
+    before+="${line%%"${BASH_REMATCH[0]}"*}"
+    break
+  fi
+  before+="${line}"$'\n'
+done <<<"$bare"
+while IFS= read -r part; do
+  part="${part#"${part%%[![:space:]]*}"}"
+  part="${part#(}"
+  part="${part#"${part%%[![:space:]]*}"}"
+  [[ $part =~ ^cd([[:space:]]+([^[:space:]]+))?[[:space:]]*$ ]] || continue
+  target="${BASH_REMATCH[2]//$'\037'/ }"
+  [ -z "$target" ] && target="$HOME"
   case "$target" in "~"*) target="${HOME}${target#\~}" ;; esac
   cd "$target" 2>/dev/null || exit 0
-fi
+done < <(printf '%s' "$before" | tr ';&|' '\n\n\n')
 
 # The default branch, from the local remote HEAD first — no network, and it is
 # the same answer `gh` would give.
@@ -79,8 +85,9 @@ base="$(printf '%s' "$command" |
 [ -z "$base" ] && base="$default"
 [ "$base" = "$default" ] || exit 0
 
+most=100
 open="$(gh pr list --author @me --state open --base "$default" \
-  --json number,title,headRefName,headRefOid --limit 10 2>/dev/null)"
+  --json number,title,headRefName,headRefOid --limit "$most" 2>/dev/null)"
 [ -z "$open" ] && exit 0
 count="$(printf '%s' "$open" | jq 'length' 2>/dev/null || echo 0)"
 [ "${count:-0}" -gt 0 ] 2>/dev/null || exit 0
@@ -89,7 +96,8 @@ count="$(printf '%s' "$open" | jq 'length' 2>/dev/null || echo 0)"
 # commit inside this branch. Any pull request whose files cannot be read counts
 # as dependent, and so does every one when this branch's own changes cannot be
 # read.
-mine="$(git diff --name-only "origin/${default}...HEAD" 2>/dev/null | sort -u)"
+# core.quotePath=false prints names as gh does, not quoted and escaped.
+mine="$(git -c core.quotePath=false diff --name-only "origin/${default}...HEAD" 2>/dev/null | sort -u)"
 current="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
 dependent=""
 reasons=""
@@ -116,6 +124,14 @@ while IFS=$'\t' read -r number head oid; do
     reasons="${reasons}${number}"$'\t'"${why}"$'\n'
   fi
 done < <(printf '%s' "$open" | jq -r '.[] | [.number, .headRefName, (.headRefOid // "")] | @tsv')
+
+# A full page may hide more pull requests than were read, and one of those
+# could be the one this branch depends on.
+if [ -z "$dependent" ] && [ "$count" -ge "$most" ]; then
+  first="$(printf '%s' "$open" | jq -r '.[0].number')"
+  dependent="${first} "
+  reasons="${first}"$'\t'"you have ${most} or more open pull requests, so not all could be checked"$'\n'
+fi
 
 # Independent of every open pull request: it belongs on the default branch.
 [ -z "$dependent" ] && exit 0

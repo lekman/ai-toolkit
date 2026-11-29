@@ -22,6 +22,7 @@ path, or a spec.
 /plugin install meeting@ai-toolkit
 /plugin install status@ai-toolkit
 /plugin install skill-feedback@ai-toolkit
+/plugin install plugins-offload@ai-toolkit
 /plugin install source-audit@ai-toolkit
 ```
 
@@ -136,6 +137,14 @@ Then invoke a skill, for example `/git:commit`.
   proposes changes without applying them. A Bun script does the validation,
   the grouping and the arithmetic. See
   [skill-feedback/README.md](skill-feedback/README.md).
+- **plugins-offload**, [review](plugins-offload/skills/review/SKILL.md): find
+  the plugins and skills you have stopped using and turn off the ones you
+  choose. Claude Code records when each skill was last used. A script joins
+  that record with your enabled plugins and your own skills and lists what has
+  gone unused for a number of days. It marks a plugin whose hooks, agents or
+  MCP server may still be in use, and the skill disables a plugin only after
+  you say yes. The script is TypeScript bundled to one file that runs under
+  Node. See [plugins-offload/README.md](plugins-offload/README.md).
 - **tone**, [write](tone/skills/write/SKILL.md): the house documentation
   tone for markdown, Word, PDF, and HTML deliverables: plain language, banned
   filler and empty modifiers, UK English, title case headings, and export-safe

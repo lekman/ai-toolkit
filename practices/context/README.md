@@ -117,4 +117,6 @@ Check these when `/context` shows a large fixed share:
 - The memory index. Keep it to one line per memory.
 - MCP servers and connectors that the project never calls.
 - Plugins installed but not used in this kind of work; each adds its skill
-  descriptions.
+  descriptions. The
+  [plugins-offload](../../plugins/plugins-offload/README.md) plugin lists the
+  plugins and skills that have gone unused for a number of days.

@@ -58,6 +58,12 @@ jobs:
             (cd "$dir" && bun test)
           done
 
+      # These tests also fail when the committed bundle differs from a fresh
+      # build of its source, and they run the bundle under Node.
+      - name: Test the plugins-offload plugin
+        working-directory: plugins/plugins-offload
+        run: bun test
+
       # The checks this repository runs on itself: each failure must name its
       # rule and link to docs/checks.md, and these tests hold them to it.
       - name: Test repository guards

@@ -18,9 +18,15 @@
  * to `scripts/offload.mjs`, which runs under Node with no dependencies.
  */
 
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DAY = 86_400_000;
@@ -32,7 +38,10 @@ export type SkillRow = {
   /** The name the usage record holds, such as `planner:goal`. */
   id: string;
   name: string;
-  /** False when the skill's front matter keeps it out of the model's list. */
+  /**
+   * False when the skill is kept out of the model's list, by its front matter
+   * or, for one of the user's own skills, by `skillOverrides`.
+   */
   listed: boolean;
   uses: number;
   lastUsedAt: number | null;
@@ -166,38 +175,131 @@ function describe(file: string, fallback: string): Found {
   };
 }
 
+/** True for a folder and for a link to one. A broken link is not a folder. */
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function folders(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
+  if (!isFolder(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => isFolder(join(dir, name)))
     .sort();
 }
 
 function markdownFiles(dir: string): string[] {
-  if (!existsSync(dir)) return [];
+  if (!isFolder(dir)) return [];
   return readdirSync(dir)
-    .filter((name) => name.endsWith(".md"))
+    .filter((name) => name.endsWith(".md") && isFile(join(dir, name)))
     .sort();
 }
 
-/** Skills in a `skills` folder: one folder for each, with a `SKILL.md`. */
-function skillsIn(dir: string): Found[] {
+/** Markdown files in a folder and up to three levels of folders under it. */
+function countMarkdown(dir: string, depth = 0): number {
+  const below =
+    depth < 3
+      ? folders(dir).map((name) => countMarkdown(join(dir, name), depth + 1))
+      : [];
+  return below.reduce((sum, count) => sum + count, markdownFiles(dir).length);
+}
+
+/**
+ * Skills in a folder. The folder holds one `SKILL.md` of its own, or one
+ * folder for each skill.
+ */
+function skillsIn(dir: string, ownName: string = basename(dir)): Found[] {
+  const own = join(dir, "SKILL.md");
+  if (isFile(own)) return [describe(own, ownName)];
   return folders(dir)
     .map((folder) => join(dir, folder, "SKILL.md"))
-    .filter((file) => existsSync(file))
+    .filter(isFile)
     .map((file) => describe(file, basename(dirname(file))));
 }
 
+function commandFiles(dir: string): Found[] {
+  return markdownFiles(dir).map((file) =>
+    describe(join(dir, file), basename(file, ".md")),
+  );
+}
+
+/** A manifest value that names paths: one string, or a list of strings. */
+function pathList(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string");
+}
+
+/** A manifest path made absolute. Null when it points outside the plugin. */
+function within(root: string, path: string): string | null {
+  const full = resolve(root, path);
+  return full === root || full.startsWith(root + sep) ? full : null;
+}
+
+/**
+ * The plugin's commands. A `commands` key in the manifest replaces the
+ * `commands` folder. It holds paths, or a map from command name to an entry
+ * that may name a source file.
+ */
+function commandsOf(root: string, manifest: Record<string, unknown>): Found[] {
+  const declared = manifest.commands;
+  if (declared === undefined) return commandFiles(join(root, "commands"));
+  if (isObject(declared)) {
+    return Object.entries(declared).map(([name, entry]) => {
+      const source =
+        isObject(entry) && typeof entry.source === "string"
+          ? within(root, entry.source)
+          : null;
+      const listed =
+        source && isFile(source) ? describe(source, name).listed : true;
+      return { name, folder: name, listed };
+    });
+  }
+  return pathList(declared).flatMap((path) => {
+    const full = within(root, path);
+    if (!full) return [];
+    return isFile(full) && full.endsWith(".md")
+      ? [describe(full, basename(full, ".md"))]
+      : commandFiles(full);
+  });
+}
+
+/**
+ * How many agents the plugin has. An `agents` key in the manifest lists
+ * agent files and replaces the `agents` folder.
+ */
+function agentCount(root: string, manifest: Record<string, unknown>): number {
+  if (manifest.agents === undefined) return countMarkdown(join(root, "agents"));
+  return pathList(manifest.agents)
+    .map((path) => within(root, path))
+    .filter((full) => full !== null && full.endsWith(".md") && isFile(full))
+    .length;
+}
+
+/** One row. Of the names a skill may be recorded under, the latest use counts. */
 function row(
   id: string,
   found: Found,
   usage: UsageRecord,
-  otherId: string,
+  names: string[],
   now: number,
   days: number,
 ): SkillRow {
-  const entry = usage[id] ?? usage[otherId];
+  const entry = names
+    .map((name) => usage[name])
+    .filter((item): item is Usage => item !== undefined)
+    .sort((a, b) => b.lastUsedAt - a.lastUsedAt)[0];
   const idleDays = entry
     ? Math.max(0, Math.floor((now - entry.lastUsedAt) / DAY))
     : null;
@@ -219,7 +321,6 @@ function pluginRow(
   now: number,
   days: number,
 ): PluginRow {
-  const name = id.split("@")[0] ?? id;
   if (!folder) {
     return {
       id,
@@ -232,31 +333,51 @@ function pluginRow(
       unused: false,
     };
   }
-  const found = [
-    ...skillsIn(join(folder, "skills")),
-    ...markdownFiles(join(folder, "commands")).map((file) =>
-      describe(join(folder, "commands", file), file.replace(/\.md$/, "")),
-    ),
-  ];
-  const rootSkill = join(folder, "SKILL.md");
-  if (existsSync(rootSkill)) found.push(describe(rootSkill, name));
+  const root = resolve(folder);
+  const manifestPath = join(root, ".claude-plugin", "plugin.json");
+  const loaded = isFile(manifestPath) ? readJson(manifestPath) : {};
+  const manifest = isObject(loaded) ? loaded : {};
 
-  const skills = found
+  // Claude Code names a plugin's skills after the manifest's `name`. The
+  // settings key can differ from it, so a use is looked up under both.
+  const settingsName = id.split("@")[0] ?? id;
+  const namespace =
+    typeof manifest.name === "string" && manifest.name
+      ? manifest.name
+      : settingsName;
+  const prefixes = [...new Set([namespace, settingsName])];
+
+  const found: Found[] = [
+    ...skillsIn(join(root, "skills")),
+    // A `skills` key in the manifest adds folders to the `skills` folder.
+    ...pathList(manifest.skills).flatMap((path) => {
+      const full = within(root, path);
+      if (!full) return [];
+      return skillsIn(full, full === root ? namespace : basename(full));
+    }),
+    ...commandsOf(root, manifest),
+  ];
+  const rootSkill = join(root, "SKILL.md");
+  if (isFile(rootSkill)) found.push(describe(rootSkill, namespace));
+
+  const skills = [
+    ...new Map(found.map((skill) => [skill.name, skill])).values(),
+  ]
     .map((skill) =>
       row(
-        `${name}:${skill.name}`,
+        `${namespace}:${skill.name}`,
         skill,
         usage,
-        `${name}:${skill.folder}`,
+        prefixes.flatMap((prefix) => [
+          `${prefix}:${skill.name}`,
+          `${prefix}:${skill.folder}`,
+        ]),
         now,
         days,
       ),
     )
     .sort((a, b) => a.id.localeCompare(b.id));
 
-  const manifestPath = join(folder, ".claude-plugin", "plugin.json");
-  const manifest = existsSync(manifestPath) ? readJson(manifestPath) : {};
-  const declares = (key: string) => isObject(manifest) && key in manifest;
   const idle = skills
     .map((skill) => skill.idleDays)
     .filter((value): value is number => value !== null);
@@ -265,12 +386,28 @@ function pluginRow(
     id,
     found: true,
     skills,
-    agents: markdownFiles(join(folder, "agents")).length,
-    hooks: existsSync(join(folder, "hooks", "hooks.json")) || declares("hooks"),
-    mcp: existsSync(join(folder, ".mcp.json")) || declares("mcpServers"),
+    agents: agentCount(root, manifest),
+    hooks: isFile(join(root, "hooks", "hooks.json")) || "hooks" in manifest,
+    mcp: isFile(join(root, ".mcp.json")) || "mcpServers" in manifest,
     idleDays: idle.length > 0 ? Math.min(...idle) : null,
     unused: skills.length > 0 && skills.every((skill) => skill.unused),
   };
+}
+
+/**
+ * Names of the user's own skills that the settings keep out of the model's
+ * list, through `skillOverrides`.
+ */
+export function hiddenBySettings(settingsPath: string): Set<string> {
+  if (!existsSync(settingsPath)) return new Set();
+  const settings = readJson(settingsPath);
+  const overrides = isObject(settings) ? settings.skillOverrides : undefined;
+  if (!isObject(overrides)) return new Set();
+  return new Set(
+    Object.entries(overrides)
+      .filter(([, state]) => state === "off" || state === "user-invocable-only")
+      .map(([name]) => name),
+  );
 }
 
 /** Join the usage record with the enabled plugins and the user's own skills. */
@@ -279,8 +416,16 @@ export function buildReport(paths: Paths, now: number, days: number): Report {
   const plugins = enabledPlugins(paths.settings).map((id) =>
     pluginRow(id, installFolder(paths.installed, id), usage, now, days),
   );
+  const hidden = hiddenBySettings(paths.settings);
   const own = skillsIn(paths.skillsDir)
-    .map((skill) => row(skill.name, skill, usage, skill.folder, now, days))
+    .map((skill) => ({
+      ...skill,
+      listed:
+        skill.listed && !hidden.has(skill.name) && !hidden.has(skill.folder),
+    }))
+    .map((skill) =>
+      row(skill.name, skill, usage, [skill.name, skill.folder], now, days),
+    )
     .sort((a, b) => a.id.localeCompare(b.id));
   return { days, now, statePath: paths.state, plugins, own };
 }

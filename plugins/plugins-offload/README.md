@@ -38,17 +38,23 @@ Turn it on again:    claude plugin enable <plugin>
 
 ## Where the Numbers Come From
 
-| Source                                     | What the script reads                                         |
-| ------------------------------------------ | ------------------------------------------------------------- |
-| `~/.claude.json`, key `skillUsage`         | For each skill, a use count and the time of the last use      |
-| `~/.claude/settings.json`                  | Which plugins are enabled                                     |
-| `~/.claude/plugins/installed_plugins.json` | Where each plugin is installed                                |
-| Each plugin's folder                       | Its skills, and whether it has hooks, agents or an MCP server |
-| `~/.claude/skills`                         | Your own skills                                               |
+| Source                                     | What the script reads                                                         |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `~/.claude.json`, key `skillUsage`         | For each skill, a use count and the time of the last use                      |
+| `~/.claude/settings.json`                  | Which plugins are enabled                                                     |
+| `~/.claude/plugins/installed_plugins.json` | Where each plugin is installed                                                |
+| Each plugin's folder                       | Its skills, and whether it has hooks, agents or an MCP server                 |
+| Each plugin's `plugin.json`                | Its name, and any extra skill folders, command files and agent files it lists |
+| `~/.claude/skills`                         | Your own skills                                                               |
 
 A skill counts as unused when the record has no entry for it, or when its last
 use is the given number of days ago or more. A plugin counts as unused when it
 has skills and every one of them is unused.
+
+A skill that is already kept out of the model's list is not offered again.
+That covers a skill with `disable-model-invocation: true` in its front matter,
+and one of your own skills set to `"off"` or `"user-invocable-only"` in
+`skillOverrides` in the user settings.
 
 The record was observed on Claude Code 2.1.331, where a skill the model
 started raised that skill's count and set its last use. If a later version

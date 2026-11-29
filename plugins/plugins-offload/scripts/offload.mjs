@@ -1,9 +1,15 @@
 #!/usr/bin/env node
 
 // src/offload.ts
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync
+} from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 var DAY = 86400000;
 function readJson(path) {
@@ -84,21 +90,79 @@ function describe(file, fallback) {
     listed: fields["disable-model-invocation"] !== "true"
   };
 }
+function isFolder(path) {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function isFile(path) {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
 function folders(dir) {
-  if (!existsSync(dir))
+  if (!isFolder(dir))
     return [];
-  return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  return readdirSync(dir).filter((name) => isFolder(join(dir, name))).sort();
 }
 function markdownFiles(dir) {
-  if (!existsSync(dir))
+  if (!isFolder(dir))
     return [];
-  return readdirSync(dir).filter((name) => name.endsWith(".md")).sort();
+  return readdirSync(dir).filter((name) => name.endsWith(".md") && isFile(join(dir, name))).sort();
 }
-function skillsIn(dir) {
-  return folders(dir).map((folder) => join(dir, folder, "SKILL.md")).filter((file) => existsSync(file)).map((file) => describe(file, basename(dirname(file))));
+function countMarkdown(dir, depth = 0) {
+  const below = depth < 3 ? folders(dir).map((name) => countMarkdown(join(dir, name), depth + 1)) : [];
+  return below.reduce((sum, count) => sum + count, markdownFiles(dir).length);
 }
-function row(id, found, usage, otherId, now, days) {
-  const entry = usage[id] ?? usage[otherId];
+function skillsIn(dir, ownName = basename(dir)) {
+  const own = join(dir, "SKILL.md");
+  if (isFile(own))
+    return [describe(own, ownName)];
+  return folders(dir).map((folder) => join(dir, folder, "SKILL.md")).filter(isFile).map((file) => describe(file, basename(dirname(file))));
+}
+function commandFiles(dir) {
+  return markdownFiles(dir).map((file) => describe(join(dir, file), basename(file, ".md")));
+}
+function pathList(value) {
+  if (typeof value === "string")
+    return [value];
+  if (!Array.isArray(value))
+    return [];
+  return value.filter((item) => typeof item === "string");
+}
+function within(root, path) {
+  const full = resolve(root, path);
+  return full === root || full.startsWith(root + sep) ? full : null;
+}
+function commandsOf(root, manifest) {
+  const declared = manifest.commands;
+  if (declared === undefined)
+    return commandFiles(join(root, "commands"));
+  if (isObject(declared)) {
+    return Object.entries(declared).map(([name, entry]) => {
+      const source = isObject(entry) && typeof entry.source === "string" ? within(root, entry.source) : null;
+      const listed = source && isFile(source) ? describe(source, name).listed : true;
+      return { name, folder: name, listed };
+    });
+  }
+  return pathList(declared).flatMap((path) => {
+    const full = within(root, path);
+    if (!full)
+      return [];
+    return isFile(full) && full.endsWith(".md") ? [describe(full, basename(full, ".md"))] : commandFiles(full);
+  });
+}
+function agentCount(root, manifest) {
+  if (manifest.agents === undefined)
+    return countMarkdown(join(root, "agents"));
+  return pathList(manifest.agents).map((path) => within(root, path)).filter((full) => full !== null && full.endsWith(".md") && isFile(full)).length;
+}
+function row(id, found, usage, names, now, days) {
+  const entry = names.map((name) => usage[name]).filter((item) => item !== undefined).sort((a, b) => b.lastUsedAt - a.lastUsedAt)[0];
   const idleDays = entry ? Math.max(0, Math.floor((now - entry.lastUsedAt) / DAY)) : null;
   return {
     id,
@@ -111,7 +175,6 @@ function row(id, found, usage, otherId, now, days) {
   };
 }
 function pluginRow(id, folder, usage, now, days) {
-  const name = id.split("@")[0] ?? id;
   if (!folder) {
     return {
       id,
@@ -124,33 +187,61 @@ function pluginRow(id, folder, usage, now, days) {
       unused: false
     };
   }
+  const root = resolve(folder);
+  const manifestPath = join(root, ".claude-plugin", "plugin.json");
+  const loaded = isFile(manifestPath) ? readJson(manifestPath) : {};
+  const manifest = isObject(loaded) ? loaded : {};
+  const settingsName = id.split("@")[0] ?? id;
+  const namespace = typeof manifest.name === "string" && manifest.name ? manifest.name : settingsName;
+  const prefixes = [...new Set([namespace, settingsName])];
   const found = [
-    ...skillsIn(join(folder, "skills")),
-    ...markdownFiles(join(folder, "commands")).map((file) => describe(join(folder, "commands", file), file.replace(/\.md$/, "")))
+    ...skillsIn(join(root, "skills")),
+    ...pathList(manifest.skills).flatMap((path) => {
+      const full = within(root, path);
+      if (!full)
+        return [];
+      return skillsIn(full, full === root ? namespace : basename(full));
+    }),
+    ...commandsOf(root, manifest)
   ];
-  const rootSkill = join(folder, "SKILL.md");
-  if (existsSync(rootSkill))
-    found.push(describe(rootSkill, name));
-  const skills = found.map((skill) => row(`${name}:${skill.name}`, skill, usage, `${name}:${skill.folder}`, now, days)).sort((a, b) => a.id.localeCompare(b.id));
-  const manifestPath = join(folder, ".claude-plugin", "plugin.json");
-  const manifest = existsSync(manifestPath) ? readJson(manifestPath) : {};
-  const declares = (key) => isObject(manifest) && (key in manifest);
+  const rootSkill = join(root, "SKILL.md");
+  if (isFile(rootSkill))
+    found.push(describe(rootSkill, namespace));
+  const skills = [
+    ...new Map(found.map((skill) => [skill.name, skill])).values()
+  ].map((skill) => row(`${namespace}:${skill.name}`, skill, usage, prefixes.flatMap((prefix) => [
+    `${prefix}:${skill.name}`,
+    `${prefix}:${skill.folder}`
+  ]), now, days)).sort((a, b) => a.id.localeCompare(b.id));
   const idle = skills.map((skill) => skill.idleDays).filter((value) => value !== null);
   return {
     id,
     found: true,
     skills,
-    agents: markdownFiles(join(folder, "agents")).length,
-    hooks: existsSync(join(folder, "hooks", "hooks.json")) || declares("hooks"),
-    mcp: existsSync(join(folder, ".mcp.json")) || declares("mcpServers"),
+    agents: agentCount(root, manifest),
+    hooks: isFile(join(root, "hooks", "hooks.json")) || "hooks" in manifest,
+    mcp: isFile(join(root, ".mcp.json")) || "mcpServers" in manifest,
     idleDays: idle.length > 0 ? Math.min(...idle) : null,
     unused: skills.length > 0 && skills.every((skill) => skill.unused)
   };
 }
+function hiddenBySettings(settingsPath) {
+  if (!existsSync(settingsPath))
+    return new Set;
+  const settings = readJson(settingsPath);
+  const overrides = isObject(settings) ? settings.skillOverrides : undefined;
+  if (!isObject(overrides))
+    return new Set;
+  return new Set(Object.entries(overrides).filter(([, state]) => state === "off" || state === "user-invocable-only").map(([name]) => name));
+}
 function buildReport(paths, now, days) {
   const usage = readUsage(paths.state);
   const plugins = enabledPlugins(paths.settings).map((id) => pluginRow(id, installFolder(paths.installed, id), usage, now, days));
-  const own = skillsIn(paths.skillsDir).map((skill) => row(skill.name, skill, usage, skill.folder, now, days)).sort((a, b) => a.id.localeCompare(b.id));
+  const hidden = hiddenBySettings(paths.settings);
+  const own = skillsIn(paths.skillsDir).map((skill) => ({
+    ...skill,
+    listed: skill.listed && !hidden.has(skill.name) && !hidden.has(skill.folder)
+  })).map((skill) => row(skill.name, skill, usage, [skill.name, skill.folder], now, days)).sort((a, b) => a.id.localeCompare(b.id));
   return { days, now, statePath: paths.state, plugins, own };
 }
 function idleText(idleDays) {
@@ -277,6 +368,7 @@ export {
   readUsage,
   main,
   installFolder,
+  hiddenBySettings,
   frontMatter,
   enabledPlugins,
   defaultPaths,

@@ -9,10 +9,14 @@
 # the dependency explicit: the second targets the first's branch, so its diff is
 # only its own work.
 #
-# This is a speed bump, not a wall. Concurrent work is sometimes genuinely
-# independent — an urgent fix in an unrelated area while a feature sits in
-# review belongs on the default branch, not on top of that feature. Prefixing
-# the command with STACK_OK=1 says so and lets it through.
+# It blocks only when the new branch depends on an open pull request: it
+# changes a file that pull request changes, or it holds that pull request's head
+# commit. A branch with neither is independent work and goes straight to the
+# default branch. When the branch's own changes cannot be read, it blocks as if
+# it overlapped, since a guess that it is independent is the costlier mistake.
+#
+# Prefixing the command with STACK_OK=1 lets an overlap through, for when the
+# shared file is harmless (a lockfile, a changelog).
 #
 # It fails open on purpose. No `gh`, no network, not a GitHub repo, unreadable
 # payload — every one of those exits 0. A guard that blocks pull requests when
@@ -24,16 +28,30 @@ payload="$(cat)"
 command="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null)"
 [ -z "$command" ] && exit 0
 
+# The command as the shell runs it, without heredoc bodies or quoted strings, so
+# `gh pr create` written inside a pull request body, a commit message or a JSON
+# string is not taken for the command itself.
+bare="$(printf '%s\n' "$command" | awk '
+  ending != "" { if ($0 == ending) ending = ""; next }
+  {
+    print
+    if (match($0, /<<-?[[:space:]]*["'"'"']?[A-Za-z_][A-Za-z0-9_]*/)) {
+      word = substr($0, RSTART, RLENGTH)
+      sub(/^<<-?[[:space:]]*["'"'"']?/, "", word)
+      ending = word
+    }
+  }' | sed -E "s/'[^']*'//g; s/\"([^\"\\\\]|\\\\.)*\"//g")"
+
 # Only `gh pr create`. `gh stack submit` opens its pull requests through the
 # extension and never reaches this, so stacking is never blocked by the guard
 # that asks for it.
-printf '%s' "$command" |
+printf '%s' "$bare" |
   grep -Eq '(^|[^[:alnum:]_-])gh([[:space:]]+-[^[:space:]]+)*[[:space:]]+pr[[:space:]]+create' || exit 0
 
 # The typed escape. Read from the command text rather than the environment:
 # the hook is a separate process and never sees a variable the agent exported
 # for `gh` alone.
-printf '%s' "$command" | grep -Eq '(^|[[:space:]])STACK_OK=1' && exit 0
+printf '%s' "$bare" | grep -Eq '(^|[[:space:]])STACK_OK=1' && exit 0
 
 # The default branch, from the local remote HEAD first — no network, and it is
 # the same answer `gh` would give.
@@ -43,43 +61,68 @@ default="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | se
 [ -z "$default" ] && exit 0
 
 # What this pull request would target. An explicit --base naming something else
-# is already a stack, so it passes.
+# is already a stack, so it passes. Read from the full command, since the
+# branch name may be quoted.
 base="$(printf '%s' "$command" |
   grep -oE '(--base|-B)[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $2}' | tr -d '"'\''')"
 [ -z "$base" ] && base="$default"
 [ "$base" = "$default" ] || exit 0
 
 open="$(gh pr list --author @me --state open --base "$default" \
-  --json number,title,headRefName --limit 10 2>/dev/null)"
+  --json number,title,headRefName,headRefOid --limit 10 2>/dev/null)"
 [ -z "$open" ] && exit 0
 count="$(printf '%s' "$open" | jq 'length' 2>/dev/null || echo 0)"
 [ "${count:-0}" -gt 0 ] 2>/dev/null || exit 0
 
-top_number="$(printf '%s' "$open" | jq -r '.[0].number')"
-top_head="$(printf '%s' "$open" | jq -r '.[0].headRefName')"
-
-# Best effort: files this branch changes that the open pull request also
-# changes. It sharpens the message — "the same files" is what makes someone
-# stop and think — and is silently skipped when either side cannot be read.
-overlap=""
+# Which open pull requests this branch depends on: shared files, or their head
+# commit inside this branch. Any pull request whose files cannot be read counts
+# as dependent, and so does every one when this branch's own changes cannot be
+# read.
 mine="$(git diff --name-only "origin/${default}...HEAD" 2>/dev/null | sort -u)"
-theirs="$(gh pr view "$top_number" --json files -q '.files[].path' 2>/dev/null | sort -u)"
-if [ -n "$mine" ] && [ -n "$theirs" ]; then
-  shared="$(comm -12 <(printf '%s\n' "$mine") <(printf '%s\n' "$theirs") | grep -c .)"
-  if [ "${shared:-0}" -gt 0 ]; then
-    overlap="It touches ${shared} of the same file(s), so it very likely belongs on top."
+current="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
+dependent=""
+reasons=""
+while IFS=$'\t' read -r number head oid; do
+  [ -z "$number" ] && continue
+  [ "$head" = "$current" ] && continue
+  why=""
+  if [ -z "$mine" ]; then
+    why="this branch's changes could not be read"
+  elif [ -n "$oid" ] && git cat-file -e "${oid}^{commit}" 2>/dev/null &&
+    git merge-base --is-ancestor "$oid" HEAD 2>/dev/null; then
+    why="this branch is built on it"
+  else
+    theirs="$(gh pr view "$number" --json files -q '.files[].path' 2>/dev/null | sort -u)"
+    if [ -z "$theirs" ]; then
+      why="its files could not be read"
+    else
+      shared="$(comm -12 <(printf '%s\n' "$mine") <(printf '%s\n' "$theirs") | grep -c .)"
+      [ "${shared:-0}" -gt 0 ] && why="${shared} of the same file(s)"
+    fi
   fi
-fi
+  if [ -n "$why" ]; then
+    dependent="${dependent}${number} "
+    reasons="${reasons}${number}"$'\t'"${why}"$'\n'
+  fi
+done < <(printf '%s' "$open" | jq -r '.[] | [.number, .headRefName, (.headRefOid // "")] | @tsv')
+
+# Independent of every open pull request: it belongs on the default branch.
+[ -z "$dependent" ] && exit 0
+
+top_number="${dependent%% *}"
+top_head="$(printf '%s' "$open" | jq -r --argjson n "$top_number" '.[] | select(.number == $n) | .headRefName')"
 
 {
-  echo "Blocked: you already have an open pull request against ${default}."
+  echo "Blocked: this branch depends on an open pull request against ${default}."
   echo
-  printf '%s' "$open" |
-    jq -r '.[] | "  #\(.number)  \(.title)  [\(.headRefName)]"'
+  printf '%s' "$open" | jq -r '.[] | "\(.number)\t#\(.number)  \(.title)  [\(.headRefName)]"' |
+    while IFS=$'\t' read -r number line; do
+      why="$(printf '%s' "$reasons" | awk -F'\t' -v n="$number" '$1 == n { print $2 }')"
+      [ -n "$why" ] && echo "  ${line}: ${why}"
+    done
   echo
   echo "A second pull request against ${default} is reviewed as though the first"
   echo "did not exist — its diff carries the other's changes or conflicts with them."
-  [ -n "$overlap" ] && echo "$overlap"
   echo
   echo "Stack this work on top instead:"
   echo
@@ -91,8 +134,8 @@ fi
   echo "  gh extension install github/gh-stack"
   echo "  Settings > General > Pull Requests > stacked pull requests"
   echo
-  echo "If this work is genuinely independent of the above — an unrelated area,"
-  echo "an urgent fix — re-run the same command prefixed with STACK_OK=1."
+  echo "If the overlap is harmless — a lockfile, a changelog — re-run the same"
+  echo "command prefixed with STACK_OK=1."
 } >&2
 
 exit 2

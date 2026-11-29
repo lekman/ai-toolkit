@@ -20,7 +20,7 @@ remember it or not.
   review threads answered with the commit and resolved before the push, and
   a merge when all of it holds. Knows Claude Review, Copilot and CodeRabbit.
 - **The stack guard**: [hooks/stack-guard.sh](hooks/stack-guard.sh). Stops a
-  second pull request against the default branch while one of yours is still
+  pull request against the default branch that depends on one of yours still
   open, and points at `gh stack`.
 
 ## Why Purge Does Not Trust `git branch --merged`
@@ -82,7 +82,18 @@ blocks when all of the following hold:
 
 - the pull request would target the repository's default branch: an explicit
   `--base` naming something else is already a stack, and passes;
-- you have at least one open pull request of your own against that branch.
+- you have at least one open pull request of your own against that branch;
+- this branch depends on one of them: it changes a file that pull request
+  changes, or it holds that pull request's head commit.
+
+A branch that depends on none of them is independent work, and passes
+without being asked. When the branch's own changes or a pull request's files
+cannot be read, the guard counts it as dependent, because letting dependent
+work through is the costlier mistake.
+
+It reads the command without its quoted strings and heredoc bodies, so
+`gh pr create` written in a commit message, a pull request body or a JSON
+string does not set it off.
 
 It never fires on `gh stack submit`, which opens its pull requests through the
 extension, so the guard that asks for stacking never blocks stacking.
@@ -90,13 +101,12 @@ extension, so the guard that asks for stacking never blocks stacking.
 ### What It Says
 
 ```text
-Blocked: you already have an open pull request against main.
+Blocked: this branch depends on an open pull request against main.
 
-  #19  agent handover contract and /wrap:handover skill  [feat/agent-handover-pattern]
+  #19  agent handover contract and /wrap:handover skill  [feat/agent-handover-pattern]: 2 of the same file(s)
 
 A second pull request against main is reviewed as though the first
 did not exist — its diff carries the other's changes or conflicts with them.
-It touches 2 of the same file(s), so it very likely belongs on top.
 
 Stack this work on top instead:
 
@@ -105,15 +115,15 @@ Stack this work on top instead:
   gh stack submit --auto
 ```
 
-The "same file(s)" line is best effort: it compares this branch's diff against
-the open pull request's files, and is left out when either cannot be read. It
-changes the wording, never the verdict.
+Each line names one pull request this branch depends on and why: the
+number of files both change, "this branch is built on it", or that something
+could not be read. Open pull requests it does not depend on are left out.
 
 ### The Escape
 
-Concurrent work is not always dependent work. An urgent fix in an unrelated area
-while a feature sits in review belongs on the default branch, not on top of that
-feature. Prefix the command to say so:
+Sharing a file is not always a dependency. Two branches that each add a line
+to a lockfile or a changelog are still independent. Prefix the command to say
+so:
 
 ```bash
 STACK_OK=1 gh pr create --title "..." --body "..."

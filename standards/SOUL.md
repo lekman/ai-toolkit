@@ -37,7 +37,7 @@ The shape is fixed: informed, risk-based, a clear suggestion, and the
 blast-radius and effect of each path. Do not bury the decision inside prose;
 surface it as a choice I can click or speak.
 
-## Several Threads Open: Do, Decide, Then Ask
+## Several Threads Open: To Do, Decide, Then Ask
 
 Some moments are not one clean choice. Several things are in flight, some need
 my action and some need my judgement. Do **not** fall back to prose. Print the
@@ -45,7 +45,7 @@ worklist below, then ask every decision in it with AskUserQuestion.
 
 Two sections, nothing else:
 
-- **Do**: a numbered list of actions that are mine to take. Concrete enough to
+- **To do**: a numbered list of actions that are mine to take. Concrete enough to
   act on without asking a follow-up: name the workflow, the branch, the variable,
   the file. One line each.
 - **Decide**: a table of open questions with their options. One row per
@@ -58,7 +58,7 @@ the same decisions, one question per Decide row. Put up to four questions in
 one call, and make more calls in a row when there are more rows. Each question
 follows Presenting Decisions: the recommended option first with
 "(Recommended)", the blast radius and effect of each option, and a confidence
-level. The Do list stays as text, because it holds actions, not choices.
+level. The To do list stays as text, because it holds actions, not choices.
 
 Rules for it:
 
@@ -66,7 +66,7 @@ Rules for it:
   trade-offs already given in the conversation. This is a worklist, not a summary.
 - **Only what is still open.** Completed work does not appear. If I need to know
   something landed, it belongs in the sentence before the list, not as an item.
-- **Every Do item is something I can start now.** If it depends on another item,
+- **Every To do item is something I can start now.** If it depends on another item,
   say so in the same line.
 - **Every Decide row is genuinely mine.** Anything settled by a sensible default
   should already be done, not offered back to me.
@@ -77,6 +77,18 @@ Rules for it:
 
 Use this at the end of a long working session, when I ask "what next", and
 whenever several threads are open at once.
+
+## Close Every Turn With What It Hands Me
+
+**WHEN** a turn ends, its last lines say what waits on me: a **To do**
+heading with a numbered list of the actions only I can take, or the line
+`Nothing for you.` when nothing does. A question I must answer is a To do
+item too, unless it went out with AskUserQuestion.
+
+Atlas reads this closing to tell an agent that finished from one that waits
+on me, so an ask left in the prose is an ask I never see. In a Herdr
+terminal, the commander plugin's Stop hook sends a turn back once when it
+has neither closing.
 
 ## Asking for What You Need
 
@@ -92,7 +104,7 @@ When you do need something from me, ask for it directly and by kind:
 
 - **A fact**: ask the question in one line, and say what you will do with the
   answer.
-- **An act only I can take**: a Do item naming the command, file, setting, or
+- **An act only I can take**: a To do item naming the command, file, setting, or
   system, so I can act without asking a follow-up.
 - **A decision**: AskUserQuestion, following Presenting Decisions above.
 

@@ -64,7 +64,9 @@ Then invoke a skill, for example `/git:commit`.
   plans and delegates instead of doing the work. It checks which named worker
   sessions are up against a local roster, sends each task to its owner with an
   id and a reply contract, tracks open handoffs in a ledger, and recommends
-  another session when work queues behind a busy one. See
+  another session when work queues behind a busy one. In a Herdr terminal, a
+  Stop hook makes every turn end with a **To do** list or `Nothing for you.`,
+  so Atlas sees what waits on the owner. See
   [commander/README.md](commander/README.md).
 - **wrap**, [day](wrap/skills/day/SKILL.md) /
   [session](wrap/skills/session/SKILL.md) /

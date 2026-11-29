@@ -91,6 +91,9 @@ without being asked. When the branch's own changes or a pull request's files
 cannot be read, the guard counts it as dependent, because letting dependent
 work through is the costlier mistake.
 
+When the command starts with `cd <folder> &&`, the guard reads the
+repository in that folder, not the session's own.
+
 It reads the command without its quoted strings and heredoc bodies, so
 `gh pr create` written in a commit message, a pull request body or a JSON
 string does not set it off.

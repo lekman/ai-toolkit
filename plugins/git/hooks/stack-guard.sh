@@ -53,6 +53,17 @@ printf '%s' "$bare" |
 # for `gh` alone.
 printf '%s' "$bare" | grep -Eq '(^|[[:space:]])STACK_OK=1' && exit 0
 
+# The hook runs in the session's folder, but the command may `cd` elsewhere
+# first, often into another repository. Follow the last `cd` so git and gh
+# read the repository the pull request is opened from.
+target="$(printf '%s' "$command" | head -1 |
+  grep -oE '(^|[;&|][[:space:]]*)cd[[:space:]]+("[^"]+"|'"'"'[^'"'"']+'"'"'|[^;&|[:space:]]+)' |
+  tail -1 | sed -E 's/^[;&|[:space:]]*cd[[:space:]]+//; s/^["'"'"']//; s/["'"'"']$//')"
+if [ -n "$target" ]; then
+  case "$target" in "~"*) target="${HOME}${target#\~}" ;; esac
+  cd "$target" 2>/dev/null || exit 0
+fi
+
 # The default branch, from the local remote HEAD first — no network, and it is
 # the same answer `gh` would give.
 default="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"

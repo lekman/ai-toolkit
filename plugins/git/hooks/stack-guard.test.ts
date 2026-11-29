@@ -177,6 +177,29 @@ test("ignores gh pr create inside a heredoc body", () => {
   expect(guard(command).code).toBe(0);
 });
 
+test("follows a cd into another repository", () => {
+  openPullRequests([{ number: 7, head: "docs/readme", files: ["b.txt"] }]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("b.txt", "b");
+  // From an empty folder the guard has no repository and lets it through;
+  // after the cd it reads this one and finds the overlap.
+  const elsewhere = mkdtempSync(join(tmpdir(), "stack-guard-elsewhere-"));
+  try {
+    const run = (command: string) =>
+      Bun.spawnSync(["bash", HOOK], {
+        cwd: elsewhere,
+        stdin: new TextEncoder().encode(
+          JSON.stringify({ tool_input: { command } }),
+        ),
+        env: { ...process.env, PATH: `${fake}:${process.env.PATH}` },
+      }).exitCode;
+    expect(run("gh pr create --title x")).toBe(0);
+    expect(run(`cd "${work}" && gh pr create --title x`)).toBe(2);
+  } finally {
+    rmSync(elsewhere, { recursive: true, force: true });
+  }
+});
+
 test("still guards gh pr create that reads its body from a heredoc", () => {
   openPullRequests([{ number: 7, head: "docs/readme", files: ["README.md"] }]);
   const command = "gh pr create --title x --body-file - <<'EOF'\nBody.\nEOF";

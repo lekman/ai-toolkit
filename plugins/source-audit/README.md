@@ -154,8 +154,8 @@ somewhere else.
 ### The Run Record Is Complete
 
 Give `run.json` the full commit, the scope, the state, every file that was
-read, the gaps and the hardening notes. The ref and the actors are optional,
-and text when given. The formats page lists each field.
+read, the gaps and the hardening notes. The ref is optional text, and the
+actors are an optional list of text entries. The formats page lists each field.
 
 A short commit is refused, because a gate compares the commit with the one it
 checked out. An empty list of files read is refused, so a run that did nothing

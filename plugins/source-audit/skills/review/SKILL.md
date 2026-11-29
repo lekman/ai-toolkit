@@ -45,8 +45,10 @@ If the status prints anything, the working tree differs from the commit. Do
 not read it. Clone the target into a new folder beside the run folder and
 check the commit out there.
 
-For a named ref, run `git fetch` and take the commit with
-`git rev-parse <ref>`, for example `origin/main`. Always review a named ref
+For a named ref, fetch that ref by name, for example
+`git fetch origin main`, because a plain `git fetch` follows the configured
+refspec and can skip it. Then take the commit with
+`git rev-parse FETCH_HEAD`. Always review a named ref
 through the clone, whatever the working tree holds. `dirty` is then false,
 because the review read the commit and no working tree, and `ref` names the
 ref.

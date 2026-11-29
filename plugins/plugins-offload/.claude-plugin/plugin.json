@@ -1,5 +1,5 @@
 {
   "name": "plugins-offload",
-  "description": "Find the plugins and skills you have stopped using and turn off the ones you choose (/plugins-offload:review): joins Claude Code's own record of when each skill was last used with your enabled plugins and your own skills, lists what has gone unused for a number of days, and disables a plugin only after you say yes",
-  "version": "0.1.0"
+  "description": "Find the plugins and skills you have stopped using and turn off the ones you choose (/plugins-offload:review): joins Claude Code's own record of when each skill was last used with your enabled plugins and your own skills, lists what has gone unused for a number of days, and disables a plugin only after you say yes; turn a plugin on for the work that needs it and off again afterwards (/plugins-offload:toggle)",
+  "version": "0.2.0"
 }

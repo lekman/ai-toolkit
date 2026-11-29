@@ -85,6 +85,29 @@ report every skill as never used.
 The skill turns off plugins and your own skills. It never uninstalls a plugin
 and never edits a plugin's files.
 
+## Turn a Plugin On Only When You Need It
+
+Some plugins are used now and then, but they cost context in every session
+while they are on. One example is a plugin whose agents build a code graph.
+The [toggle](skills/toggle/SKILL.md) skill turns such a plugin on for the work
+that needs it, and off again afterwards.
+
+```text
+/plugins-offload:toggle understand-anything on
+/reload-plugins
+...
+/plugins-offload:toggle understand-anything off
+/reload-plugins
+```
+
+The skill runs `claude plugin enable` or `claude plugin disable` at the user
+scope. Without `on` or `off`, it switches the plugin to the other state. The
+change reaches the running session after `/reload-plugins`, or in the next
+session. The plugin stays installed while it is off.
+
+The toggle has to live outside the plugin it switches, because a plugin that
+is off loads none of its skills.
+
 ## The Script
 
 `src/offload.ts` is the source. `scripts/offload.mjs` is the same code bundled

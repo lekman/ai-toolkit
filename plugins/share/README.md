@@ -22,7 +22,8 @@ Needs [Bun](https://bun.sh) and the Tailscale CLI (`tailscale`, or the macOS app
   `127.0.0.1:<port>` on the tailnet with `tailscale serve`, checks it answers there, and gives
   the `http://<machine>.<tailnet>.ts.net:<port>/` address.
 - **[page](skills/page/SKILL.md)** (`/share:page <file.md>`): renders a Markdown document to a
-  page on the share site and gives its link. Pages stay until `unpage`.
+  page on the share site and gives its link. Images it names by a path relative to the file,
+  such as `![Diagram](diagram.svg)`, are copied with it. Pages stay until `unpage`.
 - **[files](skills/files/SKILL.md)** (`/share:files <paths>`): copies files into a share and
   lists it on a small files site at `http://<machine>.<tailnet>.ts.net:8765/`. The site groups
   shares by the Claude Code session that made them (name, id and working directory) and shows

@@ -15,16 +15,21 @@
  *   `discover` every two minutes while the site runs.
  * - `pages/<slug>.html` and `pages/<slug>.json`: shared pages and their
  *   title, source and when and by which session they were shared.
+ * - `pages/<slug>.assets/`: copies of the images a page names by a path
+ *   relative to its source file, served at `/plans/<slug>.assets/<path>`.
  */
 
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 import { frontMatter, renderMarkdown } from "./markdown.ts";
 
@@ -119,7 +124,8 @@ article h1,article h2,article h3{font-family:"Chakra Petch",system-ui,sans-serif
 code{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 4px;font:13px "IBM Plex Mono",ui-monospace,monospace}
 pre code{display:block;padding:12px;overflow-x:auto}blockquote{margin:12px 0;padding:4px 16px;border-left:3px solid var(--strong);color:#a9b6ce}
 table{border-collapse:collapse;display:block;overflow-x:auto;margin:12px 0}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
-th{background:var(--panel)}strong{color:var(--amber)}hr{border:0;border-top:1px solid var(--line)}`;
+th{background:var(--panel)}strong{color:var(--amber)}hr{border:0;border-top:1px solid var(--line)}
+article img{max-width:100%;height:auto}`;
 
 export const shell = (title: string, body: string) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${STYLE}</style></head><body><main>${body}</main></body></html>`;
@@ -145,12 +151,35 @@ export function addPage(
   };
   const dir = join(root, "pages");
   mkdirSync(dir, { recursive: true });
+  const srcDir = dirname(resolve(file));
+  const assets = join(dir, `${record.slug}.assets`);
+  rmSync(assets, { force: true, recursive: true });
+  const image = (src: string): null | string => {
+    let abs = "";
+    try {
+      abs = resolve(srcDir, decodeURIComponent(src));
+    } catch {
+      // A malformed escape names no file.
+    }
+    if (!abs.startsWith(srcDir + sep)) {
+      console.warn(`skipped image outside ${srcDir}: ${src}`);
+      return null;
+    }
+    if (!existsSync(abs) || !statSync(abs).isFile()) {
+      console.warn(`skipped missing image: ${src}`);
+      return null;
+    }
+    const rel = relative(srcDir, abs);
+    mkdirSync(dirname(join(assets, rel)), { recursive: true });
+    copyFileSync(abs, join(assets, rel));
+    return `${PAGES_PATH}/${record.slug}.assets/${rel.split(sep).map(encodeURIComponent).join("/")}`;
+  };
   const line = `<p class="meta">${esc([record.status ? `Status: ${record.status}` : "", `Shared ${now.toISOString().slice(0, 16).replace("T", " ")} UTC`, session.name ? `by ${session.name}` : ""].filter(Boolean).join(" · "))}</p>`;
   writeFileSync(
     join(dir, `${record.slug}.html`),
     shell(
       title,
-      `<p class="meta"><a href="${HOME_PATH}/">Everything shared</a></p><article>${line}${renderMarkdown(body)}</article>`,
+      `<p class="meta"><a href="${HOME_PATH}/">Everything shared</a></p><article>${line}${renderMarkdown(body, { image })}</article>`,
     ),
   );
   writeFileSync(

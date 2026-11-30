@@ -1,9 +1,22 @@
 /**
  * A small Markdown renderer for shared pages, with no dependencies: front
  * matter, headings, paragraphs, lists (one nested level), tables, fenced
- * code, quotes, rules, and inline code, bold, italic and links. Raw HTML in
- * the source is shown as text, never run.
+ * code, quotes, rules, and inline code, bold, italic, links and images. Raw
+ * HTML in the source is shown as text, never run.
  */
+
+/** How a page's images are found. `image` maps a relative src to the URL to use, or null to drop it. */
+export interface RenderOptions {
+  image?: (src: string) => null | string;
+}
+
+/** Image files a relative src may name. */
+const IMAGE_FILE =
+  /^(?!\/)(?:[\w.%-]+\/)*[\w.%-]+\.(?:png|jpe?g|gif|webp|svg)$/i;
+
+/** True for a src that names an image file next to the page, such as `x.svg` or `../img/a.png`. */
+export const isRelativeImage = (src: string) =>
+  IMAGE_FILE.test(src) && !/^[a-z][a-z0-9+.-]*:/i.test(src);
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -24,13 +37,31 @@ export function frontMatter(text: string): {
 }
 
 /** Inline Markdown in one escaped line: code first, so its contents stay literal. */
-export function inline(raw: string): string {
+export function inline(raw: string, opts: RenderOptions = {}): string {
   const codes: string[] = [];
-  let s = raw.replace(/`([^`]+)`/g, (_, c: string) => {
-    codes.push(`<code>${escapeHtml(c)}</code>`);
+  const hold = (html: string) => {
+    codes.push(html);
     return `\uE000${codes.length - 1}\uE000`;
-  });
+  };
+  let s = raw.replace(/`([^`]+)`/g, (_, c: string) =>
+    hold(`<code>${escapeHtml(c)}</code>`),
+  );
   s = escapeHtml(s);
+  // Images before links, so the link pattern does not take `[alt](src)`.
+  // The line is already escaped, so alt and src are safe in an attribute.
+  s = s.replace(
+    /!\[([^\]]*)\]\(([^)\s]+)\)/g,
+    (all, alt: string, src: string) => {
+      let url: null | string;
+      if (/^https:\/\//i.test(src) || /^\/(?!\/)/.test(src)) url = src;
+      else if (isRelativeImage(src)) url = opts.image ? opts.image(src) : src;
+      else return all;
+      if (url === null) return alt;
+      return hold(
+        `<a href="${url}"><img src="${url}" alt="${alt}" loading="lazy"></a>`,
+      );
+    },
+  );
   s = s.replace(
     /\[([^\]]+)\]\(((?:https?:\/\/|\/|#|\.\/|\.\.\/)[^)\s]*)\)/g,
     (_, t: string, u: string) => `<a href="${u}">${t}</a>`,
@@ -45,6 +76,8 @@ export function inline(raw: string): string {
   return s.replace(/\uE000(\d+)\uE000/g, (_, i: string) => codes[Number(i)]!);
 }
 
+const inlineWith = inline;
+
 const tableRow = (line: string) =>
   line
     .trim()
@@ -53,7 +86,8 @@ const tableRow = (line: string) =>
     .map((c) => c.trim().replace(/\\\|/g, "|"));
 
 /** Markdown to an HTML fragment. */
-export function renderMarkdown(text: string): string {
+export function renderMarkdown(text: string, opts: RenderOptions = {}): string {
+  const inline = (raw: string) => inlineWith(raw, opts);
   const lines = frontMatter(text).body.replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
   let i = 0;
@@ -115,7 +149,9 @@ export function renderMarkdown(text: string): string {
       const body: string[] = [];
       while (i < lines.length && lines[i]!.startsWith(">"))
         body.push(lines[i++]!.replace(/^>\s?/, ""));
-      out.push(`<blockquote>${renderMarkdown(body.join("\n"))}</blockquote>`);
+      out.push(
+        `<blockquote>${renderMarkdown(body.join("\n"), opts)}</blockquote>`,
+      );
       continue;
     }
     const first = listItem.exec(line);

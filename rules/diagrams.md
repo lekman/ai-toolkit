@@ -94,12 +94,16 @@ Each type adds a few rules of its own.
   column on the right, the boxes 150 apart. Put a band heading and its line
   above the column.
 - **Tree.** Put the root box at the top centre and each level below it in a
-  row of three, 88 apart. Give each level its own colour, and name the level
-  in the box label. Draw the main relation as solid arrows running down, the
-  reverse relation as dashed arrows running up, and a relation between
-  siblings as dashed arrows with a head at each end, across the gap. Say what
-  each kind of arrow means in one line of loose labels along the bottom, not
-  on the arrows, because labels between the rows collide with them.
+  row of up to three, 88 apart, and centre a shorter row. Give each level its
+  own colour, the three colours in order, and name the level in the box
+  label. A tree holds three levels and at most three boxes a level, which
+  keeps it near the eight boxes a hand-drawn SVG can hold. A larger
+  hierarchy is a Mermaid diagram. Draw the main relation as solid arrows
+  running down, the reverse relation as dashed arrows running up, and a
+  relation between siblings as dashed arrows with a head at each end, across
+  the gap. Say what each kind of arrow means in one line of loose labels
+  along the bottom, not on the arrows, because labels between the rows
+  collide with them.
 
 ## Use These Values
 

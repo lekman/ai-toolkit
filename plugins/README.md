@@ -61,14 +61,16 @@ Then invoke a skill, for example `/git:commit`.
 - **commander**, [roll-call](commander/skills/roll-call/SKILL.md) /
   [dispatch](commander/skills/dispatch/SKILL.md) /
   [scale](commander/skills/scale/SKILL.md) /
-  [restart](commander/skills/restart/SKILL.md): run one long-lived session that
+  [restart](commander/skills/restart/SKILL.md) /
+  [restore](commander/skills/restore/SKILL.md): run one long-lived session that
   plans and delegates instead of doing the work. It checks which named worker
   sessions are up against a local roster, sends each task to its owner with an
   id and a reply contract, tracks open handoffs in a ledger, and recommends
   another session when work queues behind a busy one. In a Herdr terminal, a
   Stop hook makes every turn end with a **To do** list or `Nothing for you.`,
   so Atlas sees what waits on the owner. `/commander:restart` resumes the
-  sessions in their Herdr terminals after an update. See
+  sessions in their Herdr terminals after an update, and `/commander:restore`
+  brings them and the links to other machines back after a reboot. See
   [commander/README.md](commander/README.md).
 - **wrap**, [day](wrap/skills/day/SKILL.md) /
   [session](wrap/skills/session/SKILL.md) /

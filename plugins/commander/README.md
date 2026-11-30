@@ -55,6 +55,13 @@ act in without you.
   than a day old is not restarted. A kept Commander restarts after the other
   sessions and before the session that runs the restart. Commander is never
   stopped.
+- [restore](skills/restore/SKILL.md): bring the sessions in Herdr terminals
+  and Herdr's links to other machines back after this Mac restarts. A
+  launchd job records the open sessions every few minutes; another runs at
+  login, resumes each session in its terminal or a new tab in its space, asks
+  the operator to unlock 1Password, and logs each machine in `needs_login`
+  in again. `/commander:restore` shows the last list and the last restore,
+  runs a dry run, and installs or removes the jobs.
 
 The [commander agent](agents/commander.md) sets the session's role: plan,
 delegate, watch, and do not do the work.
@@ -196,6 +203,10 @@ links. No transcripts, because every reply lands in the commander's context.
 - `~/.claude/commander/restart.json`: the sessions `/commander:restart` keeps
   on this machine, as `{"keep": ["Acme", "Globex"]}`. The skill suggests a
   list and writes the file after the operator agrees.
+- `~/.claude/commander/last-sessions.json`: the sessions open in Herdr
+  terminals at the last snapshot, and `last-sessions.previous.json`, the list
+  before a snapshot dropped sessions. `last-restore.md` and `.json`: what the
+  last restore did. `bin/restore-run.sh`: the launcher the launchd jobs call.
 
 ## Every Turn Says What Waits on the Owner
 

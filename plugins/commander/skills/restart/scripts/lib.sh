@@ -16,6 +16,8 @@
 #   transcriptAt  when the transcript was last written (epoch seconds), or null
 #   transcriptAge seconds since then, or null
 #   commander  argv runs --agent commander:commander
+#   space, tab, where  the Herdr app's space and tab ids for the terminal, and
+#            its "Space / Tab" label, from the terminal's labels; null outside Herdr
 #   label    the --name in argv, else the session file's name
 #   named    argv has --name, or the name was set with /rename (nameSource "user")
 #   rc       argv has --remote-control, or bridgeSessionId is set. A session that
@@ -67,18 +69,68 @@ find_self() {
   done
 }
 
-# A file's last-write time in epoch seconds: BSD stat first, then GNU stat.
-mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1"; }
+# A file's last-write time in epoch seconds: GNU stat first, then BSD stat.
+# In that order a miss prints nothing: GNU stat reads "-f %m" as a file
+# system query and prints its details, while BSD stat rejects -c.
+mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
 
+# When this machine last started, in epoch seconds: kern.boottime on macOS,
+# btime in /proc/stat on Linux. COMMANDER_BOOT_TIME replaces it, for tests.
+boot_time() {
+  if [ -n "${COMMANDER_BOOT_TIME:-}" ]; then echo "$COMMANDER_BOOT_TIME"; return; fi
+  sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ sec = \([0-9]*\),.*/\1/p' | grep . \
+    || awk '/^btime/ {print $2}' /proc/stat 2>/dev/null
+}
+
+# The shell line that starts a session again in its folder.
+# Arguments: folder, session id, whether a transcript exists (true|false),
+# the account folder for CLAUDE_CONFIG_DIR or "", then the argv.
+# Every line starts with env -u CLAUDE_CODE_CHILD_SESSION: a claude that
+# inherits that variable from another Claude session writes no session file
+# and no transcript. With a transcript, the line ends in --resume <id>.
+launch_cmd() {
+  local cwd="$1" sid="$2" tr="$3" conf="$4"; shift 4
+  local cmd; cmd="cd $(printf '%q' "$cwd") && env -u CLAUDE_CODE_CHILD_SESSION "
+  [ -n "$conf" ] && cmd="${cmd}CLAUDE_CONFIG_DIR=$(printf '%q' "$conf") "
+  cmd="$cmd$(printf '%q ' "$@")"
+  [ "$tr" = true ] && cmd="$cmd--resume $sid"
+  echo "$cmd"
+}
+
+# The newest write time of a session's transcript in an account folder, in
+# epoch seconds, or nothing when it has none. Arguments: account folder, session id.
+transcript_written() {
+  local tfile w written=""
+  for tfile in "$1"/projects/*/"$2".jsonl; do
+    [ -e "$tfile" ] || continue
+    w=$(mtime "$tfile") || continue
+    [ -n "$w" ] || continue
+    if [ -z "$written" ] || [ "$w" -gt "$written" ]; then written=$w; fi
+  done
+  echo "$written"
+}
+
+# With COMMANDER_COLLECT_STRICT=1, collect_sessions still prints what it found
+# but returns 1 when Herdr's terminal list or one of its terminals could not be
+# read, so the caller can tell a session that closed from one it did not see.
 collect_sessions() {
-  local self terms dir conf f pid term sid transcript tfile written w now seen=" "
+  local self terms dir conf f pid term sid transcript tfile written w now seen=" " t list got missed=0
   self=$(find_self)
   terms=$(mktemp)
   if herdr_available; then
-    for t in $(hc ls | jq -r '.terminals[].address'); do
-      hc get "$t" 2>/dev/null | jq -c --arg t "$t" \
-        '{pid: .foreground.pid, terminal: $t, argv: .foreground.argv, fgcwd: .foreground.cwd, state: .status.state}' >>"$terms" || true
-    done
+    if list=$(hc ls 2>/dev/null) && list=$(jq -r '.terminals[].address' <<<"$list"); then
+      for t in $list; do
+        if got=$(hc get "$t" 2>/dev/null) && [ -n "$got" ]; then
+          jq -c --arg t "$t" \
+            '{pid: .foreground.pid, terminal: $t, argv: .foreground.argv, fgcwd: .foreground.cwd, state: .status.state,
+              space: .labels["herdr.space"], tab: .labels["herdr.tab"], where: .labels.where}' <<<"$got" >>"$terms" || missed=1
+        else
+          missed=1
+        fi
+      done
+    else
+      missed=1
+    fi
   fi
   while IFS= read -r dir; do
   conf=$(dirname "$dir")
@@ -113,6 +165,9 @@ collect_sessions() {
        terminal: ($term.terminal // null),
        argv: ($term.argv // null),
        state: ($term.state // null),
+       space: ($term.space // null),
+       tab: ($term.tab // null),
+       where: ($term.where // null),
        label: (after("--name") // .name),
        named: (($a | index("--name")) != null or .nameSource == "user"),
        rc: (($a | index("--remote-control")) != null or .bridgeSessionId != null),
@@ -129,4 +184,6 @@ collect_sessions() {
   done
   done < <(session_dirs)
   rm -f "$terms"
+  [ "${COMMANDER_COLLECT_STRICT:-}" = 1 ] && [ "$missed" = 1 ] && return 1
+  return 0
 }

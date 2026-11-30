@@ -46,24 +46,11 @@ mkdir -p "$(dirname "$out")"
 entries=$(collect_sessions)
 [ -n "$entries" ] || entries=""
 
-jq -s --arg keep "$keep" --argjson herdr "$herdr" --argjson idle "$idle_only" --argjson stale "$allow_stale" '
+jq -s -L "$(dirname "$0")" --arg keep "$keep" --argjson herdr "$herdr" --argjson idle "$idle_only" --argjson stale "$allow_stale" '
+  # launch($s): the relaunch argv, from launch.jq.
+  include "launch";
   ($keep | ascii_downcase | split(",") | map(gsub("^\\s+|\\s+$"; ""))) as $want
-  # The relaunch argv: the old argv without --resume/--continue, plus --name and
-  # --remote-control when the session had them by /rename or /remote-control.
-  | def launch($s):
-      ($s.argv // []) as $a
-      | [range(0; $a | length)]
-      | map(select(
-          ($a[.] | IN("--resume", "-r", "--continue", "-c") | not)
-          and ($a[.] | startswith("--resume=") | not)
-          # A bare --resume takes no id when a flag follows it, so keep the flag.
-          and (. == 0 or ($a[. - 1] | IN("--resume", "-r") | not) or ($a[.] | startswith("-")))))
-      | map($a[.])
-      | . + (if $s.named and ($a | index("--name")) == null and $s.label != null then ["--name", $s.label] else [] end)
-      | . + (if $s.rc and ($a | index("--remote-control")) == null
-             then ["--remote-control"] + (if $s.named and $s.label != null then [$s.label] else [] end)
-             else [] end);
-  map(. as $s
+  | map(. as $s
       | ($keep == "all" or ((($s.label // "") | ascii_downcase) as $l | (($s.name // "") | ascii_downcase) as $n
           | ($want | index($l) != null or index($n) != null))) as $kept
       | ($s.terminal != null and $s.argv != null and ($s.argv[0] | test("claude$"))) as $relaunchable

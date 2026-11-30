@@ -47,6 +47,11 @@ act in without you.
 - [ask](skills/ask/SKILL.md): ask the owner through Atlas and keep working,
   message another agent on any machine or account, and read this session's
   messages. Its hooks run in every session, not only the commander's.
+- [restart](skills/restart/SKILL.md): restart the sessions in Herdr terminals
+  after a plugin or Claude Code update. Each one resumes in the same terminal
+  and folder with its name and Remote Control. It keeps the sessions in this
+  machine's keep list and stops the rest. `/commander:restart idle` restarts
+  only the sessions that are not working.
 
 The [commander agent](agents/commander.md) sets the session's role: plan,
 delegate, watch, and do not do the work.
@@ -185,6 +190,9 @@ links. No transcripts, because every reply lands in the commander's context.
 - `~/.claude/commander/idle.json`: when `/commander:nudge` first saw each
   worker idle, and when it last nudged it. Safe to delete; the next tick
   starts again.
+- `~/.claude/commander/restart.json`: the sessions `/commander:restart` keeps
+  on this machine, as `{"keep": ["Acme", "Globex"]}`. The skill suggests a
+  list and writes the file after the operator agrees.
 
 ## Every Turn Says What Waits on the Owner
 

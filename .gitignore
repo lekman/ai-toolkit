@@ -51,3 +51,6 @@ packages/*/*.vsix
 # macOS finder metadata. Ignored globally too, but a repo this one is
 # published from should not depend on every contributor having that set up.
 .DS_Store
+
+# Python bytecode, written next to scripts when they run.
+__pycache__/

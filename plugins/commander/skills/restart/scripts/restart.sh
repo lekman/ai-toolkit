@@ -32,14 +32,6 @@ bad() { log "PROBLEM: $*"; fail=1; }
 
 installed=$(claude --version 2>/dev/null | awk '{print $1}')
 idle_only=$(jq -r '.idleOnly // false' "$plan")
-launch_cmd() { # cwd, sessionId, transcript, config dir or "", argv...
-  local cwd="$1" sid="$2" tr="$3" conf="$4"; shift 4
-  local cmd; cmd="cd $(printf '%q' "$cwd") && env -u CLAUDE_CODE_CHILD_SESSION "
-  [ -n "$conf" ] && cmd="${cmd}CLAUDE_CONFIG_DIR=$(printf '%q' "$conf") "
-  cmd="$cmd$(printf '%q ' "$@")"
-  [ "$tr" = true ] && cmd="$cmd--resume $sid"
-  echo "$cmd"
-}
 term_pid()   { hc get "$1" 2>/dev/null | jq -r '.foreground.pid // empty'; }
 term_state() { hc get "$1" 2>/dev/null | jq -r '.status.state // empty'; }
 file_status() { jq -r '.status' "$(session_file "$1")" 2>/dev/null; }

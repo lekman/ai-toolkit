@@ -2,43 +2,38 @@
 # Lists open Claude Code sessions from ~/.claude/sessions/*.json.
 # A session is open when its pid is alive. Files of dead pids are skipped.
 # The session that runs this script is marked with "*" after its pid.
+# NAMED is "yes" when the session has a name from --name or /rename.
+# RC is "yes" when Remote Control is on, from --remote-control or /remote-control.
+# STATUS is the session file's status (idle, busy, waiting).
+# STATE is Herdr's state for the session's terminal (idle, done, working, blocked).
 # TERMINAL is the Herdr terminal that holds the session, or "-" when there is none.
 set -euo pipefail
-
-dir="${CLAUDE_SESSIONS_DIR:-$HOME/.claude/sessions}"
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
 
-# Map pid -> Herdr terminal address.
-termmap=$(mktemp); trap 'rm -f "$termmap"' EXIT
-if command -v hc >/dev/null 2>&1; then
-  for t in $(hc ls 2>/dev/null | jq -r '.terminals[].address' 2>/dev/null); do
-    hc get "$t" 2>/dev/null | jq -r --arg t "$t" '[.foreground.pid // empty, $t] | @tsv' >>"$termmap" || true
-  done
+herdr_available || echo "Herdr is not available on this machine: hc is missing or its core does not answer."
+
+installed=$(claude --version 2>/dev/null | awk '{print $1}')
+rows=$(collect_sessions)
+
+printf 'PID\tNAME\tNAMED\tRC\tSTATUS\tSTATE\tSOURCE\tTERMINAL\tVERSION\tSTARTED\tCWD\n'
+if [ -n "$rows" ]; then
+  jq -r '
+    def yn: if . then "yes" else "no" end;
+    [(.pid | tostring) + (if .self then "*" else "" end), (.label // "-"), (.named | yn), (.rc | yn),
+     .status, (.state // "-"), .entrypoint, (.terminal // "-"), .version, .cwd] | @tsv' <<<"$rows" \
+    | while IFS=$'\t' read -r pid name named rc status state src term ver cwd; do
+        started=$(date -r "$(jq -r '.startedAt / 1000 | floor' "$SESSIONS_DIR/${pid%\*}.json")" '+%d %b %H:%M')
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+          "$pid" "$name" "$named" "$rc" "$status" "$state" "$src" "$term" "$ver" "$started" "$cwd"
+      done
 fi
 
-# Find the pid of the session that runs this script by walking up the process tree.
-self=""; p=$$
-while [ "$p" -gt 1 ]; do
-  if [ -f "$dir/$p.json" ]; then self=$p; break; fi
-  p=$(ps -o ppid= -p "$p" | tr -d ' ')
-  [ -n "$p" ] || break
-done
-
-printf 'PID\tNAME\tSTATUS\tSOURCE\tTERMINAL\tVERSION\tSTARTED\tCWD\n'
 count=0; outdated=0
-installed=$(claude --version 2>/dev/null | awk '{print $1}')
-for f in "$dir"/*.json; do
-  [ -e "$f" ] || continue
-  pid=$(jq -r '.pid' "$f")
-  kill -0 "$pid" 2>/dev/null || continue
-  mark=""; [ "$pid" = "$self" ] && mark="*"
-  term=$(awk -F'\t' -v p="$pid" '$1==p {print $2}' "$termmap"); term=${term:--}
-  started=$(date -r "$(jq -r '.startedAt / 1000 | floor' "$f")" '+%d %b %H:%M')
-  ver=$(jq -r '.version' "$f")
-  [ -n "$installed" ] && [ "$ver" != "$installed" ] && outdated=$((outdated + 1))
-  jq -r --arg mark "$mark" --arg started "$started" --arg term "$term" \
-    '[(.pid|tostring) + $mark, .name, .status, .entrypoint, $term, .version, $started, .cwd] | @tsv' "$f"
-  count=$((count + 1))
-done
+if [ -n "$rows" ]; then
+  count=$(jq -s 'length' <<<"$rows")
+  [ -z "$installed" ] || outdated=$(jq -s --arg v "$installed" 'map(select(.version != $v)) | length' <<<"$rows")
+fi
 echo
 echo "Open sessions: $count (* = this session). Installed version: ${installed:-unknown}. Running an older version: $outdated."

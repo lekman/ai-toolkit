@@ -146,14 +146,30 @@ running (outside Herdr) separately; an older version on those is expected.
 
 ## On Another Machine
 
-`hc exec --on <machine>` runs a non-login `sh`, where `claude` is not on the
-PATH, so wrap each command in `zsh -lc`. The plugin's folder there is in the
-plugin cache:
+`hc exec --on <machine>` runs a non-login `sh`, and `hc run --on <machine>`
+starts its program with only launchd's PATH (`/usr/bin:/bin:/usr/sbin:/sbin`).
+`claude` is on neither, so wrap each command in `zsh -lc`. The plugin's
+folder there is in the plugin cache.
+
+The dry run fits in `hc exec`:
 
 ```bash
 hc exec --on server zsh -lc 'S=$(ls -d ~/.claude/plugins/cache/*/commander/*/skills/restart/scripts | sort -V | tail -1); $S/plan.sh --keep config && $S/restart.sh --dry-run'
 ```
 
-From another machine the caller is not one of the sessions it restarts, so a
-real run calls `restart.sh` directly instead of `run-detached.sh`. Confirm with
-the operator first, as in Step 4.
+A real run does not. `hc exec` ends what it started when it returns, so
+`run-detached.sh` started through it dies at once and restarts nothing, and
+`restart.sh` called directly runs into `hc exec`'s 60-second timeout. Start
+the run as its own terminal on that machine instead. Confirm with the
+operator first, as in Step 4, and add `--idle-only` to `plan.sh` for an idle
+restart:
+
+```bash
+hc run --on server --bg --name restart --outlive-parent --no-notify zsh -lc 'S=$(ls -d ~/.claude/plugins/cache/*/commander/*/skills/restart/scripts | sort -V | tail -1); $S/plan.sh --keep config && $S/restart.sh 2>&1 | tee "${TMPDIR:-/tmp}/restart.log"'
+hc wait server/restart        # returns when the run ends, or checks in after its timeout; run it again until it ends
+hc read server/restart --lines 200
+```
+
+From another machine the caller is not one of the sessions it restarts, so
+`restart.sh` runs directly and `run-detached.sh` is not needed. The log stays
+in `$TMPDIR/restart.log` on that machine.

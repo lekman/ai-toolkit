@@ -42,6 +42,7 @@ fi
 herdr=true
 herdr_available || { herdr=false; echo "Herdr is not available on this machine, so every session is left as it is."; }
 
+mkdir -p "$(dirname "$out")"
 entries=$(collect_sessions)
 [ -n "$entries" ] || entries=""
 

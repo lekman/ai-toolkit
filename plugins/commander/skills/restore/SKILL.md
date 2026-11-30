@@ -26,13 +26,19 @@ launchd jobs bring both back:
 The list is `~/.claude/commander/last-sessions.json`. For each CLI session in
 a Herdr terminal on this machine it holds the terminal, its space and tab,
 the folder, the session id, the name, Remote Control, the account folder,
-the arguments, and the line that starts it again.
+the arguments, and the line that starts it again. That line leaves out the
+prompt the session was started with, so a resume does not send it again, and
+leaves out `--fork-session` and `--session-id`, so the session resumes under
+its own id.
 
 Just after a boot, most sessions are gone, so a snapshot then would replace
 the list with a short one. Until the restore for this boot has run, a new
-list replaces one from before the boot only when it still holds all of its
-sessions. When a write drops sessions, the old list stays beside it as
-`last-sessions.previous.json`.
+list replaces the last one only when it still holds all of its sessions.
+When a write drops sessions, the old list stays beside it as
+`last-sessions.previous.json`. The snapshot also keeps the last list when
+Herdr does not answer, when one of its terminals cannot be read, or when
+another snapshot captured a newer list. It fails, and says so in its log,
+when it cannot write the list.
 
 The restore, in order:
 
@@ -50,9 +56,16 @@ The restore, in order:
 4. Waits for the agent's keys (up to 30 minutes), then logs each machine in
    with `hc machine login`. That command refuses to run without a terminal,
    so the restore runs it under `script(1)`, which gives it one.
-5. Writes `~/.claude/commander/last-restore.md`, and posts a notification
-   that sums it up: restarted, already running, skipped with the reason,
-   failed with the error.
+5. Writes `~/.claude/commander/last-restore.md`: each session restarted,
+   already running, skipped with the reason, or failed with the error, and
+   each machine with its state. Then it posts a notification with the
+   counts of sessions and the names of the machines reconnected and not
+   reconnected. The reasons and errors are only in the file.
+
+When the restore cannot read the list or decide what to do with it, it
+types nothing, posts a notification, and leaves the restore for this boot
+pending, so the snapshot keeps the list. Fix the list and run it again with
+`--force`.
 
 Sessions come before the keys, so they are back while 1Password is still
 locked. If the keys do not come in time, Herdr itself retries each machine
@@ -131,9 +144,13 @@ the installer ran, because launchd starts jobs with only
 `/usr/bin:/bin:/usr/sbin:/sbin`. Run the installer again after moving them.
 `COMMANDER_LAUNCHD_PREFIX` changes the `com.lekman` label prefix.
 
-Loading a job with `RunAtLoad` runs it at once. So that installing does not
-restore anything, the installer records the restore for this boot as done.
-The first restore runs at the next login.
+Loading a job with `RunAtLoad` runs it at once. On a first install there is
+nothing to restore, so the installer records the restore for this boot as
+done, and the first restore runs at the next login. When a restore for this
+boot is still pending, the installer leaves it pending, and the restore job
+restores the last list as soon as it loads. Pending means a restore in this
+boot did not reach Herdr, or the list is from an earlier boot and no restore
+has run since. The installer prints a line when that is the case.
 
 Logs are in `~/Library/Logs/commander-snapshot.log` and
 `~/Library/Logs/commander-restore.log`.

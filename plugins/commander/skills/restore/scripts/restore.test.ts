@@ -60,14 +60,37 @@ test("the first list is always written", () => {
   expect(d).toMatchObject({ changed: true, keepPrevious: false, write: true });
 });
 
-test("in the same boot a shorter list replaces the last one and keeps it beside", () => {
+test("after this boot's restore a shorter list replaces the last one and keeps it beside", () => {
   const d = jq("guard.jq", {
     force: false,
     new: list(2, "a"),
     old: list(2, "a", "b"),
-    restored: null,
+    restored: 2,
   });
   expect(d).toMatchObject({ keepPrevious: true, write: true });
+});
+
+test("a list written in this boot still holds its sessions until the restore has run", () => {
+  // All sessions from before the boot were open at the first snapshot, so that
+  // list carries this boot's time. One closes before the restore reads it.
+  const d = jq("guard.jq", {
+    force: false,
+    new: list(3, "a"),
+    old: list(3, "a", "b"),
+    restored: 2,
+  });
+  expect(d.write).toBe(false);
+});
+
+test("an older capture never replaces a newer list", () => {
+  const d = jq("guard.jq", {
+    force: false,
+    new: { ...list(2, "a"), recordedAt: 100 },
+    old: { ...list(2, "a", "b"), recordedAt: 200 },
+    restored: 2,
+  });
+  expect(d.write).toBe(false);
+  expect(d.reason).toContain("captured after");
 });
 
 test("after a boot a shorter list is held until the restore has run", () => {
@@ -78,7 +101,7 @@ test("after a boot a shorter list is held until the restore has run", () => {
     restored: 2,
   });
   expect(held.write).toBe(false);
-  expect(held.reason).toContain("restore has not run");
+  expect(held.reason).toContain("has not run");
 
   const after = jq("guard.jq", {
     force: false,
@@ -167,6 +190,78 @@ test("a snapshot keeps CLI sessions in local Herdr terminals with their resume l
     tabName: "Planning",
     terminal: "t3",
   });
+});
+
+// ---- launch.jq: the line that starts a session again -----------------------
+
+/** The launch argv for an argv, from the restart scripts' launch.jq. */
+function launch(argv: string[]): string[] {
+  const run = Bun.spawnSync([
+    "jq",
+    "-nc",
+    "-L",
+    RESTART,
+    "--argjson",
+    "argv",
+    JSON.stringify(argv),
+    'include "launch"; launch({argv: $argv, named: false, rc: false, label: null})',
+  ]);
+  if (run.exitCode !== 0) throw new Error(run.stderr.toString());
+  return JSON.parse(run.stdout.toString());
+}
+
+test("the launch line leaves out the prompt and keeps each flag's value", () => {
+  expect(launch(["claude", "Run the build"])).toEqual(["claude"]);
+  expect(launch(["claude", "--name", "Alpha", "Run the build"])).toEqual([
+    "claude",
+    "--name",
+    "Alpha",
+  ]);
+  expect(
+    launch([
+      "claude",
+      "--dangerously-skip-permissions",
+      "--model",
+      "opus",
+      "fix it",
+    ]),
+  ).toEqual(["claude", "--dangerously-skip-permissions", "--model", "opus"]);
+  expect(launch(["claude", "--add-dir", "a", "b", "--verbose", "go"])).toEqual([
+    "claude",
+    "--add-dir",
+    "a",
+    "b",
+    "--verbose",
+  ]);
+  expect(launch(["claude", "--remote-control", "Acme"])).toEqual([
+    "claude",
+    "--remote-control",
+    "Acme",
+  ]);
+  expect(launch(["claude", "--name", "A", "--", "a prompt"])).toEqual([
+    "claude",
+    "--name",
+    "A",
+  ]);
+});
+
+test("the launch line leaves out the old resume, a fork and a fixed session id", () => {
+  expect(launch(["claude", "--resume", "A", "--fork-session"])).toEqual([
+    "claude",
+  ]);
+  expect(launch(["claude", "--session-id", "u1", "--name", "X"])).toEqual([
+    "claude",
+    "--name",
+    "X",
+  ]);
+  expect(launch(["claude", "--resume", "--name", "X"])).toEqual([
+    "claude",
+    "--name",
+    "X",
+  ]);
+  expect(
+    launch(["claude", "-c", "--resume=abc", "--agent=commander:commander"]),
+  ).toEqual(["claude", "--agent=commander:commander"]);
 });
 
 // ---- choose.jq: what the restore does with each session ---------------------
@@ -259,6 +354,14 @@ test("another terminal at a shell in the same tab is used when the address chang
   });
   const [d] = choose([recorded({})], moved);
   expect(d.target).toEqual({ address: "t9", kind: "terminal" });
+});
+
+test("a shell in a tab with the same id in another space is not used", () => {
+  const other = facts({
+    terminals: [{ address: "t9", shell: true, space: "sp2", tab: "tb1" }],
+  });
+  const [d] = choose([recorded({})], other);
+  expect(d.target.kind).toBe("tab");
 });
 
 test("a terminal with the same address in another space is not used", () => {
@@ -492,7 +595,7 @@ d="$(dirname "$0")"
 case "$1" in
   ls) cat "$d/ls.json" ;;
   get) cat "$d/get-$2.json" 2>/dev/null || exit 1 ;;
-  machine) cat "$d/machines.json" ;;
+  machine) if [ "$2" = ls ]; then cat "$d/machines.json"; else echo "$*" >>"$d/calls.txt"; fi ;;
   *) echo "$*" >>"$d/calls.txt" ;;
 esac
 `,
@@ -571,6 +674,135 @@ test("the snapshot keeps the last list when Herdr does not answer", () => {
   expect(
     JSON.parse(readFileSync(join(home, "last-sessions.json"), "utf8")).sessions,
   ).toHaveLength(1);
+});
+
+test("the snapshot keeps the last list when a terminal cannot be read", () => {
+  session("s-a", "Alpha", "t1", root, ["claude", "--name", "Alpha"]);
+  session("s-b", "Beta", "t2", root, ["claude"]);
+  terminals(["t1", "t2"]);
+  writeFileSync(
+    join(home, "last-restore.json"),
+    JSON.stringify({ bootTime: 2000, herdr: true }),
+  );
+  expect(script("snapshot.sh", []).code).toBe(0);
+  // hc get fails for t1, so Alpha is not seen. It must not drop out of the list.
+  rmSync(join(fake, "get-t1.json"));
+  const run = script("snapshot.sh", []);
+  expect(run.code).toBe(1);
+  expect(run.out).toContain("Could not read every Herdr terminal");
+  expect(
+    JSON.parse(readFileSync(join(home, "last-sessions.json"), "utf8")).sessions,
+  ).toHaveLength(2);
+});
+
+test("the snapshot fails loudly when it cannot write the list", () => {
+  session("s-a", "Alpha", "t1", root, ["claude"]);
+  terminals(["t1"]);
+  const locked = join(root, "locked");
+  mkdirSync(locked);
+  chmodSync(locked, 0o555);
+  const run = script("snapshot.sh", ["--out", join(locked, "list.json")]);
+  chmodSync(locked, 0o755);
+  expect(run.code).toBe(1);
+  expect(run.out).toContain("Could not write");
+  expect(run.out).not.toContain("Recorded");
+  expect(existsSync(join(home, "snapshot.lock"))).toBe(false);
+});
+
+test("a restore that cannot read its list types nothing and leaves the boot pending", () => {
+  terminals([]);
+  writeFileSync(join(home, "last-sessions.json"), "{ not json");
+  executable(join(fake, "notify"), "#!/bin/bash\n");
+  const run = script("restore.sh", ["--key-wait", "0"], {
+    COMMANDER_NOTIFY: join(fake, "notify"),
+  });
+  expect(run.code).toBe(1);
+  expect(run.out).toContain("could not decide what to restore");
+  const result = JSON.parse(
+    readFileSync(join(home, "last-restore.json"), "utf8"),
+  );
+  expect(result).toMatchObject({ complete: false, herdr: false });
+  expect(existsSync(join(fake, "calls.txt"))).toBe(false);
+}, 60_000);
+
+test("machine outcomes come from each machine's state after the wait", () => {
+  terminals([]);
+  // The first machine ls finds both in needs_login; later ones find Herdr has
+  // reconnected builder by itself and studio unreachable.
+  writeFileSync(
+    join(fake, "machines.json"),
+    JSON.stringify({
+      machines: [
+        { name: "builder", state: "needs_login", target: "u@builder.example" },
+        { name: "studio", state: "needs_login", target: "u@studio.example" },
+      ],
+    }),
+  );
+  writeFileSync(
+    join(fake, "machines-later.json"),
+    JSON.stringify({
+      machines: [
+        { name: "builder", state: "connected", target: "u@builder.example" },
+        { name: "studio", state: "unreachable", target: "u@studio.example" },
+      ],
+    }),
+  );
+  executable(
+    join(fake, "hc"),
+    `#!/bin/bash
+d="$(dirname "$0")"
+case "$1" in
+  ls) cat "$d/ls.json" ;;
+  machine)
+    if [ "$2" != ls ]; then echo "$*" >>"$d/calls.txt"; exit 0; fi
+    if [ -e "$d/seen" ]; then cat "$d/machines-later.json"; else touch "$d/seen"; cat "$d/machines.json"; fi ;;
+  *) echo "$*" >>"$d/calls.txt" ;;
+esac
+`,
+  );
+  executable(join(fake, "notify"), "#!/bin/bash\n");
+  const run = script("restore.sh", ["--key-wait", "0"], {
+    COMMANDER_NOTIFY: join(fake, "notify"),
+  });
+  expect(run.code).toBe(0);
+  const result = JSON.parse(
+    readFileSync(join(home, "last-restore.json"), "utf8"),
+  );
+  expect(result.machines).toEqual([
+    {
+      detail: "Herdr reconnected it by itself (connected)",
+      name: "builder",
+      outcome: "already connected",
+    },
+    { detail: "unreachable", name: "studio", outcome: "not reconnected" },
+  ]);
+  expect(existsSync(join(fake, "calls.txt"))).toBe(false);
+}, 60_000);
+
+test("the installer leaves a pending restore pending", () => {
+  const over = {
+    COMMANDER_LOG_DIR: join(root, "logs"),
+    COMMANDER_NO_LAUNCHCTL: "1",
+    LAUNCH_AGENTS_DIR: join(root, "LaunchAgents"),
+  };
+  executable(join(fake, "claude"), "#!/bin/bash\n");
+  // A list from an earlier boot, and no restore in this one.
+  writeFileSync(
+    join(home, "last-sessions.json"),
+    JSON.stringify(list(1000, "s-a")),
+  );
+  const run = script("install.sh", [], over);
+  expect(run.code).toBe(0);
+  expect(run.out).toContain("have not been restored in this boot");
+  expect(existsSync(join(home, "last-restore.json"))).toBe(false);
+
+  // A restore in this boot that did not reach Herdr stays as it is.
+  const failed = { bootTime: 2000, complete: false, herdr: false };
+  writeFileSync(join(home, "last-restore.json"), JSON.stringify(failed));
+  script("install.sh", [], over);
+  expect(
+    JSON.parse(readFileSync(join(home, "last-restore.json"), "utf8")),
+  ).toEqual(failed);
 });
 
 test("a dry run shows what it would resume and reconnect, and changes nothing", () => {
@@ -708,7 +940,7 @@ d="$(dirname "$0")"
 case "$1" in
   ls) cat "$d/ls.json" ;;
   get) cat "$d/get-$2.json" 2>/dev/null || exit 1 ;;
-  machine) cat "$d/machines.json" ;;
+  machine) if [ "$2" = ls ]; then cat "$d/machines.json"; else echo "$*" >>"$d/calls.txt"; fi ;;
   send) echo "send $2 $3" >>"$d/calls.txt"
     echo '{"foreground":{"argv":["claude"],"pid":1},"labels":{},"state":"live","status":{"app":"claude-code","state":"idle"}}' >"$d/get-$2.json" ;;
   *) echo "$*" >>"$d/calls.txt" ;;

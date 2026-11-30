@@ -30,11 +30,13 @@ $facts as $f
 | def stamp: strflocaltime("%d %b %H:%M");
   def numbered: test("^[0-9]+$");
   def usable($used): .shell and (.address | IN($used[]) | not) and .address != $f.selfTerminal;
+  # A terminal in a space other than the session's is never used.
+  def same_space($s): $s.space == null or .space == null or .space == $s.space;
   # The terminal for a session: its own when it sits at a shell in the same
-  # space, else another at a shell in the same tab.
+  # space, else another at a shell in the same tab of the same space.
   def pick_terminal($s; $used):
-    ([$f.terminals[] | select(usable($used))]) as $free
-    | (first($free[] | select(.address == $s.terminal and ($s.space == null or .space == null or .space == $s.space)))
+    ([$f.terminals[] | select(usable($used) and same_space($s))]) as $free
+    | (first($free[] | select(.address == $s.terminal))
        // first($free[] | select($s.tab != null and .tab == $s.tab))
        // null);
   def target($s; $used):

@@ -11,9 +11,11 @@
 #   <prefix>.commander-restore   restore.sh once at login
 # Logs go to ~/Library/Logs/commander-snapshot.log and commander-restore.log.
 #
-# Loading a job with RunAtLoad runs it at once. So that installing does not
-# restore anything, the installer first records the restore for this boot as
-# done. The first restore runs at the next login.
+# Loading a job with RunAtLoad runs it at once. So that a first install does
+# not restore anything, the installer records the restore for this boot as
+# done, and the first restore runs at the next login. When a restore for this
+# boot is still pending, it leaves the record alone, and the restore job
+# restores the last list when it loads.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -109,10 +111,28 @@ echo "$snapshot_plist" >"$agents/$snapshot_label.plist"
 echo "$restore_plist" >"$agents/$restore_label.plist"
 if command -v plutil >/dev/null; then plutil -lint "$agents/$snapshot_label.plist" "$agents/$restore_label.plist" >/dev/null; fi
 
-# The restore for this boot counts as done, so loading its job restores nothing now.
+# Loading the restore job runs it at once. On a first install there is nothing
+# to restore, so the restore for this boot is recorded as done and loading it
+# restores nothing. When a restore for this boot is still pending, the record is
+# left alone and the job restores when it loads. Pending means either:
+#   - a restore ran in this boot and did not reach Herdr, or
+#   - the list is from an earlier boot and no restore has run in this one.
 result="$COMMANDER_HOME/last-restore.json"
+list="$COMMANDER_HOME/last-sessions.json"
 boot=$(boot_time)
-if [ "$(jq -r 'if .herdr then .bootTime else null end' "$result" 2>/dev/null)" != "$boot" ]; then
+record_boot=$(jq -r '.bootTime // empty' "$result" 2>/dev/null || true)
+record_herdr=$(jq -r '.herdr // false' "$result" 2>/dev/null || echo false)
+list_boot=$(jq -r 'if (.sessions // []) | length > 0 then .bootTime // empty else empty end' "$list" 2>/dev/null || true)
+pending=0
+if [ "$record_boot" = "$boot" ]; then
+  [ "$record_herdr" = true ] || pending=1
+elif [ -n "$list_boot" ] && [ "$list_boot" != "$boot" ]; then
+  pending=1
+fi
+if [ "$pending" = 1 ]; then
+  echo "The sessions in $list have not been restored in this boot, so the restore job restores them when it loads."
+elif [ "$record_boot" != "$boot" ]; then
+  mkdir -p "$COMMANDER_HOME"
   jq -n --argjson boot "$boot" --argjson now "$(date +%s)" \
     '{bootTime: $boot, startedAt: $now, finishedAt: $now, herdr: true, complete: true, dryRun: false,
       listFile: null, listRecordedAt: null, sessions: [], machines: [],

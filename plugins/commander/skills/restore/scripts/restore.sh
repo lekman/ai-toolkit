@@ -148,6 +148,8 @@ agent_socket() {
   [ -n "$target" ] && sock=$(ssh -G -- "$target" 2>/dev/null </dev/null | awk '$1 == "identityagent" {sub(/^identityagent /, ""); print; exit}')
   case "${sock:-}" in ""|none|SSH_AUTH_SOCK) echo "${SSH_AUTH_SOCK:-}" ;; *) echo "${sock/#\~/$HOME}" ;; esac
 }
+# A machine's state now (connecting, connected, needs_login, unreachable), or nothing when it is not listed.
+machine_state() { hc machine ls --json 2>/dev/null | jq -r --arg n "$1" '.machines[]? | select(.name == $n) | .state'; }
 # ssh-add -l exits 0 when the agent offers at least one key.
 keys_ready() { SSH_AUTH_SOCK="$1" ssh-add -l >/dev/null 2>&1; }
 
@@ -226,7 +228,16 @@ else
     '{now: $now, terminals: $terminals, spaces: $spaces, open: $open, transcripts: $transcripts, folders: $folders,
       selfTerminal: (if $selfTerminal == "" then null else $selfTerminal end),
       selfSession: (if $selfSession == "" then null else $selfSession end), allowStale: $allowStale}')
-  decisions=$(jq -c --argjson facts "$facts" -f "$here/choose.jq" "$list")
+  # A list jq cannot read, or a step here that fails, stops the restore before it types
+  # anything. The result keeps herdr false, so the restore for this boot stays pending
+  # and the snapshot keeps the list.
+  if [ -z "$facts" ] || ! decisions=$(jq -c --argjson facts "$facts" -f "$here/choose.jq" "$list") \
+    || ! jq -e 'type == "array"' <<<"$decisions" >/dev/null 2>&1; then
+    log "FAILED: could not decide what to restore from $list."
+    write_result false false "Could not read $list or decide what to restore from it, so nothing was restored. The list is kept; fix it and run restore.sh --force."
+    [ "$dry" = 1 ] || notify "The restore could not read its session list, so nothing was restored. See $result_md."
+    exit 1
+  fi
   log "List recorded $(jq -r '.recordedAt | strflocaltime("%d %b %H:%M")' "$list") with $(jq '.sessions | length' "$list") sessions."
 fi
 
@@ -332,26 +343,29 @@ if [ ${#login[@]} -gt 0 ]; then
   else
     end=$((SECONDS + key_wait))
     until keys_ready "$sock" || [ $SECONDS -ge $end ]; do sleep 10; done
-    if ! keys_ready "$sock"; then
-      note="$agent_name offered no keys within ${key_wait}s. Herdr retries each machine by itself, up to every 10 minutes, once it does."
-      for m in "${login[@]}"; do add_machine "$m" "not reconnected" "no keys in the SSH agent"; done
-    else
-      for m in "${login[@]}"; do
-        state=$(hc machine ls --json 2>/dev/null | jq -r --arg n "$m" '.machines[] | select(.name == $n) | .state')
-        if [ "$state" != needs_login ]; then
-          add_machine "$m" "already connected" "Herdr reconnected it by itself ($state)"; continue
-        fi
-        # hc machine login refuses without a terminal; script(1) gives it one. Its input is
-        # empty, so a password prompt gets end-of-file and fails instead of waiting.
-        # perl's alarm ends it after 60 s; macOS before 26 has no timeout(1).
-        out=$(perl -e 'alarm shift; exec @ARGV' 60 script -q /dev/null hc machine login "$m" </dev/null 2>&1 | tr -d '\r' | tail -5)
-        state=$(hc machine ls --json 2>/dev/null | jq -r --arg n "$m" '.machines[] | select(.name == $n) | .state')
-        case "$state" in
-          connected|connecting) log "[$m] $state"; add_machine "$m" "reconnected" "$state" ;;
-          *) log "[$m] FAILED: $state: $out"; add_machine "$m" "failed" "still $state after hc machine login: $(tr '\n' ' ' <<<"$out")" ;;
-        esac
-      done
-    fi
+    keys=true; keys_ready "$sock" || keys=false
+    [ "$keys" = true ] || note="$agent_name offered no keys within ${key_wait}s. Herdr retries each machine by itself, up to every 10 minutes, once it does."
+    for m in "${login[@]}"; do
+      # Each outcome comes from the machine's state now: Herdr can reconnect one during the wait.
+      state=$(machine_state "$m")
+      case "$state" in
+        connected|connecting) add_machine "$m" "already connected" "Herdr reconnected it by itself ($state)"; continue ;;
+        needs_login) ;;
+        *) add_machine "$m" "not reconnected" "${state:-no longer listed by hc machine ls}"; continue ;;
+      esac
+      if [ "$keys" = false ]; then
+        add_machine "$m" "not reconnected" "no keys in the SSH agent"; continue
+      fi
+      # hc machine login refuses without a terminal; script(1) gives it one. Its input is
+      # empty, so a password prompt gets end-of-file and fails instead of waiting.
+      # perl's alarm ends it after 60 s; macOS before 26 has no timeout(1).
+      out=$(perl -e 'alarm shift; exec @ARGV' 60 script -q /dev/null hc machine login "$m" </dev/null 2>&1 | tr -d '\r' | tail -5)
+      state=$(machine_state "$m")
+      case "$state" in
+        connected|connecting) log "[$m] $state"; add_machine "$m" "reconnected" "$state" ;;
+        *) log "[$m] FAILED: ${state:-not listed}: $out"; add_machine "$m" "failed" "${state:-not listed} after hc machine login: $(tr '\n' ' ' <<<"$out")" ;;
+      esac
+    done
   fi
 fi
 

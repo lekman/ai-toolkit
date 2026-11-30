@@ -110,16 +110,27 @@ transcript_written() {
   echo "$written"
 }
 
+# With COMMANDER_COLLECT_STRICT=1, collect_sessions still prints what it found
+# but returns 1 when Herdr's terminal list or one of its terminals could not be
+# read, so the caller can tell a session that closed from one it did not see.
 collect_sessions() {
-  local self terms dir conf f pid term sid transcript tfile written w now seen=" "
+  local self terms dir conf f pid term sid transcript tfile written w now seen=" " t list got missed=0
   self=$(find_self)
   terms=$(mktemp)
   if herdr_available; then
-    for t in $(hc ls | jq -r '.terminals[].address'); do
-      hc get "$t" 2>/dev/null | jq -c --arg t "$t" \
-        '{pid: .foreground.pid, terminal: $t, argv: .foreground.argv, fgcwd: .foreground.cwd, state: .status.state,
-          space: .labels["herdr.space"], tab: .labels["herdr.tab"], where: .labels.where}' >>"$terms" || true
-    done
+    if list=$(hc ls 2>/dev/null) && list=$(jq -r '.terminals[].address' <<<"$list"); then
+      for t in $list; do
+        if got=$(hc get "$t" 2>/dev/null) && [ -n "$got" ]; then
+          jq -c --arg t "$t" \
+            '{pid: .foreground.pid, terminal: $t, argv: .foreground.argv, fgcwd: .foreground.cwd, state: .status.state,
+              space: .labels["herdr.space"], tab: .labels["herdr.tab"], where: .labels.where}' <<<"$got" >>"$terms" || missed=1
+        else
+          missed=1
+        fi
+      done
+    else
+      missed=1
+    fi
   fi
   while IFS= read -r dir; do
   conf=$(dirname "$dir")
@@ -173,4 +184,6 @@ collect_sessions() {
   done
   done < <(session_dirs)
   rm -f "$terms"
+  [ "${COMMANDER_COLLECT_STRICT:-}" = 1 ] && [ "$missed" = 1 ] && return 1
+  return 0
 }

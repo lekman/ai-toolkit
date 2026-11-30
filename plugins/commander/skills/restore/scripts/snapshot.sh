@@ -11,10 +11,14 @@
 # folder, the argv and the launch argv (restart/scripts/launch.jq).
 #
 # Just after a boot most sessions are gone. Until the restore for this boot has
-# run, a new list replaces one from before the boot only when it still holds
-# all of its sessions (guard.jq). When a write drops sessions, the old list is
-# kept beside it as last-sessions.previous.json.
-# Prints a line only when the list of sessions changes or the guard holds it.
+# run, a new list replaces the last one only when it still holds all of its
+# sessions (guard.jq). When a write drops sessions, the old list is kept beside
+# it as last-sessions.previous.json.
+# The last list is also kept when Herdr does not answer or one of its terminals
+# cannot be read, so a session is never dropped because it was not seen.
+# One snapshot runs at a time; another that finds the lock held stops.
+# Prints a line only when the list of sessions changes, the guard holds it, or
+# the snapshot fails. Exits 1 when it cannot read the terminals or write the list.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -40,9 +44,28 @@ if ! herdr_available; then
   exit 0
 fi
 
+# One snapshot at a time, from the capture to the rename, so an older capture
+# cannot replace a newer list. A lock left by a process that died is taken over.
+mkdir -p "$(dirname "$out")" "$COMMANDER_HOME"
+lock="$COMMANDER_HOME/snapshot.lock"
+if ! mkdir "$lock" 2>/dev/null; then
+  holder=$(cat "$lock/pid" 2>/dev/null || true)
+  if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
+    echo "$(stamp)  Another snapshot runs (pid $holder); this one stops."
+    exit 0
+  fi
+  rm -rf "$lock"; mkdir "$lock"
+fi
+trap 'rm -rf "$lock"; rm -f "${tmp:-}"' EXIT
+echo $$ >"$lock/pid"
+
 boot=$(boot_time)
 [ -n "$boot" ] || { echo "cannot read the boot time" >&2; exit 1; }
-new=$(collect_sessions | jq -s -L "$restart" --argjson now "$(date +%s)" --argjson boot "$boot" -f "$here/record.jq")
+if ! sessions=$(COMMANDER_COLLECT_STRICT=1 collect_sessions); then
+  echo "$(stamp)  Could not read every Herdr terminal; the last list is kept." >&2
+  exit 1
+fi
+new=$(jq -s -L "$restart" --argjson now "$(date +%s)" --argjson boot "$boot" -f "$here/record.jq" <<<"$sessions")
 
 old=null
 [ -s "$out" ] && old=$(jq -c . "$out" 2>/dev/null || echo null)
@@ -58,12 +81,14 @@ if [ "$(jq -r .write <<<"$decision")" != true ]; then
   exit 0
 fi
 
-mkdir -p "$(dirname "$out")"
 if [ "$(jq -r .keepPrevious <<<"$decision")" = true ]; then
-  cp "$out" "${out%.json}.previous.json"
+  cp "$out" "${out%.json}.previous.json" || { echo "$(stamp)  Could not keep the last list as ${out%.json}.previous.json; nothing written." >&2; exit 1; }
 fi
 tmp="$out.tmp.$$"
-jq . <<<"$new" >"$tmp" && mv "$tmp" "$out"
+if ! jq . <<<"$new" >"$tmp" || ! mv "$tmp" "$out"; then
+  echo "$(stamp)  Could not write $out; the last list is kept." >&2
+  exit 1
+fi
 
 if [ "$(jq -r .changed <<<"$decision")" = true ]; then
   echo "$(stamp)  Recorded $(jq '.sessions | length' <<<"$new") sessions ($(jq -r .reason <<<"$decision")):" \

@@ -1,0 +1,113 @@
+# shellcheck shell=bash
+# Shared by the restart scripts. Source it; do not run it.
+#
+# collect_sessions prints one JSON object per open Claude Code session, built
+# from its session file (~/.claude/sessions/<pid>.json) and, when the session
+# runs in a Herdr terminal, from `hc get` for that terminal.
+#
+# Fields: pid, sessionId, name, nameSource, status, entrypoint, version, cwd,
+# terminal, argv, state, label, named, rc, working, transcript, self, file,
+# configDir, account, configEnv.
+#   file       the session file the fields came from
+#   configDir  the Claude account folder that holds it (~/.claude, ~/.claude-b, ...)
+#   account    configDir with $HOME written as ~
+#   configEnv  configDir when it is not ~/.claude: the relaunch needs
+#              CLAUDE_CONFIG_DIR set to it, or Claude resumes nothing
+#   label    the --name in argv, else the session file's name
+#   named    argv has --name, or the name was set with /rename (nameSource "user")
+#   rc       argv has --remote-control, or bridgeSessionId is set. A session that
+#            turned Remote Control on with /remote-control has only the second.
+#   working  Herdr's state is not idle or done, or the session file's status is
+#            not idle. Herdr reports a finished turn nobody has looked at as
+#            "done", which is not working.
+
+COMMANDER_HOME="${COMMANDER_HOME:-$HOME/.claude/commander}"
+# shellcheck disable=SC2034 # used by the scripts that source this file
+KEEP_FILE="$COMMANDER_HOME/restart.json"
+
+# Inside a Herdr terminal, hc send wraps text in an <hc from="tN"> tag, so a
+# shell cannot run the line and Claude reads /exit as a message. Without the
+# caller variables the text arrives as typed (hc 0.1.22).
+hc_raw() { env -u HC_SCOPE -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET hc "$@"; }
+
+# Herdr is available when hc is installed and its core answers.
+herdr_available() {
+  command -v hc >/dev/null 2>&1 && hc ls >/dev/null 2>&1
+}
+
+# The sessions folder of every Claude account on this machine: each
+# ~/.claude*/sessions, one per CLAUDE_CONFIG_DIR. CLAUDE_SESSIONS_DIR replaces
+# the search with one folder.
+session_dirs() {
+  if [ -n "${CLAUDE_SESSIONS_DIR:-}" ]; then echo "$CLAUDE_SESSIONS_DIR"; return; fi
+  local d
+  for d in "$HOME"/.claude "$HOME"/.claude?*; do
+    [ -d "$d/sessions" ] && echo "$d/sessions"
+  done
+}
+
+# The session file of a pid, in whichever account holds it.
+session_file() {
+  local d
+  while IFS= read -r d; do
+    [ -f "$d/$1.json" ] && { echo "$d/$1.json"; return; }
+  done < <(session_dirs)
+}
+
+# The pid of the Claude Code session that runs this script, found by walking
+# up the process tree. Empty when the caller is not a session (another machine).
+find_self() {
+  local p=$$
+  while [ "${p:-1}" -gt 1 ]; do
+    if [ -n "$(session_file "$p")" ]; then echo "$p"; return; fi
+    p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+  done
+}
+
+collect_sessions() {
+  local self terms dir conf f pid term sid transcript seen=" "
+  self=$(find_self)
+  terms=$(mktemp)
+  if herdr_available; then
+    for t in $(hc ls | jq -r '.terminals[].address'); do
+      hc get "$t" 2>/dev/null | jq -c --arg t "$t" \
+        '{pid: .foreground.pid, terminal: $t, argv: .foreground.argv, fgcwd: .foreground.cwd, state: .status.state}' >>"$terms" || true
+    done
+  fi
+  while IFS= read -r dir; do
+  conf=$(dirname "$dir")
+  for f in "$dir"/*.json; do
+    [ -e "$f" ] || continue
+    pid=$(jq -r '.pid' "$f")
+    kill -0 "$pid" 2>/dev/null || continue
+    # A pid counts once, in the first account that holds it.
+    case "$seen" in *" $pid "*) continue ;; esac
+    seen="$seen$pid "
+    term=$(jq -c --argjson p "$pid" 'select(.pid == $p)' "$terms" | head -1)
+    [ -n "$term" ] || term='{}'
+    sid=$(jq -r '.sessionId' "$f")
+    transcript=false
+    ls "$conf"/projects/*/"$sid".jsonl >/dev/null 2>&1 && transcript=true
+    jq -c --argjson term "$term" --argjson transcript "$transcript" --arg self "$self" \
+      --arg file "$f" --arg conf "$conf" --arg home "$HOME" '
+      ($term.argv // []) as $a
+      | def after($flag): ($a | index($flag)) as $i | if $i then $a[$i + 1] else null end;
+      {pid, sessionId, name, nameSource, status, entrypoint, version,
+       cwd: ($term.fgcwd // .cwd),
+       terminal: ($term.terminal // null),
+       argv: ($term.argv // null),
+       state: ($term.state // null),
+       label: (after("--name") // .name),
+       named: (($a | index("--name")) != null or .nameSource == "user"),
+       rc: (($a | index("--remote-control")) != null or .bridgeSessionId != null),
+       working: ((($term.state // "idle") | IN("idle", "done") | not) or (.status != "idle")),
+       transcript: $transcript,
+       self: (($self != "") and (.pid == ($self | tonumber))),
+       file: $file,
+       configDir: $conf,
+       account: (if ($conf | startswith($home + "/")) then "~" + ($conf | ltrimstr($home)) else $conf end),
+       configEnv: (if $conf == ($home + "/.claude") then null else $conf end)}' "$f"
+  done
+  done < <(session_dirs)
+  rm -f "$terms"
+}

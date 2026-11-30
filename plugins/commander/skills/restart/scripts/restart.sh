@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Runs a restart plan made by plan.sh.
+# Usage: restart.sh [--dry-run] [--plan FILE]
+# Order: stop the sessions marked "stop", then for each "restart" session (the session that
+# runs this script last) exit claude in its Herdr terminal, wait for the shell, start claude
+# again in the same folder with the plan's launch argv (plus --resume when a transcript exists),
+# and wait until Herdr reports it as claude-code again.
+# A session is ready to restart when Herdr reports it "idle" or "done" ("done" is a finished
+# turn nobody has looked at). Without --idle-only in the plan, a working session is waited
+# for, up to 600 s. With it, a session that has started working since the plan is skipped.
+# A real run that stops or restarts the session that starts it must go through run-detached.sh.
+set -uo pipefail
+
+dry=0; plan="${TMPDIR:-/tmp}/restart-plan.json"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) dry=1; shift ;;
+    --plan) plan="$2"; shift 2 ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+[ -f "$plan" ] || { echo "no plan at $plan; run plan.sh first" >&2; exit 1; }
+# shellcheck source=lib.sh
+. "$(dirname "$0")/lib.sh"
+
+log() { printf '%s  %s\n' "$(date '+%H:%M:%S')" "$*"; }
+fail=0
+bad() { log "PROBLEM: $*"; fail=1; }
+
+installed=$(claude --version 2>/dev/null | awk '{print $1}')
+idle_only=$(jq -r '.idleOnly // false' "$plan")
+launch_cmd() { # cwd, sessionId, transcript, config dir or "", argv...
+  local cwd="$1" sid="$2" tr="$3" conf="$4"; shift 4
+  local cmd; cmd="cd $(printf '%q' "$cwd") && "
+  [ -n "$conf" ] && cmd="${cmd}CLAUDE_CONFIG_DIR=$(printf '%q' "$conf") "
+  cmd="$cmd$(printf '%q ' "$@")"
+  [ "$tr" = true ] && cmd="$cmd--resume $sid"
+  echo "$cmd"
+}
+term_pid()   { hc get "$1" 2>/dev/null | jq -r '.foreground.pid // empty'; }
+term_state() { hc get "$1" 2>/dev/null | jq -r '.status.state // empty'; }
+file_status() { jq -r '.status' "$(session_file "$1")" 2>/dev/null; }
+# Not working: Herdr says idle or done, and the session file says idle.
+ready() { # terminal, pid
+  case "$(term_state "$1")" in idle|done) ;; *) return 1 ;; esac
+  [ "$(file_status "$2")" = idle ]
+}
+wait_for() { # seconds, description, command...
+  local t="$1" what="$2"; shift 2
+  local end=$((SECONDS + t))
+  while [ $SECONDS -lt $end ]; do "$@" && return 0; sleep 2; done
+  bad "timed out after ${t}s: $what"; return 1
+}
+# The next three are called through wait_for.
+# shellcheck disable=SC2329
+gone() { ! kill -0 "$1" 2>/dev/null; }
+# shellcheck disable=SC2329
+at_shell() { ! hc get "$1" 2>/dev/null | jq -e '.foreground.argv[0] // "" | test("(^|/)claude$")' >/dev/null && gone "$2"; }
+# shellcheck disable=SC2329
+back() { hc get "$1" 2>/dev/null | jq -e '(.foreground.argv[0] // "" | test("(^|/)claude$")) and .status.app == "claude-code"' >/dev/null; }
+
+log "Plan: $plan  (dry run: $dry, idle only: $idle_only)  installed claude: $installed"
+self_affected=$(jq '[.sessions[] | select(.self and (.action | IN("restart", "stop")))] | length' "$plan")
+if [ "$dry" = 0 ] && [ "$self_affected" -gt 0 ] && [ "${RESTART_DETACHED:-}" != 1 ]; then
+  echo "This run stops or restarts the session that starts it. Use run-detached.sh." >&2; exit 1
+fi
+
+while IFS=$'\t' read -r label state status; do
+  log "skipped: $label is working (Herdr state $state, session status $status)"
+done < <(jq -r '.sessions[] | select(.action == "skip") | [(.label // "-"), (.state // "-"), .status] | @tsv' "$plan")
+
+while IFS=$'\t' read -r label src term; do
+  log "left running: $label ($src, $( [ "$term" = - ] && echo "not in Herdr" || echo "Herdr $term"))"
+done < <(jq -r '.sessions[] | select(.action == "leave") | [(.label // "-"), .entrypoint, (.terminal // "-")] | @tsv' "$plan")
+
+# Step A: sessions to stop, the current session last.
+while IFS=$'\t' read -r pid sid label; do
+  # The plan file can be old and a pid reused, so the pid must still hold the planned session.
+  f=$(session_file "$pid")
+  if [ -z "$f" ] || [ "$(jq -r '.sessionId' "$f" 2>/dev/null)" != "$sid" ]; then
+    if [ "$dry" = 1 ]; then bad "pid $pid ($label) no longer holds its session; make the plan again"
+    else log "skipped: pid $pid ($label) no longer holds its session; the plan is out of date"; fi
+  elif [ "$dry" = 1 ]; then
+    if kill -0 "$pid" 2>/dev/null; then log "would stop: $label (pid $pid) with SIGTERM"; else bad "pid $pid ($label) is not running"; fi
+  elif [ "$idle_only" = true ] && [ "$(file_status "$pid")" != idle ]; then
+    log "skipped: $label (pid $pid) started working since the plan"
+  else
+    log "stopping: $label (pid $pid)"
+    kill -TERM "$pid" 2>/dev/null
+    wait_for 15 "pid $pid to exit" gone "$pid" && log "stopped: $label"
+  fi
+done < <(jq -r '[.sessions[] | select(.action == "stop")] | sort_by(.self) | .[] | [.pid, .sessionId, (.label // "-")] | @tsv' "$plan")
+
+# Step B: sessions to restart, the current session last.
+while IFS= read -r s; do
+  label=$(jq -r '.label // "-"' <<<"$s"); term=$(jq -r .terminal <<<"$s"); pid=$(jq -r .pid <<<"$s")
+  sid=$(jq -r .sessionId <<<"$s"); cwd=$(jq -r .cwd <<<"$s"); tr=$(jq -r .transcript <<<"$s")
+  conf=$(jq -r '.configEnv // ""' <<<"$s"); account=$(jq -r .account <<<"$s")
+  argv=(); while IFS= read -r a; do argv+=("$a"); done < <(jq -r '.launch[]' <<<"$s")
+  cmd=$(launch_cmd "$cwd" "$sid" "$tr" "$conf" "${argv[@]}")
+  state=$(term_state "$term")
+
+  if [ "$dry" = 1 ]; then
+    log "[$label] terminal $term, account $account, now pid $(term_pid "$term"), Herdr state ${state:-unknown}"
+    [ "$(term_pid "$term")" = "$pid" ] || bad "[$label] terminal $term no longer holds pid $pid"
+    [ -d "$cwd" ] || bad "[$label] folder $cwd does not exist"
+    if ready "$term" "$pid"; then
+      log "[$label] not working, ready to restart"
+    elif [ "$idle_only" = true ]; then
+      log "[$label] working now: a real run would skip it"
+    else
+      log "[$label] working now: a real run would wait up to 600 s for it to finish"
+    fi
+    if [ "$tr" = true ]; then log "[$label] transcript found, will resume $sid"; else log "[$label] no transcript, will start fresh"; fi
+    log "[$label] would type into $term: /exit and Enter (hc keys)"
+    log "[$label] would send to $term: $cmd"
+    continue
+  fi
+
+  if ! ready "$term" "$pid"; then
+    if [ "$idle_only" = true ]; then log "[$label] skipped: started working since the plan"; continue; fi
+    log "[$label] waiting for $term to finish its turn"
+    wait_for 600 "$term to be idle or done" ready "$term" "$pid" || continue
+  fi
+  log "[$label] sending /exit to $term"
+  # hc send wraps text in an <hc> tag, so claude would read /exit as a message. hc keys types the keys as they are.
+  hc_raw keys "$term" / e x i t enter >/dev/null || { bad "[$label] could not type /exit"; continue; }
+  wait_for 60 "$term shell prompt" at_shell "$term" "$pid" || continue
+  sleep 1
+  log "[$label] starting: $cmd"
+  hc_raw send "$term" "$cmd" >/dev/null || { bad "[$label] could not send the launch command"; continue; }
+  wait_for 90 "$term to report claude-code" back "$term" || continue
+  log "[$label] back in Herdr terminal $term, new pid $(term_pid "$term")"
+done < <(jq -c '[.sessions[] | select(.action == "restart")] | sort_by(.self) | .[]' "$plan")
+
+# Step C: verify.
+if [ "$dry" = 0 ]; then
+  log "Result:"
+  "$(dirname "$0")/list-sessions.sh" | column -t -s $'\t'
+fi
+if [ "$fail" = 0 ]; then log "OK"; else log "FINISHED WITH PROBLEMS"; fi
+exit "$fail"

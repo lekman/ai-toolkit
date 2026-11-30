@@ -47,12 +47,13 @@ The keep list is per machine, in `~/.claude/commander/restart.json`:
 ## Step 1: List Open Sessions
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/skills/restart/scripts/list-sessions.sh | column -t -s $'\t'
+${CLAUDE_PLUGIN_ROOT}/skills/restart/scripts/list-sessions.sh
 ```
 
-Show the output as a table. The last line says how many sessions run an
-older Claude Code version than the installed one. If the first line says
-Herdr is not available, say so and stop.
+The script aligns the table itself. Show it as a table. The "Open sessions"
+line below the table says how many sessions run an older Claude Code version
+than the installed one. If the first line says Herdr is not available, say so
+and stop.
 
 ## Step 2: Settle the Keep List
 

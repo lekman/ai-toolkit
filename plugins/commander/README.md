@@ -52,7 +52,8 @@ act in without you.
   and folder with its name and Remote Control. It keeps the sessions in this
   machine's keep list and stops the rest. `/commander:restart idle` restarts
   only the sessions that are not working. A session whose transcript is more
-  than a day old is skipped, and Commander restarts last and is never
+  than a day old is not restarted. A kept Commander restarts after the other
+  sessions and before the session that runs the restart. Commander is never
   stopped.
 
 The [commander agent](agents/commander.md) sets the session's role: plan,

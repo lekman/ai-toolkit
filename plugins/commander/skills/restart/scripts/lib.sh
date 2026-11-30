@@ -96,7 +96,9 @@ collect_sessions() {
     transcript=false; written=null
     for tfile in "$conf"/projects/*/"$sid".jsonl; do
       [ -e "$tfile" ] || continue
-      w=$(mtime "$tfile")
+      # The file can go between the -e test and the stat.
+      w=$(mtime "$tfile") || continue
+      [ -n "$w" ] || continue
       if [ "$written" = null ] || [ "$w" -gt "$written" ]; then written=$w; fi
       transcript=true
     done

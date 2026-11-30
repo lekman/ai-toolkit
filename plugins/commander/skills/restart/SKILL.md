@@ -29,8 +29,10 @@ How a restart works:
 - Without Herdr (`hc` missing or its core not answering), there is no terminal
   to start a session in. The plan leaves every session as it is, and the skill
   says so and stops.
-- A session whose transcript was last written more than 24 hours ago is
-  skipped, with the time in the plan and the dry run. Resuming a transcript
+- A session that would restart, and whose transcript was last written more
+  than 24 hours ago, is skipped, with the time in the plan and the dry run.
+  This includes a kept Commander. A session that would be stopped is still
+  stopped. Resuming a transcript
   the session stopped writing rolls the session back to that old
   conversation. `--allow-stale` on `plan.sh` restarts it anyway; ask the
   operator first.

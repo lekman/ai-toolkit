@@ -79,10 +79,10 @@ ${CLAUDE_PLUGIN_ROOT}/skills/restart/scripts/keep.sh write "Acme,Globex"
 **A keep list exists:** print a short table of the two choices, then ask with
 AskUserQuestion. Put the recommendation first and state the confidence level.
 
-| Choice                       | Effect                                                                                        |
-| ---------------------------- | --------------------------------------------------------------------------------------------- |
+| Choice                       | Effect                                                                                                           |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | Keep list only (Recommended) | Stops every other CLI session in a Herdr terminal; they are not resumed. Restarts the sessions in the keep list. |
-| Restart as is                | Stops nothing. Restarts every session that runs in a Herdr terminal.                          |
+| Restart as is                | Stops nothing. Restarts every session that runs in a Herdr terminal.                                             |
 
 If only the kept sessions are open, both choices do the same. Say so and skip
 the question.

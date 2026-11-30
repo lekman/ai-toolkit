@@ -29,18 +29,21 @@ bad() { log "PROBLEM: $*"; fail=1; }
 
 installed=$(claude --version 2>/dev/null | awk '{print $1}')
 idle_only=$(jq -r '.idleOnly // false' "$plan")
-launch_cmd() { # cwd, sessionId, transcript, argv...
-  local cwd="$1" sid="$2" tr="$3"; shift 3
-  local cmd; cmd="cd $(printf '%q' "$cwd") && $(printf '%q ' "$@")"
+launch_cmd() { # cwd, sessionId, transcript, config dir or "", argv...
+  local cwd="$1" sid="$2" tr="$3" conf="$4"; shift 4
+  local cmd; cmd="cd $(printf '%q' "$cwd") && "
+  [ -n "$conf" ] && cmd="${cmd}CLAUDE_CONFIG_DIR=$(printf '%q' "$conf") "
+  cmd="$cmd$(printf '%q ' "$@")"
   [ "$tr" = true ] && cmd="$cmd--resume $sid"
   echo "$cmd"
 }
 term_pid()   { hc get "$1" 2>/dev/null | jq -r '.foreground.pid // empty'; }
 term_state() { hc get "$1" 2>/dev/null | jq -r '.status.state // empty'; }
+file_status() { jq -r '.status' "$(session_file "$1")" 2>/dev/null; }
 # Not working: Herdr says idle or done, and the session file says idle.
 ready() { # terminal, pid
   case "$(term_state "$1")" in idle|done) ;; *) return 1 ;; esac
-  [ "$(jq -r '.status' "$SESSIONS_DIR/$2.json" 2>/dev/null)" = idle ]
+  [ "$(file_status "$2")" = idle ]
 }
 wait_for() { # seconds, description, command...
   local t="$1" what="$2"; shift 2
@@ -66,11 +69,15 @@ while IFS=$'\t' read -r label state status; do
   log "skipped: $label is working (Herdr state $state, session status $status)"
 done < <(jq -r '.sessions[] | select(.action == "skip") | [(.label // "-"), (.state // "-"), .status] | @tsv' "$plan")
 
+while IFS=$'\t' read -r label src term; do
+  log "left running: $label ($src, $( [ "$term" = - ] && echo "not in Herdr" || echo "Herdr $term"))"
+done < <(jq -r '.sessions[] | select(.action == "leave") | [(.label // "-"), .entrypoint, (.terminal // "-")] | @tsv' "$plan")
+
 # Step A: sessions to stop, the current session last.
 while IFS=$'\t' read -r pid label; do
   if [ "$dry" = 1 ]; then
     if kill -0 "$pid" 2>/dev/null; then log "would stop: $label (pid $pid) with SIGTERM"; else bad "pid $pid ($label) is not running"; fi
-  elif [ "$idle_only" = true ] && [ "$(jq -r '.status' "$SESSIONS_DIR/$pid.json" 2>/dev/null)" != idle ]; then
+  elif [ "$idle_only" = true ] && [ "$(file_status "$pid")" != idle ]; then
     log "skipped: $label (pid $pid) started working since the plan"
   else
     log "stopping: $label (pid $pid)"
@@ -83,12 +90,13 @@ done < <(jq -r '[.sessions[] | select(.action == "stop")] | sort_by(.self) | .[]
 while IFS= read -r s; do
   label=$(jq -r '.label // "-"' <<<"$s"); term=$(jq -r .terminal <<<"$s"); pid=$(jq -r .pid <<<"$s")
   sid=$(jq -r .sessionId <<<"$s"); cwd=$(jq -r .cwd <<<"$s"); tr=$(jq -r .transcript <<<"$s")
+  conf=$(jq -r '.configEnv // ""' <<<"$s"); account=$(jq -r .account <<<"$s")
   argv=(); while IFS= read -r a; do argv+=("$a"); done < <(jq -r '.launch[]' <<<"$s")
-  cmd=$(launch_cmd "$cwd" "$sid" "$tr" "${argv[@]}")
+  cmd=$(launch_cmd "$cwd" "$sid" "$tr" "$conf" "${argv[@]}")
   state=$(term_state "$term")
 
   if [ "$dry" = 1 ]; then
-    log "[$label] terminal $term, now pid $(term_pid "$term"), Herdr state ${state:-unknown}"
+    log "[$label] terminal $term, account $account, now pid $(term_pid "$term"), Herdr state ${state:-unknown}"
     [ "$(term_pid "$term")" = "$pid" ] || bad "[$label] terminal $term no longer holds pid $pid"
     [ -d "$cwd" ] || bad "[$label] folder $cwd does not exist"
     if ready "$term" "$pid"; then

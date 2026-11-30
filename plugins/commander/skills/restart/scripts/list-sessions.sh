@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Lists open Claude Code sessions from ~/.claude/sessions/*.json.
-# A session is open when its pid is alive. Files of dead pids are skipped.
+# Every account's ~/.claude*/sessions is read. A session is open when its pid is alive. Files of dead pids are skipped.
 # The session that runs this script is marked with "*" after its pid.
 # NAMED is "yes" when the session has a name from --name or /rename.
 # RC is "yes" when Remote Control is on, from --remote-control or /remote-control.
 # STATUS is the session file's status (idle, busy, waiting).
 # STATE is Herdr's state for the session's terminal (idle, done, working, blocked).
 # TERMINAL is the Herdr terminal that holds the session, or "-" when there is none.
+# ACCOUNT is the Claude account folder (CLAUDE_CONFIG_DIR) whose sessions/ holds the session.
 set -euo pipefail
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 # shellcheck source=lib.sh
@@ -17,16 +18,16 @@ herdr_available || echo "Herdr is not available on this machine: hc is missing o
 installed=$(claude --version 2>/dev/null | awk '{print $1}')
 rows=$(collect_sessions)
 
-printf 'PID\tNAME\tNAMED\tRC\tSTATUS\tSTATE\tSOURCE\tTERMINAL\tVERSION\tSTARTED\tCWD\n'
+printf 'PID\tNAME\tNAMED\tRC\tSTATUS\tSTATE\tSOURCE\tTERMINAL\tACCOUNT\tVERSION\tSTARTED\tCWD\n'
 if [ -n "$rows" ]; then
   jq -r '
     def yn: if . then "yes" else "no" end;
     [(.pid | tostring) + (if .self then "*" else "" end), (.label // "-"), (.named | yn), (.rc | yn),
-     .status, (.state // "-"), .entrypoint, (.terminal // "-"), .version, .cwd] | @tsv' <<<"$rows" \
-    | while IFS=$'\t' read -r pid name named rc status state src term ver cwd; do
-        started=$(date -r "$(jq -r '.startedAt / 1000 | floor' "$SESSIONS_DIR/${pid%\*}.json")" '+%d %b %H:%M')
-        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-          "$pid" "$name" "$named" "$rc" "$status" "$state" "$src" "$term" "$ver" "$started" "$cwd"
+     .status, (.state // "-"), .entrypoint, (.terminal // "-"), .account, .version, .file, .cwd] | @tsv' <<<"$rows" \
+    | while IFS=$'\t' read -r pid name named rc status state src term account ver file cwd; do
+        started=$(date -r "$(jq -r '.startedAt / 1000 | floor' "$file")" '+%d %b %H:%M')
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+          "$pid" "$name" "$named" "$rc" "$status" "$state" "$src" "$term" "$account" "$ver" "$started" "$cwd"
       done
 fi
 

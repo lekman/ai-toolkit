@@ -3,7 +3,9 @@
 # Usage: plan.sh [--keep all|config|Name,Name] [--idle-only] [--out FILE]
 #   --keep all        restart every session that runs in a Herdr terminal; leave the rest alone (default)
 #   --keep config     the names in ~/.claude/commander/restart.json (see keep.sh)
-#   --keep A,B        restart only the sessions A and B; stop every other open session
+#   --keep A,B        restart only the sessions A and B; stop every other CLI session that
+#                     runs in a Herdr terminal. Claude Desktop, editor and other sessions
+#                     outside Herdr are never stopped: they are "leave".
 #   --idle-only       leave out sessions that are working: they are marked "skip", not
 #                     restarted and not stopped
 # A name matches the session's --name or its session name (case-insensitive).
@@ -60,12 +62,13 @@ jq -s --arg keep "$keep" --argjson herdr "$herdr" --argjson idle "$idle_only" '
       | (if ($herdr | not) then "leave"
          elif $kept and $relaunchable then "restart"
          elif $kept then "leave"
-         else "stop" end) as $action
+         elif $s.terminal != null and $s.entrypoint == "cli" then "stop"
+         else "leave" end) as $action
       | $s + { action: (if $idle and $s.working and ($action | IN("restart", "stop")) then "skip" else $action end),
                launch: (if $relaunchable then launch($s) else null end) })
   | { keep: $keep, idleOnly: $idle, herdr: $herdr, created: (now | floor), sessions: . }' <<<"$entries" >"$out"
 
 echo "$out"
-jq -r '.sessions[] | [.action, .pid, (.label // "-"), (.terminal // "-"), (.state // "-"), .status,
-  (if .transcript then "resume" else "fresh start" end), .cwd] | @tsv' "$out" \
-  | (printf 'ACTION\tPID\tSESSION\tTERMINAL\tSTATE\tSTATUS\tLAUNCH\tCWD\n'; cat) | column -t -s $'\t'
+jq -r '.sessions[] | [.action, .pid, (.label // "-"), .entrypoint, (.terminal // "-"), (.state // "-"), .status,
+  .account, (if .transcript then "resume" else "fresh start" end), .cwd] | @tsv' "$out" \
+  | (printf 'ACTION\tPID\tSESSION\tSOURCE\tTERMINAL\tSTATE\tSTATUS\tACCOUNT\tLAUNCH\tCWD\n'; cat) | column -t -s $'\t'

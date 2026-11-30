@@ -23,14 +23,20 @@ How a restart works:
   the same arguments.
 - Herdr reports a finished turn that nobody has looked at as `done`. It counts
   as not working, the same as `idle`.
-- Sessions outside a Herdr terminal (Claude Desktop, an editor) cannot be
-  started again this way. They are stopped when not kept and left alone when
-  kept.
+- Only CLI sessions in a Herdr terminal are ever stopped. Claude Desktop,
+  editor and other sessions outside Herdr keep running, kept or not, and show
+  as `leave` in the plan and as "left running" in the dry run.
 - Without Herdr (`hc` missing or its core not answering), there is no terminal
   to start a session in. The plan leaves every session as it is, and the skill
   says so and stops.
 - The session that runs this skill can be one of the sessions it restarts. It
   ends when the restart reaches it.
+- A machine can run several Claude accounts, each in its own folder
+  (`~/.claude`, `~/.claude-b`, and so on, set with `CLAUDE_CONFIG_DIR`). The
+  scripts read every `~/.claude*/sessions/` folder and look for a transcript
+  in the same account's `projects/`. A session outside `~/.claude` restarts
+  with `CLAUDE_CONFIG_DIR` set to its folder. `CLAUDE_SESSIONS_DIR` replaces
+  the search with one folder.
 
 The keep list is per machine, in `~/.claude/commander/restart.json`:
 
@@ -75,7 +81,7 @@ AskUserQuestion. Put the recommendation first and state the confidence level.
 
 | Choice                       | Effect                                                                                        |
 | ---------------------------- | --------------------------------------------------------------------------------------------- |
-| Keep list only (Recommended) | Stops every other open session; they are not resumed. Restarts the sessions in the keep list. |
+| Keep list only (Recommended) | Stops every other CLI session in a Herdr terminal; they are not resumed. Restarts the sessions in the keep list. |
 | Restart as is                | Stops nothing. Restarts every session that runs in a Herdr terminal.                          |
 
 If only the kept sessions are open, both choices do the same. Say so and skip

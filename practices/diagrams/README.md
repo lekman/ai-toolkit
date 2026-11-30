@@ -1,5 +1,7 @@
 # Diagram Examples
 
+[ai-toolkit](../../README.md) / [Practices](../README.md)
+
 Worked examples of the diagram types in
 [rules/diagrams.md](../../rules/diagrams.md) that no page in this repository
 uses yet. Each is drawn to the rule's values, with Acme as a placeholder

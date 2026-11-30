@@ -80,8 +80,9 @@ Each type adds a few rules of its own.
   belongs to the items. Run a mid-grey axis arrow up the left side and one
   along the bottom, each with a loose label that names the scale and its
   direction. Draw each item as a dot of radius 8 in its group's colour, with
-  a 14px label 14 to its right, and put a legend of the groups under the
-  bottom axis.
+  a 14px label 14 to its right that gives the item's name and its group in
+  brackets, so colour is never the only signal. Keep each label inside its
+  quadrant, and put a legend of the groups under the bottom axis.
 - **Grid of four.** Draw four bands 411 by 236, 18 apart across and down,
   three in the three colours and the fourth neutral. Put a box label and one
   14px line at the top left of each, then four 15px lines that start with a

@@ -62,3 +62,19 @@ Acme has 24 people in three offices.
 | South   | 4      | Training          |
 
 </details>
+
+## Tree
+
+![Coaching tree](tree.svg)
+
+<details>
+<summary>What the tree shows</summary>
+
+- Acme's head of delivery coaches the team leads on goals, pay and career
+  path.
+- A team lead in each office, North, Harbour and South, coaches 3 to 5
+  engineers on projects, craft and day-to-day support.
+- Engineers coach their team lead on new tools, the reverse direction.
+- Team leads coach each other across offices.
+
+</details>

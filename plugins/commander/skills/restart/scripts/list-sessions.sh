@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lists open Claude Code sessions from ~/.claude/sessions/*.json.
+# Lists open Claude Code sessions as a table, aligned with column(1), from ~/.claude/sessions/*.json.
 # Every account's ~/.claude*/sessions is read. A session is open when its pid is alive. Files of dead pids are skipped.
 # The session that runs this script is marked with "*" after its pid.
 # NAMED is "yes" when the session has a name from --name or /rename.
@@ -13,11 +13,13 @@ command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
+# The notes stay outside the table, so column(1) does not size a column to them.
 herdr_available || echo "Herdr is not available on this machine: hc is missing or its core does not answer."
 
 installed=$(claude --version 2>/dev/null | awk '{print $1}')
 rows=$(collect_sessions)
 
+{
 printf 'PID\tNAME\tNAMED\tRC\tSTATUS\tSTATE\tSOURCE\tTERMINAL\tACCOUNT\tVERSION\tSTARTED\tCWD\n'
 if [ -n "$rows" ]; then
   jq -r '
@@ -32,6 +34,7 @@ if [ -n "$rows" ]; then
           "$pid" "$name" "$named" "$rc" "$status" "$state" "$src" "$term" "$account" "$ver" "$started" "$cwd"
       done
 fi
+} | column -t -s $'\t'
 
 count=0; outdated=0
 if [ -n "$rows" ]; then

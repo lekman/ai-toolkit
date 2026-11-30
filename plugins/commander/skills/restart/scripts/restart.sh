@@ -136,7 +136,7 @@ done < <(jq -c '[.sessions[] | select(.action == "restart")] | sort_by(.self) | 
 # Step C: verify.
 if [ "$dry" = 0 ]; then
   log "Result:"
-  "$(dirname "$0")/list-sessions.sh" | column -t -s $'\t'
+  "$(dirname "$0")/list-sessions.sh"
 fi
 if [ "$fail" = 0 ]; then log "OK"; else log "FINISHED WITH PROBLEMS"; fi
 exit "$fail"

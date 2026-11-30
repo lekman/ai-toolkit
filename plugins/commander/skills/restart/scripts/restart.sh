@@ -8,6 +8,9 @@
 # A session is ready to restart when Herdr reports it "idle" or "done" ("done" is a finished
 # turn nobody has looked at). Without --idle-only in the plan, a working session is waited
 # for, up to 600 s. With it, a session that has started working since the plan is skipped.
+# A Commander session restarts after every other session, and before the session that runs this.
+# Every launch line starts with env -u CLAUDE_CODE_CHILD_SESSION: a claude that inherits that
+# variable from another Claude session writes no session file and no transcript.
 # A real run that stops or restarts the session that starts it must go through run-detached.sh.
 set -uo pipefail
 
@@ -31,7 +34,7 @@ installed=$(claude --version 2>/dev/null | awk '{print $1}')
 idle_only=$(jq -r '.idleOnly // false' "$plan")
 launch_cmd() { # cwd, sessionId, transcript, config dir or "", argv...
   local cwd="$1" sid="$2" tr="$3" conf="$4"; shift 4
-  local cmd; cmd="cd $(printf '%q' "$cwd") && "
+  local cmd; cmd="cd $(printf '%q' "$cwd") && env -u CLAUDE_CODE_CHILD_SESSION "
   [ -n "$conf" ] && cmd="${cmd}CLAUDE_CONFIG_DIR=$(printf '%q' "$conf") "
   cmd="$cmd$(printf '%q ' "$@")"
   [ "$tr" = true ] && cmd="$cmd--resume $sid"
@@ -65,13 +68,16 @@ if [ "$dry" = 0 ] && [ "$self_affected" -gt 0 ] && [ "${RESTART_DETACHED:-}" != 
   echo "This run stops or restarts the session that starts it. Use run-detached.sh." >&2; exit 1
 fi
 
-while IFS=$'\t' read -r label state status; do
-  log "skipped: $label is working (Herdr state $state, session status $status)"
-done < <(jq -r '.sessions[] | select(.action == "skip") | [(.label // "-"), (.state // "-"), .status] | @tsv' "$plan")
+while IFS=$'\t' read -r label state status why; do
+  if [ "$why" = working ]; then log "skipped: $label is working (Herdr state $state, session status $status)"
+  else log "skipped: $label, $why"; fi
+done < <(jq -r '.sessions[] | select(.action == "skip") | [(.label // "-"), (.state // "-"), .status, (.reason // "-")] | @tsv' "$plan")
 
-while IFS=$'\t' read -r label src term; do
-  log "left running: $label ($src, $( [ "$term" = - ] && echo "not in Herdr" || echo "Herdr $term"))"
-done < <(jq -r '.sessions[] | select(.action == "leave") | [(.label // "-"), .entrypoint, (.terminal // "-")] | @tsv' "$plan")
+while IFS=$'\t' read -r label src term why; do
+  where=$([ "$term" = - ] && echo "not in Herdr" || echo "Herdr $term")
+  [ "$why" = - ] && why="" || why=", $why"
+  log "left running: $label ($src, $where$why)"
+done < <(jq -r '.sessions[] | select(.action == "leave") | [(.label // "-"), .entrypoint, (.terminal // "-"), (.reason // "-")] | @tsv' "$plan")
 
 # Step A: sessions to stop, the current session last.
 while IFS=$'\t' read -r pid sid label; do
@@ -111,7 +117,9 @@ while IFS= read -r s; do
     else
       log "[$label] working now: a real run would wait up to 600 s for it to finish"
     fi
-    if [ "$tr" = true ]; then log "[$label] transcript found, will resume $sid"; else log "[$label] no transcript, will start fresh"; fi
+    if [ "$tr" = true ]; then
+      log "[$label] transcript last written $(jq -r '.transcriptAt | strflocaltime("%d %b %H:%M")' <<<"$s") ($(jq -r '.transcriptAge / 60 | floor' <<<"$s") min ago), will resume $sid"
+    else log "[$label] no transcript, will start fresh"; fi
     log "[$label] would type into $term: /exit and Enter (hc keys)"
     log "[$label] would send to $term: $cmd"
     continue
@@ -131,7 +139,7 @@ while IFS= read -r s; do
   hc_raw send "$term" "$cmd" >/dev/null || { bad "[$label] could not send the launch command"; continue; }
   wait_for 90 "$term to report claude-code" back "$term" || continue
   log "[$label] back in Herdr terminal $term, new pid $(term_pid "$term")"
-done < <(jq -c '[.sessions[] | select(.action == "restart")] | sort_by(.self) | .[]' "$plan")
+done < <(jq -c '[.sessions[] | select(.action == "restart")] | sort_by([.self, .commander]) | .[]' "$plan")
 
 # Step C: verify.
 if [ "$dry" = 0 ]; then

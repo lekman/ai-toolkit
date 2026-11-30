@@ -18,14 +18,15 @@ and say once that CI is not being watched.
 This covers pull requests you open, not ones you find. Turn Auto-fix on for
 someone else's pull request only when I ask.
 
-## Turn On Auto-merge in My Private Repositories
+## Turn On Auto-merge in My Own Repositories
 
-**AFTER** you open a pull request in a private repository that my own account
-owns, turn on auto-merge with squash in the same turn. Do not ask first, and do
+**AFTER** you open a pull request in a repository that my own account owns,
+private or public, turn on auto-merge with squash in the same turn. Do not ask first, and do
 not leave a pull request open for me once it is ready.
 
-These repositories need no approving review. Their rulesets require the checks
-to pass and every review thread to be resolved, and GitHub merges the pull
+These repositories need no approving review: I am their only code owner, so a
+required approval would only wait for me. Their rulesets require the checks to
+pass and every review thread to be resolved, and GitHub merges the pull
 request when both are true. Where a review bot reports a check, that check is
 required too, so the merge waits until the review finishes or is skipped.
 
@@ -49,11 +50,12 @@ repository.
 
 Check the repository before you rely on this rule. Take the repository's URL
 from the pull request's URL and run
-`gh repo view <repository-url> --json isPrivate,owner`, which shows whether the
-repository is private and who owns it. The full URL keeps the host, so the
+`gh repo view <repository-url> --json owner`, which shows who owns it. The full URL keeps the host, so the
 check reads the same repository that the merge command targets. The rule
-applies when the owner is my personal account. A public repository, an organisation's repository and a
-client's repository keep their own merge rules.
+applies when the owner is my personal account. An organisation's repository and
+a client's repository keep their own merge rules. When one of my repositories
+still requires an approving review, tell me which ruleset asks for it; do not
+merge around it.
 
 Auto-merge does not wait for a second review round. The section below allows
 at most two rounds, and it does not require the second one here. A pull request

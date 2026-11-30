@@ -151,25 +151,31 @@ starts its program with only launchd's PATH (`/usr/bin:/bin:/usr/sbin:/sbin`).
 `claude` is on neither, so wrap each command in `zsh -lc`. The plugin's
 folder there is in the plugin cache.
 
+Use the choices from Steps 2 and 3: `--keep config` or `--keep all`, and
+`--idle-only` for `idle`. The dry run writes the plan to a fixed file on that
+machine, and the real run executes that file, so it acts only on the plan the
+operator saw.
+
 The dry run fits in `hc exec`:
 
 ```bash
-hc exec --on server zsh -lc 'S=$(ls -d ~/.claude/plugins/cache/*/commander/*/skills/restart/scripts | sort -V | tail -1); $S/plan.sh --keep config && $S/restart.sh --dry-run'
+hc exec --on server zsh -lc 'S=$(ls -d ~/.claude/plugins/cache/*/commander/*/skills/restart/scripts | sort -V | tail -1); P=~/.claude/commander/restart-plan.json; $S/plan.sh --keep config --out $P && $S/restart.sh --dry-run --plan $P'
 ```
 
 A real run does not. `hc exec` ends what it started when it returns, so
 `run-detached.sh` started through it dies at once and restarts nothing, and
 `restart.sh` called directly runs into `hc exec`'s 60-second timeout. Start
-the run as its own terminal on that machine instead. Confirm with the
-operator first, as in Step 4, and add `--idle-only` to `plan.sh` for an idle
-restart:
+the run as its own terminal on that machine instead, after the operator
+confirms as in Step 4:
 
 ```bash
-hc run --on server --bg --name restart --outlive-parent --no-notify zsh -lc 'S=$(ls -d ~/.claude/plugins/cache/*/commander/*/skills/restart/scripts | sort -V | tail -1); $S/plan.sh --keep config && $S/restart.sh 2>&1 | tee "${TMPDIR:-/tmp}/restart.log"'
+hc run --on server --bg --name restart --outlive-parent --no-notify zsh -lc 'S=$(ls -d ~/.claude/plugins/cache/*/commander/*/skills/restart/scripts | sort -V | tail -1); $S/restart.sh --plan ~/.claude/commander/restart-plan.json 2>&1 | tee "${TMPDIR:-/tmp}/restart.log"'
 hc wait server/restart        # returns when the run ends, or checks in after its timeout; run it again until it ends
 hc read server/restart --lines 200
 ```
 
-From another machine the caller is not one of the sessions it restarts, so
-`restart.sh` runs directly and `run-detached.sh` is not needed. The log stays
-in `$TMPDIR/restart.log` on that machine.
+`restart.sh` checks each pid against the plan before it stops a session, so a
+session that ended since the dry run is skipped. From another machine the
+caller is not one of the sessions it restarts, so `restart.sh` runs directly
+and `run-detached.sh` is not needed. The log stays in `$TMPDIR/restart.log` on
+that machine.

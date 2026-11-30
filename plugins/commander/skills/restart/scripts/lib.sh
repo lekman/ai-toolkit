@@ -13,6 +13,9 @@
 #   account    configDir with $HOME written as ~
 #   configEnv  configDir when it is not ~/.claude: the relaunch needs
 #              CLAUDE_CONFIG_DIR set to it, or Claude resumes nothing
+#   transcriptAt  when the transcript was last written (epoch seconds), or null
+#   transcriptAge seconds since then, or null
+#   commander  argv runs --agent commander:commander
 #   label    the --name in argv, else the session file's name
 #   named    argv has --name, or the name was set with /rename (nameSource "user")
 #   rc       argv has --remote-control, or bridgeSessionId is set. A session that
@@ -64,8 +67,11 @@ find_self() {
   done
 }
 
+# A file's last-write time in epoch seconds: BSD stat first, then GNU stat.
+mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1"; }
+
 collect_sessions() {
-  local self terms dir conf f pid term sid transcript seen=" "
+  local self terms dir conf f pid term sid transcript tfile written w now seen=" "
   self=$(find_self)
   terms=$(mktemp)
   if herdr_available; then
@@ -86,10 +92,18 @@ collect_sessions() {
     term=$(jq -c --argjson p "$pid" 'select(.pid == $p)' "$terms" | head -1)
     [ -n "$term" ] || term='{}'
     sid=$(jq -r '.sessionId' "$f")
-    transcript=false
-    ls "$conf"/projects/*/"$sid".jsonl >/dev/null 2>&1 && transcript=true
+    # The newest copy, when the transcript is under more than one project folder.
+    transcript=false; written=null
+    for tfile in "$conf"/projects/*/"$sid".jsonl; do
+      [ -e "$tfile" ] || continue
+      w=$(mtime "$tfile")
+      if [ "$written" = null ] || [ "$w" -gt "$written" ]; then written=$w; fi
+      transcript=true
+    done
+    now=$(date +%s)
     jq -c --argjson term "$term" --argjson transcript "$transcript" --arg self "$self" \
-      --arg file "$f" --arg conf "$conf" --arg home "$HOME" '
+      --arg file "$f" --arg conf "$conf" --arg home "$HOME" \
+      --argjson written "$written" --argjson now "$now" '
       ($term.argv // []) as $a
       | def after($flag): ($a | index($flag)) as $i | if $i then $a[$i + 1] else null end;
       {pid, sessionId, name, nameSource, status, entrypoint, version,
@@ -106,7 +120,10 @@ collect_sessions() {
        file: $file,
        configDir: $conf,
        account: (if ($conf | startswith($home + "/")) then "~" + ($conf | ltrimstr($home)) else $conf end),
-       configEnv: (if $conf == ($home + "/.claude") then null else $conf end)}' "$f"
+       configEnv: (if $conf == ($home + "/.claude") then null else $conf end),
+       transcriptAt: $written,
+       transcriptAge: (if $written == null then null else $now - $written end),
+       commander: ((after("--agent") == "commander:commander") or ($a | index("--agent=commander:commander")) != null)}' "$f"
   done
   done < <(session_dirs)
   rm -f "$terms"

@@ -55,9 +55,9 @@ wait_for() { # seconds, description, command...
 # shellcheck disable=SC2329
 gone() { ! kill -0 "$1" 2>/dev/null; }
 # shellcheck disable=SC2329
-at_shell() { [ "$(hc get "$1" 2>/dev/null | jq -r '.foreground.argv[0]')" != claude ] && gone "$2"; }
+at_shell() { ! hc get "$1" 2>/dev/null | jq -e '.foreground.argv[0] // "" | test("(^|/)claude$")' >/dev/null && gone "$2"; }
 # shellcheck disable=SC2329
-back() { hc get "$1" 2>/dev/null | jq -e '.foreground.argv[0] == "claude" and .status.app == "claude-code"' >/dev/null; }
+back() { hc get "$1" 2>/dev/null | jq -e '(.foreground.argv[0] // "" | test("(^|/)claude$")) and .status.app == "claude-code"' >/dev/null; }
 
 log "Plan: $plan  (dry run: $dry, idle only: $idle_only)  installed claude: $installed"
 self_affected=$(jq '[.sessions[] | select(.self and (.action | IN("restart", "stop")))] | length' "$plan")
@@ -74,8 +74,13 @@ while IFS=$'\t' read -r label src term; do
 done < <(jq -r '.sessions[] | select(.action == "leave") | [(.label // "-"), .entrypoint, (.terminal // "-")] | @tsv' "$plan")
 
 # Step A: sessions to stop, the current session last.
-while IFS=$'\t' read -r pid label; do
-  if [ "$dry" = 1 ]; then
+while IFS=$'\t' read -r pid sid label; do
+  # The plan file can be old and a pid reused, so the pid must still hold the planned session.
+  f=$(session_file "$pid")
+  if [ -z "$f" ] || [ "$(jq -r '.sessionId' "$f" 2>/dev/null)" != "$sid" ]; then
+    if [ "$dry" = 1 ]; then bad "pid $pid ($label) no longer holds its session; make the plan again"
+    else log "skipped: pid $pid ($label) no longer holds its session; the plan is out of date"; fi
+  elif [ "$dry" = 1 ]; then
     if kill -0 "$pid" 2>/dev/null; then log "would stop: $label (pid $pid) with SIGTERM"; else bad "pid $pid ($label) is not running"; fi
   elif [ "$idle_only" = true ] && [ "$(file_status "$pid")" != idle ]; then
     log "skipped: $label (pid $pid) started working since the plan"
@@ -84,7 +89,7 @@ while IFS=$'\t' read -r pid label; do
     kill -TERM "$pid" 2>/dev/null
     wait_for 15 "pid $pid to exit" gone "$pid" && log "stopped: $label"
   fi
-done < <(jq -r '[.sessions[] | select(.action == "stop")] | sort_by(.self) | .[] | [.pid, (.label // "-")] | @tsv' "$plan")
+done < <(jq -r '[.sessions[] | select(.action == "stop")] | sort_by(.self) | .[] | [.pid, .sessionId, (.label // "-")] | @tsv' "$plan")
 
 # Step B: sessions to restart, the current session last.
 while IFS= read -r s; do

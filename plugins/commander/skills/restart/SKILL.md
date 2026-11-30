@@ -124,8 +124,10 @@ After the restart, the resumed session reads the log:
 cat "${TMPDIR:-/tmp}/restart.log"
 ```
 
-The log ends with the session table and `OK`. Every kept session must show a
-Herdr terminal and the installed version.
+The log ends with the session table and `OK`. Check only the sessions the
+run restarted: each must show a Herdr terminal and the installed version.
+Report the sessions it skipped (working, with `idle`) and the ones it left
+running (outside Herdr) separately; an older version on those is expected.
 
 ## On Another Machine
 

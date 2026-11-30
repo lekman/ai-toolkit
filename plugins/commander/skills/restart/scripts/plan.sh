@@ -49,7 +49,8 @@ jq -s --arg keep "$keep" --argjson herdr "$herdr" --argjson idle "$idle_only" '
       | map(select(
           ($a[.] | IN("--resume", "-r", "--continue", "-c") | not)
           and ($a[.] | startswith("--resume=") | not)
-          and (. == 0 or ($a[. - 1] | IN("--resume", "-r") | not))))
+          # A bare --resume takes no id when a flag follows it, so keep the flag.
+          and (. == 0 or ($a[. - 1] | IN("--resume", "-r") | not) or ($a[.] | startswith("-")))))
       | map($a[.])
       | . + (if $s.named and ($a | index("--name")) == null and $s.label != null then ["--name", $s.label] else [] end)
       | . + (if $s.rc and ($a | index("--remote-control")) == null

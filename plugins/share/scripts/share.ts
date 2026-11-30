@@ -26,7 +26,8 @@
  *          or every expired share.
  * expose   Runs `tailscale serve`, which proxies the tailnet name to 127.0.0.1. Nothing is
  *          opened on the LAN or the internet. --name and --description label its card.
- * page     Renders Markdown to a page on the site. Pages stay until `unpage`.
+ * page     Renders Markdown to a page on the site. Images the page names by a path
+ *          relative to its file are copied next to it. Pages stay until `unpage`.
  * home     The site's home page lists every service the machine serves on the tailnet
  *          (checked every two minutes), every shared page and every file share, as cards.
  *          See home.ts for the files it keeps.
@@ -54,7 +55,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, extname, join, resolve, sep } from "node:path";
 
 import {
   addPage,
@@ -350,6 +351,16 @@ const dirPage = (s: Share, rel: string, abs: string) => {
   );
 };
 
+/** Content types for page images. An SVG opened on its own gets no scripts, by the policy header. */
+const IMAGE_TYPES: Record<string, string> = {
+  gif: "image/gif",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  png: "image/png",
+  svg: "image/svg+xml",
+  webp: "image/webp",
+};
+
 const html = (body: string, status = 200) =>
   new Response(body, {
     headers: { "content-type": "text/html; charset=utf-8" },
@@ -379,6 +390,34 @@ export function handle(
   if (pageMatch) {
     const file = join(root, "pages", `${pageMatch[1]}.html`);
     if (existsSync(file)) return new Response(Bun.file(file));
+  }
+  const assetMatch = new RegExp(
+    `^(?:${PAGES_PATH})?/([a-z0-9-]+)\\.assets/(.+)$`,
+  ).exec(path);
+  if (assetMatch) {
+    const dir = join(root, "pages", `${assetMatch[1]}.assets`);
+    let abs = "";
+    try {
+      abs = resolve(dir, decodeURIComponent(assetMatch[2]!));
+    } catch {
+      // A malformed escape is not found.
+    }
+    const type = IMAGE_TYPES[extname(abs).slice(1).toLowerCase()];
+    if (
+      type &&
+      abs.startsWith(dir + sep) &&
+      existsSync(abs) &&
+      statSync(abs).isFile()
+    )
+      return new Response(Bun.file(abs), {
+        headers: {
+          "content-security-policy":
+            "default-src 'none'; style-src 'unsafe-inline'",
+          "content-type": type,
+          "x-content-type-options": "nosniff",
+        },
+      });
+    return html(page("Not found", "<h1>Not found</h1>"), 404);
   }
   const live = readShares(root).filter((s) => !expired(s, now));
   if (path === "/")
@@ -824,9 +863,10 @@ async function main(argv: string[]) {
     case "unpage": {
       if (!rest.length) return fail(2, "unpage needs page slugs");
       for (const slug of rest)
-        for (const ext of ["html", "json"])
+        for (const ext of ["html", "json", "assets"])
           rmSync(join(home(), "pages", `${slugOf(slug)}.${ext}`), {
             force: true,
+            recursive: true,
           });
       return console.log(`Removed ${rest.map(slugOf).join(", ")}`);
     }

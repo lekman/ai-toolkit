@@ -278,6 +278,56 @@ test("a shared page is served under /plans/ and, with the mount stripped, at the
   expect(get("/plans/missing.html").status).toBe(404);
 });
 
+test("a page's relative images are copied beside it and served with their type", async () => {
+  mkdirSync(join(src, "img"), { recursive: true });
+  writeFileSync(
+    join(src, "diagram.svg"),
+    "<svg xmlns='http://www.w3.org/2000/svg'/>",
+  );
+  writeFileSync(join(src, "img", "shot one.png"), "png-bytes");
+  writeFileSync(join(root, "..", "secret.png"), "secret");
+  const md = join(src, "plan.md");
+  writeFileSync(
+    md,
+    "# Images\n\n![Diagram](diagram.svg)\n\n![Shot](img/shot%20one.png)\n\n![Out](../secret.png)\n\n![Gone](missing.png)\n\n<script>alert(1)</script>\n",
+  );
+  const pg = addPage(md, root, { cwd: "/x", id: null, name: null });
+  const html = await get(`/plans/${pg.slug}.html`).text();
+  expect(html).toContain(
+    '<a href="/plans/plan.assets/diagram.svg"><img src="/plans/plan.assets/diagram.svg" alt="Diagram" loading="lazy"></a>',
+  );
+  expect(html).toContain('src="/plans/plan.assets/img/shot%20one.png"');
+  expect(html).not.toContain('secret.png"');
+  expect(html).toContain("<p>Out</p>");
+  expect(html).toContain("<p>Gone</p>");
+  expect(html).toContain("&#60;script&#62;");
+  expect(html).not.toContain("<script>");
+  expect(existsSync(join(root, "pages", "plan.assets", "diagram.svg"))).toBe(
+    true,
+  );
+  expect(existsSync(join(root, "pages", "plan.assets", "secret.png"))).toBe(
+    false,
+  );
+
+  for (const path of [
+    "/plans/plan.assets/diagram.svg",
+    "/plan.assets/diagram.svg",
+  ]) {
+    const res = get(path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/svg+xml");
+    expect(res.headers.get("content-security-policy")).toContain(
+      "default-src 'none'",
+    );
+  }
+  const png = get("/plans/plan.assets/img/shot%20one.png");
+  expect(png.headers.get("content-type")).toBe("image/png");
+  expect(await png.text()).toBe("png-bytes");
+  expect(get("/plans/plan.assets/..%2F..%2F..%2Fsecret.png").status).toBe(404);
+  expect(get("/plans/plan.assets/plan.json").status).toBe(404);
+  expect(get("/plans/plan.assets/missing.png").status).toBe(404);
+});
+
 test("routes come from tailscale serve status, named from services.json or what answers", async () => {
   mkdirSync(root, { recursive: true });
   writeFileSync(
@@ -336,7 +386,7 @@ test("the CLI shares and removes a page, and names a service, without touching t
   const run = (...args: string[]) =>
     Bun.spawnSync(["bun", SCRIPT, ...args], { env });
   const md = join(src, "plan.md");
-  writeFileSync(md, "# The plan\n");
+  writeFileSync(md, "# The plan\n\n![Shot](shot.png)\n");
   mkdirSync(root, { recursive: true });
   writeFileSync(
     join(root, "config.json"),
@@ -348,8 +398,12 @@ test("the CLI shares and removes a page, and names a service, without touching t
     "The plan: https://server.example.com/plans/questions-plan.html",
   );
   expect(existsSync(join(root, "pages", "questions-plan.html"))).toBe(true);
+  expect(
+    existsSync(join(root, "pages", "questions-plan.assets", "shot.png")),
+  ).toBe(true);
   expect(run("unpage", "questions-plan").exitCode).toBe(0);
   expect(existsSync(join(root, "pages", "questions-plan.html"))).toBe(false);
+  expect(existsSync(join(root, "pages", "questions-plan.assets"))).toBe(false);
   expect(
     run("name", "6006", "Design", "system", "--description", "Components")
       .exitCode,

@@ -22,16 +22,19 @@ This rule holds every value needed to draw one without them.
 Pick the type from what the diagram has to show. Do not draw an arrow where
 there is no order.
 
-| Type       | Shows                                             | Layout                                                         | Numbered | Example in ai-toolkit            |
-| ---------- | ------------------------------------------------- | -------------------------------------------------------------- | -------- | -------------------------------- |
-| Workflow   | Steps in order, with or without a loop            | Rows of three, and a cycle reads clockwise                     | Yes      | `engineering/workflow.svg`       |
-| Groups     | Separate questions, each with its own options     | One band for each group, with cards inside                     | No       | `isolation-questions.svg`        |
-| Routes     | Inputs that take different paths to one result    | One row for each route, meeting a result on the right          | No       | `retrieval-routes.svg`           |
-| Comparison | The same stages set side by side for two subjects | One row for each subject under shared column heads             | No       | `prose-and-code.svg`             |
-| Budget     | Parts of a whole, drawn to scale                  | One bar split in proportion, with a line for a limit           | No       | `local-models/memory-budget.svg` |
-| Layers     | Controls or scopes that sit one inside another    | Nested bands, the widest outside and the subject in the middle | No       | `docs/control-layers.svg`        |
+| Type         | Shows                                                 | Layout                                                         | Numbered | Example in ai-toolkit            |
+| ------------ | ----------------------------------------------------- | -------------------------------------------------------------- | -------- | -------------------------------- |
+| Workflow     | Steps in order, with or without a loop                | Rows of three, and a cycle reads clockwise                     | Yes      | `engineering/workflow.svg`       |
+| Groups       | Separate questions, each with its own options         | One band for each group, with cards inside                     | No       | `isolation-questions.svg`        |
+| Routes       | Inputs that take different paths to one result        | One row for each route, meeting a result on the right          | No       | `retrieval-routes.svg`           |
+| Comparison   | The same stages set side by side for two subjects     | One row for each subject under shared column heads             | No       | `prose-and-code.svg`             |
+| Budget       | Parts of a whole, drawn to scale                      | One bar split in proportion, with a line for a limit           | No       | `local-models/memory-budget.svg` |
+| Layers       | Controls or scopes that sit one inside another        | Nested bands, the widest outside and the subject in the middle | No       | `docs/control-layers.svg`        |
+| Matrix       | Items placed on two scales, in four named quadrants   | A two by two grid of bands, with axis arrows left and below    | No       | `diagrams/matrix.svg`            |
+| Grid of four | Four short lists that belong together, such as a SWOT | Two rows of two bands, each with a heading and four lines      | No       | `diagrams/grid-of-four.svg`      |
+| Map          | Places, and what is at each                           | A neutral outline with dots, joined to a column of boxes       | No       | `diagrams/map.svg`               |
 
-When none of the six fits, add a type to this table before drawing it, so
+When none of these fits, add a type to this table before drawing it, so
 the next diagram of that kind looks the same.
 
 ## Draw the SVG
@@ -71,6 +74,24 @@ Each type adds a few rules of its own.
   in from every side, and give each its own colour. Put its name and one
   line at the top left, and what makes it fail at the top right. Place the
   subject in the middle as a neutral box.
+- **Matrix.** Draw the grid 720 by 440, with its left edge at 130, and make
+  each quadrant a band with no gap between them. Put each quadrant's name at
+  its top left as a box label in the loose label colour, because colour here
+  belongs to the items. Run a mid-grey axis arrow up the left side and one
+  along the bottom, each with a loose label that names the scale and its
+  direction. Draw each item as a dot of radius 8 in its group's colour, with
+  a 14px label 14 to its right that gives the item's name and its group in
+  brackets, so colour is never the only signal. Keep each label inside its
+  quadrant, and put a legend of the groups under the bottom axis.
+- **Grid of four.** Draw four bands 411 by 236, 18 apart across and down,
+  three in the three colours and the fourth neutral. Put a box label and one
+  14px line at the top left of each, then four 15px lines that start with a
+  bullet, 34 apart.
+- **Map.** Draw the outline as a polygon with the neutral fill and border. It
+  is a sketch, not to scale. Mark each place with a dot of radius 8 in its
+  group's colour, and join it with a dashed loose line to a box 310 wide in a
+  column on the right, the boxes 150 apart. Put a band heading and its line
+  above the column.
 
 ## Use These Values
 

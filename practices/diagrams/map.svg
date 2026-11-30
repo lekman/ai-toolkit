@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 590" role="img"><title>Offices</title><desc>Schematic map of Acme's three offices: North, 12 people, sales and support; Harbour, 8 people, delivery; South, 4 people, training.</desc><style>
+svg{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.t{font-size:20px;font-weight:700;fill:#1f2328}
+.d{font-size:15px;fill:#32383f}
+.s{font-size:14px;fill:#32383f}
+.bh{font-size:18px;font-weight:700;fill:#1f2328}
+.lb{font-size:12.5px;font-weight:700;letter-spacing:1.2px}
+.loose{font-size:14px;fill:#6f7780} .ql{fill:#6f7780}
+.ln{stroke:#6f7780;stroke-width:2.5;fill:none}
+.dash{stroke-dasharray:7 5}
+.ah{fill:#6f7780}
+.band{fill:#f6f8fa;stroke:#d0d7de;stroke-width:1.5}
+.nb{fill:#f6f8fa;stroke:#8c959f;stroke-width:2} .nl{fill:#57606a}
+.b1{fill:#ddf4ff;stroke:#0969da;stroke-width:2} .l1{fill:#0550ae} .f1{fill:#0969da}
+.b2{fill:#fff8c5;stroke:#9a6700;stroke-width:2} .l2{fill:#7d4e00} .f2{fill:#9a6700}
+.b3{fill:#dafbe1;stroke:#1a7f37;stroke-width:2} .l3{fill:#116329} .f3{fill:#1a7f37}
+.nc{font-size:14px;font-weight:700;fill:#ffffff}
+.land{fill:#f6f8fa;stroke:#8c959f;stroke-width:1.5}
+@media (prefers-color-scheme: dark){
+.t,.bh{fill:#f0f6fc} .d,.s{fill:#d1d9e0} .loose,.ql{fill:#9198a1}
+.ln{stroke:#9198a1} .ah{fill:#9198a1}
+.band{fill:#151b23;stroke:#3d444d}
+.nb,.land{fill:#151b23;stroke:#656d76} .nl{fill:#9198a1}
+.b1{fill:#121d2f;stroke:#4493f8} .l1{fill:#79c0ff} .f1{fill:#4493f8}
+.b2{fill:#2a2111;stroke:#d29922} .l2{fill:#e3b341} .f2{fill:#d29922}
+.b3{fill:#12261e;stroke:#3fb950} .l3{fill:#56d364} .f3{fill:#3fb950}
+.nc{fill:#0d1117}
+}
+</style><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><polygon points="60,60 180,40 300,70 380,50 470,110 450,200 490,280 430,360 460,450 360,530 250,510 150,550 90,470 120,380 50,300 90,200" class="land"/><circle cx="300" cy="120" r="8" class="f1"/><path class="ln dash" d="M310,120 L560,182"/><rect x="560" y="120" width="310" height="124" rx="10" class="b1"/><text x="578" y="149" class="lb l1">OFFICE</text><text x="578" y="184" class="t">North</text><text x="578" y="210" class="d">12 people</text><text x="578" y="230" class="d">Sales and support</text><circle cx="160" cy="300" r="8" class="f2"/><path class="ln dash" d="M170,300 L560,332"/><rect x="560" y="270" width="310" height="124" rx="10" class="b2"/><text x="578" y="299" class="lb l2">OFFICE</text><text x="578" y="334" class="t">Harbour</text><text x="578" y="360" class="d">8 people</text><text x="578" y="380" class="d">Delivery</text><circle cx="330" cy="470" r="8" class="f3"/><path class="ln dash" d="M340,470 L560,482"/><rect x="560" y="420" width="310" height="124" rx="10" class="b3"/><text x="578" y="449" class="lb l3">OFFICE</text><text x="578" y="484" class="t">South</text><text x="578" y="510" class="d">4 people</text><text x="578" y="530" class="d">Training</text><text x="560" y="70" class="bh">Offices</text><text x="560" y="92" class="s">Acme, 24 people in three offices</text></svg>

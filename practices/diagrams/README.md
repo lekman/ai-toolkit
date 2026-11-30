@@ -1,0 +1,64 @@
+# Diagram Examples
+
+[ai-toolkit](../../README.md) / [Practices](../README.md)
+
+Worked examples of the diagram types in
+[rules/diagrams.md](../../rules/diagrams.md) that no page in this repository
+uses yet. Each is drawn to the rule's values, with Acme as a placeholder
+company. The other types have their examples on the pages that use them, as
+the rule's table shows.
+
+## Matrix
+
+![Portfolio matrix](matrix.svg)
+
+<details>
+<summary>What the matrix shows</summary>
+
+Acme's offers, placed by market growth (up) and market share (left is high).
+
+| Quadrant       | Offers                                         |
+| -------------- | ---------------------------------------------- |
+| Stars          | Acme Cloud (product), Acme Advisory (service)  |
+| Question marks | Acme Edge (new offer), Acme Mobile (product)   |
+| Cash cows      | Acme Hosting (product), Acme Support (service) |
+| Dogs           | Acme Print (product)                           |
+
+</details>
+
+## Grid of Four
+
+![SWOT](grid-of-four.svg)
+
+<details>
+<summary>What the grid shows</summary>
+
+- **Strengths**, what Acme does better than others: own platform, two
+  products; one team for build and run; three offices; long-standing
+  customers.
+- **Weaknesses**, what holds Acme back today: revenue tied to hours billed;
+  know-how sits with a few people; website lists services only; no shared
+  figures on projects.
+- **Opportunities**, where demand is moving: customers buy outcomes; new rules
+  raise demand; partners resell the platform; remote work widens hiring.
+- **Threats**, what could hurt Acme: gaps between projects; large firms cut
+  prices; key people leave; few large customers.
+
+</details>
+
+## Map
+
+![Offices](map.svg)
+
+<details>
+<summary>What the map shows</summary>
+
+Acme has 24 people in three offices.
+
+| Office  | People | Work              |
+| ------- | ------ | ----------------- |
+| North   | 12     | Sales and support |
+| Harbour | 8      | Delivery          |
+| South   | 4      | Training          |
+
+</details>

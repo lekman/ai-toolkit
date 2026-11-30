@@ -33,6 +33,7 @@ there is no order.
 | Matrix       | Items placed on two scales, in four named quadrants   | A two by two grid of bands, with axis arrows left and below    | No       | `diagrams/matrix.svg`            |
 | Grid of four | Four short lists that belong together, such as a SWOT | Two rows of two bands, each with a heading and four lines      | No       | `diagrams/grid-of-four.svg`      |
 | Map          | Places, and what is at each                           | A neutral outline with dots, joined to a column of boxes       | No       | `diagrams/map.svg`               |
+| Tree         | A hierarchy with relations in several directions      | A root at the top centre, then rows of three                   | No       | `diagrams/tree.svg`              |
 
 When none of these fits, add a type to this table before drawing it, so
 the next diagram of that kind looks the same.
@@ -92,6 +93,13 @@ Each type adds a few rules of its own.
   group's colour, and join it with a dashed loose line to a box 310 wide in a
   column on the right, the boxes 150 apart. Put a band heading and its line
   above the column.
+- **Tree.** Put the root box at the top centre and each level below it in a
+  row of three, 88 apart. Give each level its own colour, and name the level
+  in the box label. Draw the main relation as solid arrows running down, the
+  reverse relation as dashed arrows running up, and a relation between
+  siblings as dashed arrows with a head at each end, across the gap. Say what
+  each kind of arrow means in one line of loose labels along the bottom, not
+  on the arrows, because labels between the rows collide with them.
 
 ## Use These Values
 

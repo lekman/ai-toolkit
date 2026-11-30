@@ -204,3 +204,11 @@ around it. They are an event inbox, timers, memory, permissions and an outbox.
   Anthropic's article part by part, with twenty properties rated by test, a
   measured baseline for context, messages and lost follow-ups, and a score
   for what to build first.
+
+## Diagrams
+
+Diagrams on these pages follow [rules/diagrams.md](../rules/diagrams.md), which
+holds the types and every value needed to draw one.
+
+- [diagrams/README.md](diagrams/README.md): worked examples of the types that
+  no page here uses yet: a matrix, a grid of four and a map.

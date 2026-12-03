@@ -59,9 +59,48 @@ jq -r '.agents[] | [.name, .client, .machine, (.owns|join("; "))] | @tsv' "$ROST
 jq -r '.out_of_scope_clients[]?' "$ROSTER"
 ```
 
-Call `ListAgents`. A roster agent or a claimer is **running** when it is
-listed, idle or busy. Call `client_list` for the client ids. Leave out every
-client in `out_of_scope_clients`.
+Call `client_list` for the client ids. Leave out every client in
+`out_of_scope_clients`.
+
+### Which Sessions Are Running
+
+`ListAgents` does not list every session. A session in VS Code or the
+desktop app, and a session on a machine this one has no link to, can hold a
+claim and not be listed. So decide in this order, for each roster agent and
+each claimer:
+
+1. **Listed by `ListAgents`**, idle or busy → running.
+2. **An open session file on this machine** with that name → running:
+
+   ```bash
+   bash "<skill-base-dir>/../restart/scripts/list-sessions.sh"
+   ```
+
+3. **An Atlas status** for it from `list_agents` that is not a plain idle
+   left over from an earlier day, such as `running`, `waiting` or a note
+   written today → running.
+4. **None of the three, and it runs on this machine** by the roster → not
+   running.
+5. **None of the three, and it runs on another machine or is not in the
+   roster** → unknown. Do not release its claim and do not edit its items.
+   Ask the operator with `/commander:notify` `ask` whether the session is
+   still open, and name the claims it holds.
+
+### How to Reach a Session
+
+Send with `SendMessage` when `ListAgents` lists the session. Otherwise send
+through the tasks server, which reaches any machine and account:
+
+```bash
+ASK="bun <skill-base-dir>/../../scripts/ask.ts"
+$ASK message --to "<session name>" --text "<the same brief>" --client <client id>
+```
+
+The `message_send` tool does the same when the tasks tools are loaded. Ask
+for the reply the same way, with `message_send` to the commander's name, in
+place of the `SendMessage` line in the brief. The ledger row is the same
+either way; write `via tasks` in its `Result` so a late reply is looked for
+in the inbox (`$ASK inbox`).
 
 ## Step 2: Collect the Evidence
 
@@ -121,9 +160,11 @@ Decide the claim first, for every item:
   the claimer one message that lists its items and asks it to complete or
   move them and to release what it no longer works on. Use one message per
   claimer, not one per item.
-- **Claimed by a session that is not running** → call `ListAgents` again
-  first, because a session may have started since Step 1. If the claimer is
-  still not listed, release the claim with `task_release` and `force: true`,
+- **Claimed by a session whose state is unknown** → leave the item and the
+  claim as they are, and put it in the question to the operator (Step 1).
+- **Claimed by a session that is not running** → check again first, as in
+  Step 1, because a session may have started since. If the claimer is
+  still not running, release the claim with `task_release` and `force: true`,
   then treat the item as unclaimed. The second look narrows the gap and does
   not close it: a session that starts in the moment between the look and the
   release still loses its claim.
@@ -132,18 +173,42 @@ Decide the claim first, for every item:
 Then, for the items the commander may edit:
 
 - **Complete only with evidence.** The evidence is one of two things. Every
-  linked pull request is merged and released, or needs no release. Or the
-  worker said the work is done, in a ledger reply, a log note or an Atlas
-  `Done:` status. Link each pull request from Step 2 that belongs to the item
-  first, with `task_update` and the whole `pullRequests` list at the revision
-  just read, then `task_complete`. An item with merged pull requests that
-  waits on a release stays open; gh-events completes it when the release
-  ships. If the server refuses the completion, for example because the item
-  has no Details page, leave the item open and list it in the report. Do not
-  write the page for a worker.
+  linked pull request is merged and released. Or the worker said the work is
+  done, in a ledger reply, a log note or an Atlas `Done:` status.
+
+  A merge alone does not show a release, so show it per pull request and
+  write what showed it in the completion note:
+  - **A repository that publishes releases or deploys**: the release, tag or
+    deploy run that contains the merge commit, for example
+    `gh release list -R <owner/repo>` with a release created after the
+    merge, a green deploy run on the merge commit from
+    `gh run list -R <owner/repo> --commit <sha>`, or the catalog version that
+    names it.
+  - **A repository with no release step**, such as documentation, notes or a
+    site that publishes on merge: the merge is the release. Say so in the
+    note.
+  - **Neither can be shown** → the item stays open and is listed in the
+    report as merged, release not shown.
+
+  Before completing, link each pull request from Step 2 that belongs to the
+  item, with `task_update` and the whole `pullRequests` list at the revision
+  just read. Then call `task_complete`. An item with merged pull requests
+  that waits on a release stays open; gh-events completes it when the
+  release ships. If the server refuses the completion, for example because
+  the item has no Details page, leave the item open and list it in the
+  report. Do not write the page for a worker.
+
 - **Move what is still open.** An open item whose `scheduledFor` is today or
   earlier moves to `$NEXT` with `task_update`. Leave unscheduled items and
   items scheduled later where they are.
+
+**Link only the pull requests that do the item's work.** A follow-up item is
+often written from a pull request: a review point deferred from it, or a
+fault it showed. Do not link that pull request to the follow-up. gh-events
+moves an item through `approved`, `merged` and `done` from its linked pull
+requests, so the follow-up would be marked merged, and later done, by work
+that never touched it. Name the source pull request in the item's summary or
+a log note.
 
 A pull request merged today that no item links is not added as a new item
 here. List it in the report under its client, so the operator sees work that
@@ -152,7 +217,8 @@ has no task.
 ## Step 4: Ask for Timesheet Lines
 
 For each roster worker that was active today and is running, send one
-message with `SendMessage`, as `/commander:dispatch` Steps 4 to 6 do: take
+message, as `/commander:dispatch` Steps 4 to 6 do and by the route in
+Step 1 (How to Reach a Session): take
 the next ledger id, send, and record the row.
 
 ```text

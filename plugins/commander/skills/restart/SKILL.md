@@ -129,7 +129,10 @@ this session, and that the log is at `$TMPDIR/restart.log`. Then run:
 ${CLAUDE_PLUGIN_ROOT}/skills/restart/scripts/run-detached.sh
 ```
 
-End the turn right after it starts. The script restarts this session last.
+End the turn right after it starts. The script first runs `claude update`, so a
+background update cannot land halfway through and leave the sessions restarted
+before it one version behind. It restarts this session last, after this turn
+ends, and waits for it even with `idle`.
 
 ## Step 5: Check
 
@@ -141,6 +144,8 @@ cat "${TMPDIR:-/tmp}/restart.log"
 
 The log ends with the session table and `OK`. Check only the sessions the
 run restarted: each must show a Herdr terminal and the installed version.
+A `PROBLEM` line saying Claude Code changed version during the run means the
+update still landed mid-run; run the restart again.
 Report the sessions it skipped (working, with `idle`) and the ones it left
 running (outside Herdr) separately; an older version on those is expected.
 

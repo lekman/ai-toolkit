@@ -30,15 +30,28 @@ log() { printf '%s  %s\n' "$(date '+%H:%M:%S')" "$*"; }
 fail=0
 bad() { log "PROBLEM: $*"; fail=1; }
 
+# The background auto-updater can switch Claude Code to a new version in the
+# middle of a run. Sessions restarted before the switch then come back one
+# version behind and show "Restart to update" again. Updating first means every
+# session restarts on the same version.
+if [ "$dry" = 0 ]; then
+  claude update >/dev/null 2>&1 || log "claude update failed; restarting on the installed version"
+fi
 installed=$(claude --version 2>/dev/null | awk '{print $1}')
 idle_only=$(jq -r '.idleOnly // false' "$plan")
 term_pid()   { hc get "$1" 2>/dev/null | jq -r '.foreground.pid // empty'; }
 term_state() { hc get "$1" 2>/dev/null | jq -r '.status.state // empty'; }
 file_status() { jq -r '.status' "$(session_file "$1")" 2>/dev/null; }
 # Not working: Herdr says idle or done, and the session file says idle.
-ready() { # terminal, pid
+# The session that started the run is the exception: its session file says
+# "shell" because run-detached.sh, which it started, is still running.
+ready() { # terminal, pid, self (true or false)
   case "$(term_state "$1")" in idle|done) ;; *) return 1 ;; esac
-  [ "$(file_status "$2")" = idle ]
+  case "$(file_status "$2")" in
+    idle) return 0 ;;
+    shell) [ "${3:-false}" = true ] ;;
+    *) return 1 ;;
+  esac
 }
 wait_for() { # seconds, description, command...
   local t="$1" what="$2"; shift 2
@@ -92,6 +105,7 @@ done < <(jq -r '[.sessions[] | select(.action == "stop")] | sort_by(.self) | .[]
 # Step B: sessions to restart, the current session last.
 while IFS= read -r s; do
   label=$(jq -r '.label // "-"' <<<"$s"); term=$(jq -r .terminal <<<"$s"); pid=$(jq -r .pid <<<"$s")
+  self=$(jq -r '.self // false' <<<"$s")
   sid=$(jq -r .sessionId <<<"$s"); cwd=$(jq -r .cwd <<<"$s"); tr=$(jq -r .transcript <<<"$s")
   conf=$(jq -r '.configEnv // ""' <<<"$s"); account=$(jq -r .account <<<"$s")
   argv=(); while IFS= read -r a; do argv+=("$a"); done < <(jq -r '.launch[]' <<<"$s")
@@ -102,9 +116,9 @@ while IFS= read -r s; do
     log "[$label] terminal $term, account $account, now pid $(term_pid "$term"), Herdr state ${state:-unknown}"
     [ "$(term_pid "$term")" = "$pid" ] || bad "[$label] terminal $term no longer holds pid $pid"
     [ -d "$cwd" ] || bad "[$label] folder $cwd does not exist"
-    if ready "$term" "$pid"; then
+    if ready "$term" "$pid" "$self"; then
       log "[$label] not working, ready to restart"
-    elif [ "$idle_only" = true ]; then
+    elif [ "$idle_only" = true ] && [ "$self" != true ]; then
       log "[$label] working now: a real run would skip it"
     else
       log "[$label] working now: a real run would wait up to 600 s for it to finish"
@@ -117,10 +131,11 @@ while IFS= read -r s; do
     continue
   fi
 
-  if ! ready "$term" "$pid"; then
-    if [ "$idle_only" = true ]; then log "[$label] skipped: started working since the plan"; continue; fi
+  if ! ready "$term" "$pid" "$self"; then
+    # The session that started the run is busy until its turn ends, so wait for it.
+    if [ "$idle_only" = true ] && [ "$self" != true ]; then log "[$label] skipped: started working since the plan"; continue; fi
     log "[$label] waiting for $term to finish its turn"
-    wait_for 600 "$term to be idle or done" ready "$term" "$pid" || continue
+    wait_for 600 "$term to be idle or done" ready "$term" "$pid" "$self" || continue
   fi
   log "[$label] sending /exit to $term"
   # hc send wraps text in an <hc> tag, so claude would read /exit as a message. hc keys types the keys as they are.
@@ -135,6 +150,10 @@ done < <(jq -c '[.sessions[] | select(.action == "restart")] | sort_by([.self, .
 
 # Step C: verify.
 if [ "$dry" = 0 ]; then
+  now=$(claude --version 2>/dev/null | awk '{print $1}')
+  if [ -n "$now" ] && [ -n "$installed" ] && [ "$now" != "$installed" ]; then
+    bad "Claude Code changed from $installed to $now during the run. Sessions restarted before the change still run $installed; run the restart again."
+  fi
   log "Result:"
   "$(dirname "$0")/list-sessions.sh"
 fi

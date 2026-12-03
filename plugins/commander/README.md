@@ -47,6 +47,12 @@ act in without you.
 - [ask](skills/ask/SKILL.md): ask the owner through Atlas and keep working,
   message another agent on any machine or account, and read this session's
   messages. Its hooks run in every session, not only the commander's.
+- [brief](skills/brief/SKILL.md): start the day with one page on the
+  tailnet. Scripts read the task database, a capacity log and the calendars,
+  say whether the day is overloaded against a usual day of that weekday,
+  order the work with quick, valuable tasks first, propose what to move to
+  which day, and draft a stand-up that stays a draft until the operator
+  confirms it. It moves no task, and it runs from launchd without a model.
 - [wrap](skills/wrap/SKILL.md): end the day for every client in one run.
   It completes tasks in the task database from evidence, moves open items
   scheduled for today or earlier to the next working day, and releases claims
@@ -56,7 +62,9 @@ act in without you.
   closes answered ledger rows, and writes the commander handover and the
   month's work log. It changes nothing in a repository and never edits
   `Dashboard.md`. `/commander:wrap dry` prints every write and message and
-  changes nothing.
+  changes nothing. A script moves the open items, writes the
+  day's row to the capacity log, checks the morning's promise and renders
+  the evening page.
 - [restart](skills/restart/SKILL.md): restart the sessions in Herdr terminals
   after a plugin or Claude Code update. Each one resumes in the same terminal
   and folder with its name and Remote Control. It keeps the sessions in this

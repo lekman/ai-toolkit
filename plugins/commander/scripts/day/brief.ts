@@ -1,0 +1,380 @@
+#!/usr/bin/env bun
+/**
+ * brief — the scripted part of /commander:brief: is today overloaded, in
+ * which order should the work go, and what should move to which day.
+ *
+ * Usage:
+ *   bun brief.ts [--date YYYY-MM-DD] [--dry-run] [--no-share] [--open]
+ *   bun brief.ts render --date YYYY-MM-DD        render the page again from the day's file
+ *   bun brief.ts confirm --date YYYY-MM-DD [--intention TEXT] [--virtue V] [--promise TEXT]...
+ *
+ * A run first closes each past working day that has no row in the capacity
+ * log, with a catch-up wrap. It then reads the open items scheduled up to
+ * the day, orders them, compares their effort with a usual day of that
+ * weekday, proposes moves, drafts the stand-up, writes the day's file and
+ * renders the page. It moves no task: the moves are proposals.
+ *
+ * --dry-run changes nothing in ~/.claude/commander and runs no catch-up
+ * wrap. It writes the day's file and page under a temporary folder.
+ *
+ * `confirm` marks the stand-up as confirmed, with new words when given. A
+ * promise given as text is tied to no task, so the evening's answer for it
+ * has to be read from the evidence.
+ *
+ * It prints one JSON object: the verdict, the order, the page's folder and
+ * its share link. Exit codes: 0 done; 1 the task database could not be
+ * read; 2 usage.
+ */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+
+import {
+  type BriefData,
+  calendarText,
+  type Config,
+  doneIn,
+  flag,
+  look,
+  openItems,
+  openOn,
+  readAdminPack,
+  readCapacity,
+  readConfig,
+  readDay,
+  report,
+  share,
+  show,
+  writeDay,
+  writePage,
+} from "./io.ts";
+import {
+  addDays,
+  clientLoad,
+  draftStandup,
+  effortPoints,
+  isWorkingDay,
+  load,
+  meetingHours,
+  nextWorkingDay,
+  order,
+  parseMeetings,
+  plan,
+  shortDate,
+  today,
+  usual,
+  valuePoints,
+  type Virtue,
+  weekday,
+  workingDaysBetween,
+} from "./model.ts";
+import { renderBrief } from "./render.ts";
+import { travel } from "./weather.ts";
+import { wrapDay } from "./wrap.ts";
+
+/** States that are work to do. The rest wait on a review, a merge or a release. */
+const TO_DO = new Set(["todo", "doing"]);
+/** The most past days one brief closes with catch-up wraps. */
+const MAX_CATCH_UP = 10;
+
+/** The working day before a day. */
+function previousWorkingDay(date: string): string {
+  let d = addDays(date, -1);
+  while (!isWorkingDay(d)) d = addDays(d, -1);
+  return d;
+}
+
+/** Collect a day, order and plan its work, draft the stand-up and write the day's file. */
+export function brief(
+  date: string,
+  config: Config,
+  options: { dryRun: boolean; root?: string },
+) {
+  const warnings: string[] = [];
+
+  // Close the working days no wrap closed, oldest first, so capacity and yesterday's promise are whole.
+  let rows = readCapacity();
+  const caughtUp: string[] = [];
+  const last = rows.at(-1)?.date;
+  if (!last) {
+    warnings.push(
+      "The capacity log is empty. Run wrap.ts --backfill-from <day> once to fill it from the task database.",
+    );
+  } else {
+    const logged = new Set(rows.map((r) => r.date));
+    const missing = workingDaysBetween(last, addDays(date, -1)).filter(
+      (d) => !logged.has(d),
+    );
+    for (const day of missing.slice(-MAX_CATCH_UP)) {
+      if (options.dryRun) {
+        warnings.push(
+          `Dry run: a catch-up wrap would close ${shortDate(day)} first.`,
+        );
+        continue;
+      }
+      wrapDay(day, config, { catchUp: true });
+      caughtUp.push(day);
+    }
+    if (caughtUp.length) rows = readCapacity();
+  }
+
+  // A week ahead as well, to know how full the days are that a move could go to.
+  const ahead = openItems(addDays(date, 7));
+  if (ahead.cut)
+    warnings.push(
+      "More open items exist than one search returns; the order may miss some.",
+    );
+  const work = ahead.items.filter((i) => TO_DO.has(i.state));
+  const todays = work.filter((i) => i.scheduledFor && i.scheduledFor <= date);
+  const waiting = ahead.items.filter(
+    (i) => !TO_DO.has(i.state) && i.scheduledFor && i.scheduledFor <= date,
+  ).length;
+  if (waiting)
+    warnings.push(
+      `${waiting} items scheduled up to today wait on a review, a merge or a release, and are left out of the order.`,
+    );
+  const plannedByDay: Record<string, number> = {};
+  for (const item of work)
+    if (item.scheduledFor && item.scheduledFor > date)
+      plannedByDay[item.scheduledFor] =
+        (plannedByDay[item.scheduledFor] ?? 0) + effortPoints(item);
+
+  const calendar = calendarText(date);
+  if (calendar === null)
+    warnings.push(
+      "The calendars could not be read, so meetings count as 0 hours.",
+    );
+  const meetings = parseMeetings(calendar ?? "");
+  const hours = meetingHours(meetings);
+
+  const ordered = order(todays, config);
+  const usualDay = usual(
+    rows.filter((r) => r.date < date),
+    weekday(date),
+  );
+  const dayLoad = load(
+    ordered.reduce((sum, i) => sum + i.effortSize, 0),
+    usualDay,
+    hours,
+    config.workdayHours,
+  );
+  const planned = plan(ordered, dayLoad.capacity, date, plannedByDay);
+  const unsized = ordered.filter((i) => !i.sized).length;
+  if (unsized)
+    warnings.push(
+      `${unsized} items have no value or effort set; each counts as a medium effort.`,
+    );
+
+  // Yesterday is the working day before, and its promise is judged on everything done since.
+  const before = previousWorkingDay(date);
+  const yesterday = readDay(before);
+  let since: ReturnType<typeof doneIn> = [];
+  try {
+    since = doneIn(report(before, addDays(date, -1)));
+  } catch {
+    warnings.push(
+      "The task report for the last working day could not be read.",
+    );
+  }
+  const best = since.slice(0, 40).map((d) => {
+    try {
+      return { title: d.title, value: valuePoints(show(d.id)) };
+    } catch {
+      return { title: d.title, value: 0 };
+    }
+  });
+
+  const data: BriefData = {
+    generatedAt:
+      new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC",
+    load: dayLoad,
+    usual: usualDay,
+    planned,
+    clients: clientLoad(planned, config, date),
+    meetings,
+    meetingHours: hours,
+    travel: travel(config.trips, date),
+    admin: null,
+    caughtUp,
+    warnings,
+    notes: [],
+  };
+
+  // Expenses the company owes the operator are a pay-back action for the morning.
+  const pack = readAdminPack(config, date) ?? readAdminPack(config, before);
+  data.admin = pack;
+  const owed = pack?.expensesOwed as
+    { amount?: unknown; note?: unknown } | undefined;
+  if (owed?.amount)
+    data.notes.push(
+      `Pay back: ${String(owed.amount)} of expenses is owed to you.${owed.note ? ` ${String(owed.note)}` : ""}`,
+    );
+
+  const day = readDay(date);
+  const standup =
+    day.standup?.confirmed === true
+      ? day.standup
+      : draftStandup({
+          planned,
+          verdict: dayLoad.verdict,
+          homeClientId: config.homeClientId,
+          yesterdayDone: best,
+          yesterdayPromises: yesterday.standup?.promises,
+          yesterdayConfirmed: yesterday.standup?.confirmed,
+          doneIds: new Set(since.map((d) => d.id)),
+          meetingHours: hours,
+        });
+  if (day.brief?.summary) data.summary = day.brief.summary;
+  // Notes the model wrote earlier today stay when the brief runs again.
+  if (day.brief?.notes.length)
+    data.notes.push(...day.brief.notes.filter((n) => !data.notes.includes(n)));
+  writeDay({ ...day, date, brief: data, standup }, options.root);
+  return { data, standup };
+}
+
+/** Render a day's brief page, share it and open it, and give where it went. */
+export function publish(
+  date: string,
+  config: Config,
+  options: { root?: string; share: boolean; open: boolean },
+) {
+  const day = readDay(date, options.root);
+  const header = look(config);
+  const folder = writePage(
+    date,
+    "brief",
+    renderBrief(day, header),
+    options.root,
+    header.images,
+  );
+  let url: string | null = null;
+  let shareError: string | null = null;
+  let openError: string | null = null;
+  if (options.share) {
+    const shared = share(
+      folder,
+      `Morning brief, ${shortDate(date)}`,
+      config.shareTtl,
+    );
+    // A shared folder is served under its own name, not at the share's root.
+    url = shared.url
+      ? `${shared.url.replace(/\/$/, "")}/${basename(folder)}/index.html`
+      : null;
+    shareError = shared.error;
+    if (url)
+      writeDay({ ...day, links: { ...day.links, brief: url } }, options.root);
+    if (url && options.open && config.openOn)
+      openError = openOn(config.openOn, url);
+  }
+  return { folder, url, shareError, openError };
+}
+
+const VIRTUES: readonly Virtue[] = [
+  "wisdom",
+  "justice",
+  "courage",
+  "temperance",
+];
+
+if (import.meta.main) {
+  const config = readConfig();
+  const date =
+    typeof flag("date") === "string"
+      ? (flag("date") as string)
+      : today(config.timezone);
+  const dryRun = flag("dry-run") === true;
+  const wantShare = flag("no-share") !== true;
+  const open = flag("open") === true;
+  try {
+    if (process.argv[2] === "render") {
+      console.log(
+        JSON.stringify(
+          { date, ...publish(date, config, { share: wantShare, open }) },
+          null,
+          2,
+        ),
+      );
+    } else if (process.argv[2] === "confirm") {
+      const day = readDay(date);
+      if (!day.standup) {
+        console.error(
+          `No stand-up is stored for ${date}. Run the brief first.`,
+        );
+        process.exit(2);
+      }
+      const intention = flag("intention");
+      const virtue = flag("virtue");
+      if (typeof virtue === "string" && !VIRTUES.includes(virtue as Virtue)) {
+        console.error(`--virtue takes one of: ${VIRTUES.join(", ")}.`);
+        process.exit(2);
+      }
+      const promises = process.argv
+        .map((arg, i) =>
+          arg === "--promise" ? process.argv[i + 1] : undefined,
+        )
+        .filter((text): text is string => !!text && !text.startsWith("--"));
+      const standup = {
+        ...day.standup,
+        ...(typeof intention === "string" ? { intention } : {}),
+        ...(typeof virtue === "string" ? { virtue: virtue as Virtue } : {}),
+        ...(promises.length
+          ? { promises: promises.map((text) => ({ text })) }
+          : {}),
+        confirmed: true,
+      };
+      writeDay({ ...day, standup });
+      console.log(
+        JSON.stringify(
+          {
+            date,
+            standup,
+            ...publish(date, config, { share: wantShare, open }),
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      const root = dryRun
+        ? mkdtempSync(join(tmpdir(), "commander-brief-"))
+        : undefined;
+      const { data, standup } = brief(date, config, { dryRun, root });
+      // A dry run is shared only when asked for, because a share is a write too.
+      const out = publish(date, config, {
+        root,
+        share: dryRun ? flag("share") === true : wantShare,
+        open,
+      });
+      console.log(
+        JSON.stringify(
+          {
+            date,
+            dryRun,
+            verdict: data.load.verdict,
+            load: data.load,
+            order: data.planned.map((p) => ({
+              position: p.position,
+              id: p.id,
+              title: p.title,
+              client: p.clientId,
+              value: p.businessValue ?? null,
+              effort: p.effort ?? null,
+              moveTo: p.moveTo,
+            })),
+            meetingHours: data.meetingHours,
+            caughtUp: data.caughtUp,
+            warnings: data.warnings,
+            standup,
+            nextWorkingDay: nextWorkingDay(date),
+            ...out,
+          },
+          null,
+          2,
+        ),
+      );
+    }
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(1);
+  }
+}

@@ -9,13 +9,7 @@ import { join } from "node:path";
 import type { BriefData, DayFile, WrapData } from "./io.ts";
 import type { TripWeather } from "./weather.ts";
 
-import {
-  equityCheck,
-  money,
-  readEquity,
-  stackedBars,
-  waterfall,
-} from "./charts.ts";
+import { money, stackedBars, waterfall } from "./charts.ts";
 import { longDate, shortDate, type Standup } from "./model.ts";
 
 export const esc = (value: unknown) =>
@@ -462,25 +456,42 @@ function forecastChart(found: AdminRow[]): string {
   );
 }
 
+/** The most months one chart shows. */
+const CHART_MONTHS = 13;
+
+/** The last months of a history, each with its amount or balance. */
 const months = (value: unknown) =>
   rows(value)
-    .map((r) => ({ month: String(r.month ?? ""), amount: Number(r.amount) }))
-    .filter((r) => Number.isFinite(r.amount));
+    .map((r) => ({
+      month: String(r.month ?? ""),
+      amount: Number(r.amount ?? r.balance),
+    }))
+    .filter((r) => Number.isFinite(r.amount))
+    .slice(-CHART_MONTHS);
 
-/** Months down, clients across, from rows such as { month: "Nov", hours: { Acme: 80 } }. */
+/** Months down, clients across, from rows such as { month: "2026-11", client: "Acme", hours: 80 }. */
 function hoursTable(found: AdminRow[]): string {
-  const byMonth = found.map((r) => ({
-    month: String(r.month ?? ""),
-    hours: (r.hours ?? {}) as Record<string, unknown>,
-  }));
-  const clients = [
-    ...new Set(byMonth.flatMap((m) => Object.keys(m.hours))),
-  ].sort();
+  const cells = found
+    .map((r) => ({
+      month: String(r.month ?? ""),
+      client: String(r.client ?? ""),
+      hours: Number(r.hours),
+    }))
+    .filter((r) => r.client && Number.isFinite(r.hours));
+  const all = [...new Set(cells.map((c) => c.month))]
+    .sort()
+    .slice(-CHART_MONTHS);
+  const kept = cells.filter((c) => all.includes(c.month));
+  const clients = [...new Set(kept.map((c) => c.client))].sort();
   if (!clients.length) return "";
-  return `<table><thead><tr><th>Month</th>${clients.map((c) => `<th class="num">${esc(c)}</th>`).join("")}</tr></thead><tbody>${byMonth
+  const at = (month: string, client: string) =>
+    kept
+      .filter((c) => c.month === month && c.client === client)
+      .reduce((sum, c) => sum + c.hours, 0);
+  return `<table><thead><tr><th>Month</th>${clients.map((c) => `<th class="num">${esc(c)}</th>`).join("")}</tr></thead><tbody>${all
     .map(
-      (m) =>
-        `<tr><td class="mono">${esc(m.month)}</td>${clients.map((c) => `<td class="num">${esc(m.hours[c] ?? 0)}</td>`).join("")}</tr>`,
+      (month) =>
+        `<tr><td class="mono">${esc(month)}</td>${clients.map((c) => `<td class="num">${esc(at(month, c) || "")}</td>`).join("")}</tr>`,
     )
     .join("")}</tbody></table>`;
 }
@@ -571,24 +582,29 @@ function adminSections(admin: WrapData["admin"]): string[] {
         }</div>`,
       ),
     );
-  const numbers = readEquity(admin.equity);
-  if (numbers) {
-    const unit = String(admin.profitUnit ?? "");
-    const check = equityCheck(numbers);
-    const due = numbers.nextTaxDue ? ` on ${longDate(numbers.nextTaxDue)}` : "";
+  const check = admin.equity as
+    | { checkPassed?: unknown; cashAfterTax?: unknown; nextTaxDue?: unknown }
+    | undefined;
+  const short = Number(check?.cashAfterTax);
+  const warning =
+    check?.checkPassed === false
+      ? `<p class="note warn">A full release does not leave enough cash for the tax${
+          typeof check.nextTaxDue === "string" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(check.nextTaxDue)
+            ? ` due on ${esc(longDate(check.nextTaxDue))}`
+            : ""
+        }${Number.isFinite(short) && short < 0 ? `: short by ${esc(money(-short, String(admin.profitUnit ?? "")))}` : ""}.</p>`
+      : "";
+  if (warning)
     out.push(
       section(
         "finance",
         "Equity",
-        `Equity release: ${money(numbers.legalLimit, unit)}`,
+        "Cash check to the next tax payment",
         "",
-        waterfall("Cash check to the next tax payment", check.steps, unit) +
-          (check.left < 0
-            ? `<p class="note warn">A full release leaves the tax due${esc(due)} short by ${esc(money(-check.left, unit))}.</p>`
-            : ""),
+        warning,
       ),
     );
-  }
   const bankHistory = months(admin.bankByMonth);
   if (bankHistory.length)
     out.push(
@@ -604,14 +620,12 @@ function adminSections(admin: WrapData["admin"]): string[] {
         ),
       ),
     );
-  const hours = hoursTable(rows(admin.hoursByClientMonth));
+  const hours = hoursTable(rows(admin.hoursByMonth));
   if (hours)
     out.push(
       section("finance", "History", "Hours per client per month", "", hours),
     );
-  const profit = rows(admin.profitByMonth)
-    .map((r) => ({ month: String(r.month ?? ""), amount: Number(r.amount) }))
-    .filter((r) => Number.isFinite(r.amount));
+  const profit = months(admin.profitByMonth);
   if (profit.length)
     out.push(
       section(
@@ -637,7 +651,11 @@ function adminSections(admin: WrapData["admin"]): string[] {
           "Chart",
           String(chart.title ?? ""),
           String(chart.note ?? ""),
-          waterfall(String(chart.title ?? ""), steps, String(chart.unit ?? "")),
+          waterfall(
+            String(chart.title ?? ""),
+            steps,
+            String(chart.unit ?? admin.profitUnit ?? ""),
+          ),
         ),
       );
   }

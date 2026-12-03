@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { addEntry, oneLine, readEntries, stamp } from "./archive.ts";
-import { equityCheck } from "./charts.ts";
+import { actionFor } from "./brief.ts";
 import {
   appendCapacity,
   type DayFile,
   doneIn,
+  parsePack,
   readCapacity,
   readDay,
   writeDay,
@@ -171,8 +172,15 @@ describe("the evening page", () => {
           admin: {
             tiles: [{ k: "Bank", v: "100", s: "one account" }],
             movements: [{ date: "2026-12-04", what: "Invoice", amount: "50" }],
-            bankByMonth: [{ month: "Nov", amount: 900 }],
-            hoursByClientMonth: [{ month: "Nov", hours: { Acme: 80 } }],
+            bankByMonth: [
+              { month: "2026-11", balance: 900, asAt: "2026-11-30" },
+            ],
+            hoursByMonth: [{ month: "2026-11", client: "Acme", hours: 80 }],
+            equity: {
+              checkPassed: false,
+              cashAfterTax: -260,
+              nextTaxDue: "2027-06-01",
+            },
             profitByMonth: [
               { month: "Oct", amount: 200 },
               { month: "Nov", amount: -100 },
@@ -203,6 +211,8 @@ describe("the evening page", () => {
     expect(html).toContain("86 h");
     expect(html).toContain("Bank balance by month");
     expect(html).toContain("Hours per client per month");
+    expect(html).toContain('<td class="num">80</td>');
+    expect(html).toContain("due on Tuesday 1 June 2027: short by 260.");
     for (const tab of ["tasks", "outcome", "finance", "travel", "prep"])
       expect(html).toContain(`href="#${tab}"`);
     expect(html).not.toContain("<img");
@@ -442,61 +452,16 @@ describe("the archive", () => {
   });
 });
 
-describe("the equity check", () => {
-  const base = {
-    cash: 500,
-    owed: 10,
-    legalLimit: 400,
-    invoicesByDue: 300,
-    nextTaxAmount: 350,
-    nextTaxDue: "2027-06-01",
-  };
-  const pageFor = (equity: object) =>
-    renderEvening(
-      {
-        date: "2026-12-04",
-        wrap: {
-          generatedAt: "x",
-          done: [],
-          moved: [],
-          held: [],
-          row: {
-            date: "2026-12-04",
-            weekday: 5,
-            done: 0,
-            valuePoints: 0,
-            effortSum: 0,
-            hours: 0,
-            meetingHours: 0,
-          },
-          meetings: [],
-          promiseKept: null,
-          admin: { profitUnit: "£", equity },
-          warnings: [],
-          notes: [],
-          tomorrow: [],
-        },
-      },
-      look,
-    );
-
-  it("releases the legal limit and checks the cash to the tax date", () => {
-    const check = equityCheck(base);
-    expect(check.left).toBe(40);
-    expect(check.steps.map((s) => s.value)).toEqual([
-      500, -10, -400, 300, 390, -350, 40,
-    ]);
-    const html = pageFor(base);
-    expect(html).toContain("Equity release: £400");
-    expect(html).not.toContain("short by");
+describe("the finance pack", () => {
+  it("is read from JSON or from a json block in a note", () => {
+    expect(parsePack('{"a":1}')).toEqual({ a: 1 });
+    expect(parsePack('# Note\n\n```json\n{"a": 2}\n```\n')).toEqual({ a: 2 });
+    expect(parsePack("# Note with no data")).toBeNull();
+    expect(parsePack("[1]")).toBeNull();
   });
 
-  it("warns only when the tax is not covered", () => {
-    const html = pageFor({ ...base, invoicesByDue: 0 });
-    expect(html).toContain("on Tuesday 1 June 2027 short by £260");
-  });
-
-  it("draws nothing when a number is missing", () => {
-    expect(pageFor({ legalLimit: 400 })).not.toContain("Equity release:");
+  it("names the act for each kind of open item", () => {
+    expect(actionFor("expenses_owed")).toBe("Pay back");
+    expect(actionFor("something_new")).toBe("something new");
   });
 });

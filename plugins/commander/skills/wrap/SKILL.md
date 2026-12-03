@@ -373,16 +373,17 @@ the task database. Add the rest to the day's file,
   evidence and set Yes, No or Partial with one line.
 
 Finance comes from the Admin session as a JSON file, at the path
-`adminPack` in `~/.claude/commander/day.json`. It may hold `tiles`,
-`movements`, `forecast`, `bank`, `equity`, `expensesOwed`,
-`profitByMonth`, `bankByMonth`, `hoursByClientMonth`
-(`[{ "month": …, "hours": { "<client>": n } }]`), `actions`, `hoursLogged` and `waterfalls` (each a title, a unit and
-steps of `total` or `delta`). `equity` holds numbers: `cash`, `owed`, `legalLimit`, `invoicesByDue`,
-`nextTaxAmount` and `nextTaxDue`. The release shown is the legal limit. The
-page checks that cash, less what is owed, less the full release, plus the
-invoices due by the tax date, covers the next tax payment, and warns only
-when it does not. Ask Admin for it in the Step 4 message. The
-page draws every chart from these numbers and shows no screenshot. Without a pack, the tab says so.
+`adminPack` in `~/.claude/commander/day.json`. When the `.json` is not
+there, a note of the same name ending in `.md` is read, with the same JSON
+in a `json` code block, because some vault syncs do not carry `.json`. The
+page reads `tiles`, `movements`, `forecast.rows`, `bank`, `equity`,
+`waterfalls`, `profitByMonth`, `bankByMonth`, `hoursByMonth`,
+`expensesOwed` and `actions` as Admin's script writes them. The equity
+release, its rows and the cash check come from Admin: the page draws the
+waterfalls it is given and warns only when `equity.checkPassed` is false.
+History charts show the last 13 months. Ask Admin for the pack in the Step 4
+message. The page draws every chart from these numbers and shows no
+screenshot. Without a pack, the tab says so.
 
 Then render, archive and open the page. The run keeps it as
 `<YYYY-MM-DD-HHMM>-wrap` in the archive folder with the day's JSON beside

@@ -46,7 +46,7 @@ export interface Config extends DayConfig {
   homeClientId?: string;
   /** The Herdr machine whose browser opens the page, for --open. */
   openOn?: string;
-  /** Admin's finance pack for a day; "{date}" is replaced by the day. */
+  /** Admin's finance pack for a day; "{date}" is replaced by the day. A .md note of the same name with a json block is read when the .json is missing. */
   adminPack?: string;
   /** The name in the page's header. */
   brand?: string;
@@ -380,12 +380,29 @@ export function readAdminPack(
 ): Record<string, unknown> | null {
   if (!config.adminPack) return null;
   const path = tilde(config.adminPack.replaceAll("{date}", date));
-  if (!existsSync(path)) return null;
-  try {
-    return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-  } catch {
-    return null;
+  // A vault that does not sync .json carries the same pack in a note beside it.
+  for (const candidate of [path, path.replace(/\.json$/, ".md")]) {
+    if (!existsSync(candidate)) continue;
+    const pack = parsePack(readFileSync(candidate, "utf8"));
+    if (pack) return pack;
   }
+  return null;
+}
+
+/** A pack from JSON text, or from the first ```json block of a Markdown note. */
+export function parsePack(text: string): Record<string, unknown> | null {
+  const block = /```json\s*\n([\s\S]*?)\n```/.exec(text)?.[1];
+  for (const source of [text, block]) {
+    if (!source) continue;
+    try {
+      const value: unknown = JSON.parse(source);
+      if (value && typeof value === "object" && !Array.isArray(value))
+        return value as Record<string, unknown>;
+    } catch {
+      // Not JSON as a whole; the block is tried next.
+    }
+  }
+  return null;
 }
 
 /** Share a page's folder on the tailnet and give its address, or the reason it could not be shared. */

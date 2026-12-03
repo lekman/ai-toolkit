@@ -76,6 +76,18 @@ const TO_DO = new Set(["todo", "doing"]);
 /** The most past days one brief closes with catch-up wraps. */
 const MAX_CATCH_UP = 10;
 
+const ACTIONS: Readonly<Record<string, string>> = {
+  expenses_owed: "Pay back",
+  invoice_overdue: "Chase",
+  bill_due: "Pay",
+  unexplained: "Explain",
+  timesheet_missing: "Log hours",
+};
+
+/** The word for what to do about one kind of open item in the accounts. */
+export const actionFor = (kind: string) =>
+  ACTIONS[kind] ?? (kind.replaceAll("_", " ") || "Act");
+
 /** The working day before a day. */
 function previousWorkingDay(date: string): string {
   let d = addDays(date, -1);
@@ -201,21 +213,23 @@ export function brief(
 
   // From the accounts the brief takes only what needs an act, never a balance or a forecast.
   const pack = readAdminPack(config, date) ?? readAdminPack(config, before);
+  const actions = (Array.isArray(pack?.actions) ? pack.actions : []) as {
+    kind?: unknown;
+    text?: unknown;
+  }[];
+  for (const item of actions)
+    if (item.text)
+      data.adminActions!.push({
+        what: String(item.text),
+        action: actionFor(String(item.kind ?? "")),
+      });
   const owed = pack?.expensesOwed as
     { amount?: unknown; note?: unknown } | undefined;
-  if (owed?.amount)
+  if (owed?.amount && !actions.some((a) => a.kind === "expenses_owed"))
     data.adminActions!.push({
       what: `${String(owed.amount)} of expenses is owed to you.${owed.note ? ` ${String(owed.note)}` : ""}`,
       action: "Pay back",
     });
-  for (const item of Array.isArray(pack?.actions) ? pack.actions : []) {
-    const { what, action } = item as { what?: unknown; action?: unknown };
-    if (what)
-      data.adminActions!.push({
-        what: String(what),
-        action: String(action ?? "Act"),
-      });
-  }
 
   const day = readDay(date);
   const standup =

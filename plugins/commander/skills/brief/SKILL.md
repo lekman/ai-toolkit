@@ -109,7 +109,7 @@ order and the proposed moves. **Today** holds meetings and trips.
 operator must act on in the accounts, one line each: expenses to pay back,
 overdue invoices to chase, bills due, bank transactions not yet explained
 and missing timesheets. The script reads them from `expensesOwed` and
-`actions` (`[{ "what": …, "action": … }]`) in Admin's JSON.
+`actions` (`[{ "kind": …, "text": … }]`) in Admin's JSON.
 
 ## Step 4: The Stand-up
 

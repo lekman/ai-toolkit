@@ -11,7 +11,8 @@
  * the operator, or has a To do list that is not its ending) and does not
  * end with a To do list, the hook blocks the stop once, with a reason that
  * asks the agent to add the list. Every other reply stops with no closing
- * line at all.
+ * line at all. The hook reads only these signs, so an ask in plain prose
+ * with none of them passes.
  *
  * It runs only in a Herdr terminal (`HC_TERMINAL_ID` set), and never when
  * the session already goes on because of a stop hook (`stop_hook_active`),
@@ -34,11 +35,17 @@ const TO_DO = /^to do\s*(?::.*)?$/i;
 /** A list item, or a line indented under one. */
 const LIST_LINE = /^\s*(?:\d+[.)]|[-*•])\s+\S|^\s{2,}\S/;
 
+/** A Decide heading, and a row of the table under it. */
+const DECIDE = /^(?:decide|decisions?)\s*:?$/i;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+
 /** Sentences that hand the next step to the user. */
 const NEEDS_YOU =
   /\b(you need to|you must|you'll need to|you will need to|needs? your (?:approval|go|review|decision|input|answer)|waiting (?:on|for) you|your (?:go|approval|decision|call|answer)\b)/i;
 /** Words that turn a handover into its opposite: "no longer needs your approval". */
 const NEGATION = /\b(?:no longer|not|never|no|without)\b|n't\b/i;
+/** Where one clause of a sentence ends and the next begins. */
+const CLAUSE = /[,;:]|\b(?:and|but)\b/i;
 
 /** The line of the last To do heading, or -1. */
 function toDoHeading(lines: readonly string[]): number {
@@ -50,9 +57,9 @@ function toDoHeading(lines: readonly string[]): number {
 }
 
 /**
- * Whether a message ends with a To do list: its last block is a To do
- * heading followed by nothing but list items. A list earlier in the reply
- * does not count.
+ * Whether a message ends with a To do list: a To do heading followed by
+ * nothing but list items, and after them at most a Decide heading with its
+ * table. A list earlier in the reply does not count.
  */
 export function hasToDo(text: string): boolean {
   const lines = text.trimEnd().split("\n");
@@ -60,13 +67,19 @@ export function hasToDo(text: string): boolean {
   if (heading < 0) return false;
   return lines
     .slice(heading + 1)
-    .every((line) => !line.trim() || LIST_LINE.test(line));
+    .every(
+      (line) =>
+        !line.trim() ||
+        LIST_LINE.test(line) ||
+        TABLE_ROW.test(line) ||
+        DECIDE.test(plain(line)),
+    );
 }
 
 /**
  * Whether a message reads as handing the user something: it has a To do
  * heading, its last line is a question, or a sentence in its last two
- * paragraphs names the user's part and does not deny it.
+ * paragraphs names the user's part, in a clause that does not deny it.
  */
 export function handsOver(text: string): boolean {
   const lines = text.trimEnd().split("\n");
@@ -80,10 +93,9 @@ export function handsOver(text: string): boolean {
     .flatMap((paragraph) => paragraph.split(/(?<=[.!?])\s+/))
     .some((sentence) => {
       const found = NEEDS_YOU.exec(sentence);
-      return (
-        !!found &&
-        !NEGATION.test(sentence.slice(0, found.index + found[0].length))
-      );
+      if (!found) return false;
+      const before = sentence.slice(0, found.index).split(CLAUSE).at(-1) ?? "";
+      return !NEGATION.test(before + found[0]);
     });
 }
 
@@ -173,11 +185,12 @@ export interface StopInput {
 export const RETRIES = { times: 8, waitMs: 250 };
 
 /**
- * What the hook prints for one stop, or null to let it through. Claude Code
- * can run the hook a moment before the reply reaches the transcript, so a
- * reply that needs a To do list is read again a few times before the stop
- * is sent back. When the input carries the reply itself, that is read
- * instead.
+ * What the hook prints for one stop, or null to let it through. When the
+ * input carries the reply itself, that is read. Otherwise the reply comes
+ * from the transcript, and Claude Code can run the hook a moment before the
+ * reply reaches it. So a reply that asks nothing passes only when two reads
+ * in a row give the same text, and a reply that needs a To do list is read
+ * again a few times before the stop is sent back.
  */
 export async function verdict(
   input: StopInput,
@@ -191,6 +204,7 @@ export async function verdict(
       ? { decision: "block", reason: REASON }
       : null;
   if (!input.transcript_path) return null;
+  let previous: string | undefined;
   for (let attempt = 0; attempt <= retries.times; attempt++) {
     let reply: string;
     try {
@@ -198,9 +212,11 @@ export async function verdict(
     } catch {
       return null;
     }
-    if (!needsToDo(reply)) return null;
+    if (!needsToDo(reply) && reply === previous) return null;
+    previous = reply;
     if (attempt < retries.times) await Bun.sleep(retries.waitMs);
   }
+  if (previous === undefined || !needsToDo(previous)) return null;
   return { decision: "block", reason: REASON };
 }
 

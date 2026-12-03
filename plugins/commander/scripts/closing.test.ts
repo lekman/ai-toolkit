@@ -52,6 +52,14 @@ describe("hasToDo", () => {
     expect(hasToDo("**To do**\n1. Merge it.\n   Then restart.\n")).toBe(true);
     expect(hasToDo("**Do**\n1. Approve #4.")).toBe(false);
   });
+
+  it("accepts a Decide table after the list", async () => {
+    expect(
+      hasToDo(
+        "**To do**\n1. Merge it.\n\n**Decide**\n\n| Decide | Options |\n| --- | --- |\n| Ship now | Yes · No |",
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("handsOver", () => {
@@ -75,6 +83,9 @@ describe("handsOver", () => {
     expect(
       handsOver("Done.\n\nThe deployment no longer needs your approval."),
     ).toBe(false);
+    expect(
+      handsOver("No issues remain, and the release needs your approval."),
+    ).toBe(true);
   });
 
   it("finds a To do list that is not the ending", async () => {
@@ -166,6 +177,21 @@ describe("verdict", () => {
 });
 
 describe("a reply still being written", () => {
+  it("reads the transcript again and blocks when an ask lands after a plain line", async () => {
+    const path = transcript(typed("go"), said("Working on it."));
+    setTimeout(() => {
+      appendFileSync(path, said("Shall I merge it?") + "\n");
+    }, 10);
+    expect(
+      (
+        await verdict({ transcript_path: path }, herdr, {
+          times: 4,
+          waitMs: 40,
+        })
+      )?.decision,
+    ).toBe("block");
+  });
+
   it("reads the transcript again and passes once the To do list lands", async () => {
     const path = transcript(typed("go"), said("Shall I merge it?"));
     setTimeout(() => {

@@ -81,7 +81,8 @@ whenever several threads are open at once.
 ## Close a Turn With What It Hands Me
 
 **WHEN** a turn ends with something that waits on me, its last lines are a
-**To do** heading with a numbered list of the actions only I can take. A
+**To do** heading with a numbered list of the actions only I can take. Only
+a Decide table may follow the list. A
 question I must answer is a To do item too, unless it went out with
 AskUserQuestion. When nothing waits on me, the turn ends with no closing
 line.

@@ -221,11 +221,15 @@ to it. When the last reply reads as an ask and does not end with a To do
 list, it blocks the stop once and asks the agent to add the list. A reply
 reads as an ask when its last line is a question, when one of its last
 sentences names the owner's part (such as "needs your approval"), or when it
-has a To do list that is not its ending. Every other reply stops as it is.
+has a To do list that is not its ending. A Decide table may follow the list.
+Every other reply stops as it is, so an ask in plain prose with none of
+these signs passes the hook, and Atlas shows nothing for it.
 
 - It runs only in a Herdr terminal, where `HC_TERMINAL_ID` is set.
 - It asks once per stop: never while `stop_hook_active` is set.
 - `CLOSING_CHECK=off` turns it off for a session.
+- Without the reply in the hook's input, it reads the transcript twice, a
+  quarter of a second apart, before it lets a reply through.
 - It reads only the transcript's last 512 KB, and lets the stop through when
   the transcript cannot be read.
 

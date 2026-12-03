@@ -78,17 +78,19 @@ Rules for it:
 Use this at the end of a long working session, when I ask "what next", and
 whenever several threads are open at once.
 
-## Close Every Turn With What It Hands Me
+## Close a Turn With What It Hands Me
 
-**WHEN** a turn ends, its last lines say what waits on me: a **To do**
-heading with a numbered list of the actions only I can take, or the line
-`Nothing for you.` when nothing does. A question I must answer is a To do
-item too, unless it went out with AskUserQuestion.
+**WHEN** a turn ends with something that waits on me, its last lines are a
+**To do** heading with a numbered list of the actions only I can take. Only
+a Decide table may follow the list. A
+question I must answer is a To do item too, unless it went out with
+AskUserQuestion. When nothing waits on me, the turn ends with no closing
+line.
 
-Atlas reads this closing to tell an agent that finished from one that waits
-on me, so an ask left in the prose is an ask I never see. In a Herdr
+Atlas reads only this list to tell an agent that finished from one that
+waits on me, so an ask left in the prose is an ask I never see. In a Herdr
 terminal, the commander plugin's Stop hook sends a turn back once when it
-has neither closing.
+reads as an ask and does not end with the list.
 
 ## Asking for What You Need
 

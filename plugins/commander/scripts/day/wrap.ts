@@ -53,7 +53,6 @@ import {
   type CapacityRow,
   contractedHours,
   effortPoints,
-  type Item,
   meetingHours,
   nextWorkingDay,
   parseMeetings,
@@ -64,6 +63,7 @@ import {
 } from "./model.ts";
 import { publishPage } from "./publish.ts";
 import { renderEvening } from "./render.ts";
+import { operatorOf, waitingClusters } from "./waiting-io.ts";
 import { travel } from "./weather.ts";
 
 export interface WrapOptions {
@@ -90,15 +90,24 @@ export function wrapDay(
       "The task report was cut short, so the done list, the capacity row and the promise check may miss tasks.",
     );
 
+  const operator = operatorOf(config);
+  const waitingDone: { title: string; clientId: string }[] = [];
   const done: WrapItem[] = doneIn(found)
     .filter((d) => d.on === date)
     .map((d) => {
-      let detail: Pick<Item, "businessValue" | "effort"> = {};
+      let detail: ReturnType<typeof show> | Record<string, never> = {};
       try {
         detail = show(d.id);
       } catch {
         warnings.push(`Value and effort of "${d.title}" could not be read.`);
       }
+      if (
+        operator &&
+        (detail.blockedOn?.waitingFor?.toLowerCase() ===
+          operator.toLowerCase() ||
+          detail.summary?.startsWith(`A to-do for ${operator},`))
+      )
+        waitingDone.push({ title: d.title, clientId: d.clientId });
       return {
         id: d.id,
         title: d.title,
@@ -195,6 +204,9 @@ export function wrapDay(
         )
       : null,
     travel: options.catchUp ? [] : travel(config.trips, date),
+    ...(operator && !options.catchUp
+      ? { waiting: waitingClusters(operator, warnings), waitingDone }
+      : {}),
     admin,
     warnings,
     ...(day.wrap?.summary ? { summary: day.wrap.summary } : {}),

@@ -208,8 +208,48 @@ Each handoff has an id such as `H-0929-1`. The worker replies to `Commander`
 with a first line of `H-0929-1 DONE | BLOCKED | DECISION: <one line>`, then
 links. No transcripts, because every reply lands in the commander's context.
 
+### To-dos Become Tasks That Wait on the Operator
+
+A to-do at the end of a reply shows only in the session that wrote it, so
+the evening wrap and the morning brief would miss it. When a reply passes
+the hook and ends with a To do list, the hook starts
+[scripts/todo-tasks.ts](scripts/todo-tasks.ts) in the background. It adds
+each item to the task database as a task that waits on the operator, which
+is what `tasks add --waiting-on <operator> --day today` writes: a blocked
+task whose `blockedOn.waitingFor` is the operator's name.
+
+- It is off until `~/.claude/commander/day.json` names an `operator`.
+- The client is the roster agent the session's name falls under, then the
+  roster agent whose folder the session runs in, then `homeClientId` for
+  the commander. A session with no client records nothing.
+- Sessions pass each other's asks on, so the same to-do arrives from
+  several sessions in other words. Before it adds one, it reads the
+  client's open tasks that wait on the operator and skips the item when it
+  is the same ask. It then adds "Also raised by <session>." to the log of
+  the task that stays, once per session.
+- Two to-dos are the same ask when they name the same pull request, ticket
+  key or address, when their titles share 0.6 or more of their words after
+  lower case, punctuation and stop words are taken out, or when they share
+  a name (a person or a product) and one more word. Two different pull
+  requests or ticket keys keep them apart, however alike the words are.
+  The test is one function, `sameAsk` in
+  [scripts/day/waiting.ts](scripts/day/waiting.ts).
+- The wrap and the brief group the open tasks again with the same test, and
+  across clients when a pull request, ticket key or address matches. Each
+  group is one row and counts once: the oldest title, its age, and every
+  session that raised it. What blocks a worker comes first, then the
+  oldest.
+- A task stays waiting until the operator says it is done or a worker sees
+  the evidence, and that session closes it with `tasks done <id>`. Nothing
+  closes it by a timer. The wrap shows it as done today on the day it is
+  closed.
+- `TODO_TASKS=off` turns the recording off for a session. What it did, and
+  why it skipped a reply, is in `~/.claude/commander/todo-tasks.log`.
+
 ## Files
 
+- `~/.claude/commander/todo-tasks.log`: what the to-do recorder added,
+  skipped or failed on.
 - `~/.claude/commander.json`: the roster. Who exists, where they run, what
   they own, and which work is serial.
 - `~/.claude/commander/ledger.md`: open handoffs. The commander reads it

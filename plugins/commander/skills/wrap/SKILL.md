@@ -386,6 +386,13 @@ History charts show the last 13 months. Ask Admin for the pack in the Step 4
 message. The page draws every chart from these numbers and shows no
 screenshot. Without a pack, the tab says so.
 
+The Tasks tab opens with **Waiting on you**: every open task that waits on
+the `operator` named in `day.json`, over all clients, with its client, its
+age in days and the sessions that raised it. The same ask from several
+sessions is one row. Asks closed today show as done today. When the
+operator says one is done, or you see the evidence, close it with
+`tasks done <id>` before the render.
+
 Then render, archive and open the page. The run keeps it as
 `<YYYY-MM-DD-HHMM>-wrap` in the archive folder with the day's JSON beside
 it, adds it to the archive's index page, and prints both links. Nothing in

@@ -19,7 +19,9 @@
  * so it asks at most once per stop. `CLOSING_CHECK=off` turns it off. Every
  * failure lets the stop through: no transcript, or one it cannot read.
  */
+import { spawn } from "node:child_process";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { join } from "node:path";
 
 /** How much of the transcript's end is read to find the last message. */
 const TAIL_BYTES = 512 * 1024;
@@ -220,6 +222,46 @@ export async function verdict(
   return { decision: "block", reason: REASON };
 }
 
+/** The reply a stop ends with, from the hook's input or the transcript. */
+export function replyOf(input: StopInput): string {
+  if (typeof input.last_assistant_message === "string")
+    return input.last_assistant_message;
+  if (!input.transcript_path) return "";
+  try {
+    return lastReply(tailLines(input.transcript_path));
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Hand a reply that ends with a To do list to todo-tasks.ts, which records
+ * each item as a task that waits on the operator. It runs on its own, so
+ * the stop does not wait for the task database.
+ */
+function recordToDos(input: StopInput & { session_id?: string; cwd?: string }) {
+  if (process.env.TODO_TASKS === "off") return;
+  const reply = replyOf(input);
+  if (!hasToDo(reply)) return;
+  try {
+    const child = spawn(
+      process.execPath,
+      [join(import.meta.dir, "todo-tasks.ts")],
+      { detached: true, stdio: ["pipe", "ignore", "ignore"] },
+    );
+    child.stdin?.end(
+      JSON.stringify({
+        reply,
+        sessionId: input.session_id ?? process.env.CLAUDE_CODE_SESSION_ID,
+        cwd: input.cwd ?? process.cwd(),
+      }),
+    );
+    child.unref();
+  } catch {
+    // A to-do that is not recorded still stands in the reply.
+  }
+}
+
 if (import.meta.main) {
   let input: StopInput = {};
   try {
@@ -229,4 +271,5 @@ if (import.meta.main) {
   }
   const out = await verdict(input, process.env);
   if (out) console.log(JSON.stringify(out));
+  else recordToDos(input);
 }

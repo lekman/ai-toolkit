@@ -97,9 +97,9 @@ Then invoke a skill, for example `/git:commit`.
   Claims the item before working, since several agents share one dashboard, and
   refines an unapproved plan to executable rather than executing it.
 - **planner**, [today](planner/skills/today/SKILL.md): the day's open items
-  across all clients from the dashboard, tracker-first (never calendars or a
+  across all clients from the task database, tracker-first (never calendars or a
   retrieval index first), with weekend fall-forward to Monday and clients
-  kept visible as "All done" when their day is fully ticked. Supplements the
+  kept visible as "All done" when nothing is open. Supplements the
   plate with live calendars: ICS feeds and, via the
   [calendar package](../packages/calendar/README.md), Office 365 over OAuth:
   meetings, admin-calendar checklists, and todo-style self-events. See

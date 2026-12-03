@@ -97,15 +97,20 @@ first, retrieval and calendars as supplements only.
   loses its heading. Deliberately silent: it prints `Done` or
   `No items found to archive` and nothing else, because the point is to
   reduce what there is to read.
-- `/today`: the day's open items across **all** clients, grouped per
-  client. Rules it encodes:
-  - **Weekend fall-forward**: on Saturday or Sunday with nothing (or
-    everything ticked) for the day, it shows next Monday's plan, labelled
-    as such.
-  - **Open items only**: ticked tasks are hidden unless `--done` is passed.
-  - **Clients never vanish**: a group whose items are all ticked renders as
-    `All done ✅ (n ticked)` instead of being dropped.
+- `/today`: the day's open items across **all** clients from the task
+  database (the items the Atlas page shows), grouped per client, with the
+  calendar around them. Read-only. Rules it encodes:
+  - **Scheduled and under way**: items scheduled for the day or earlier, so
+    overdue work shows, plus items in `doing`, `review` or `approved` with no
+    date. Merged items, which have no work left, fold into one line.
+  - **Weekend fall-forward**: on Saturday or Sunday with nothing scheduled
+    for the day, it shows next Monday's plan, labelled as such.
+  - **Done items hidden** unless `--done` is passed.
+  - **Clients never vanish**: a client with nothing open renders as
+    `All done ✅` instead of being dropped.
   - `--client X` narrows to one client.
+  - **Meetings are shown, not written.** Earlier versions wrote each meeting
+    onto `Dashboard.md`; the calendar already holds them.
 
 ## Configuration
 

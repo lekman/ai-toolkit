@@ -11,9 +11,9 @@ even when empty. [`rules/dashboard-structure.md`](rules/dashboard-structure.md)
 is the canonical description; twelve skills reference it rather than each
 restating where a day lives. Skills that keep an Obsidian `Dashboard.md` in sync
 from Claude Code: add and tick tasks, reconcile a repo's `.tmp/TODO.md`, and
-load the note you are working on. Reading the day back is
-[`/planner:today`](../planner/skills/today/SKILL.md), which owns the plate view
-and the calendar overlay. The active client is resolved by **discovery** (from
+load the note you are working on. The day's plate is
+[`/planner:today`](../planner/skills/today/SKILL.md), which reads the task
+database rather than this file and overlays the calendar. The active client is resolved by **discovery** (from
 your working directory), so no client name is ever written into a skill.
 
 Invoke as `/obsidian:dashboard`, `/obsidian:add`, `/obsidian:tick`,
@@ -163,8 +163,8 @@ notes, not reading them. See the boundary notes in the
 - **sync-todo**: reconcile a repo's `.tmp/TODO.md` into the dashboard.
 - **focus**: load the most recently edited vault note as working context.
 
-Reading the day back lives in the planner plugin:
-[`/planner:today`](../planner/skills/today/SKILL.md). It reads the same
-`Dashboard.md`, groups by client, falls forward to Monday at the weekend, and
-overlays the calendar. This plugin used to carry its own `today`; the two
-drifted, so the read path is now in one place only.
+The day's plate lives in the planner plugin:
+[`/planner:today`](../planner/skills/today/SKILL.md). It reads the task
+database, not `Dashboard.md`, groups by client, falls forward to Monday at the
+weekend, and overlays the calendar. Skills here that still read a day from the
+dashboard find it with [Finding Today](rules/dashboard-structure.md#finding-today).

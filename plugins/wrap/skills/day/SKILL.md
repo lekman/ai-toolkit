@@ -132,7 +132,7 @@ Archiving is all-or-nothing per day, across all clients:
   same prefix depth. The dashboard is then staged for the next morning. The run
   that archives the final client owns this; an empty Future leaves an empty
   Tomorrow callout, which is correct and stays in the file.
-  `/planner:today` Step 2b stays the fallback.
+  [Finding Today](../../../obsidian/rules/dashboard-structure.md#finding-today) in the dashboard structure is the fallback.
 
 `roll-forward.ts` does the roll and the shift in one run, and is the better
 choice when you are closing the whole day rather than one client:

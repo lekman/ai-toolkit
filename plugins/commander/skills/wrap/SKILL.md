@@ -17,7 +17,7 @@ the user to `/wrap:day`.
 
 ## Dry Run
 
-When the argument is `--dry-run` or `dry`, do every read in Steps 1 to 8 and
+When the argument is `--dry-run` or `dry`, do every read in Steps 1 to 9 and
 make no write and send no message. That means no task tool that changes an
 item, no `SendMessage`, no `ask.ts` or `notify.ts` call, no edit to the
 ledger, the handover or the work log, and no `report_status`. A question
@@ -42,7 +42,7 @@ or message:
 
 Under the table, print the full text of each message, the handover and the
 work-log entry, so the operator reads what a real run would send and write.
-End with the Step 8 report, marked as a dry run.
+End with the Step 9 report, marked as a dry run.
 
 ## Step 1: Load the Roster, the Day and the Live Sessions
 
@@ -199,9 +199,24 @@ Then, for the items the commander may edit:
   the item has no Details page, leave the item open and list it in the
   report. Do not write the page for a worker.
 
-- **Move what is still open.** An open item whose `scheduledFor` is today or
-  earlier moves to `$NEXT` with `task_update`. Leave unscheduled items and
-  items scheduled later where they are.
+- **Move what is still open, with the script.** After the completions and
+  the claim releases, run the day script. It moves each open item whose
+  `scheduledFor` is today or earlier to `$NEXT`, unless a session other
+  than the commander has claimed it, and leaves unscheduled items and items
+  scheduled later where they are. It also appends the day's row to the
+  capacity log (tasks done, value points, effort, hours and meeting hours)
+  and checks this morning's promise.
+
+  ```bash
+  DAY=$(ls -d ~/.claude/plugins/cache/*/commander/*/scripts/day | sort -V | tail -1)
+  bun "$DAY/wrap.ts" --no-share            # in a dry run: add --dry-run
+  ```
+
+  It prints one JSON object with what it moved, what it left as held and
+  for whom, the capacity row and the promise's answer. In a dry run it moves
+  nothing and writes its files to a temporary folder; put its `moved` list
+  in the Would do table. Step 8 renders and shares the page, after the
+  notes are in.
 
 **Link only the pull requests that do the item's work.** A follow-up item is
 often written from a pull request: a review point deferred from it, or a
@@ -339,7 +354,55 @@ Write one entry for today into the month file, in the shape `/wrap:day` and
 Read the entry back after writing it, and count its lines against what was
 there before plus what was new.
 
-## Step 8: Report
+## Step 8: The Evening Page
+
+The page has five tabs: Tasks (done, moved and held per client), Outcome
+(value closed and whether the morning's promise was kept), Finance,
+Meetings and travel, and Preparation. The script filled the first two from
+the task database. Add the rest to the day's file,
+`~/.claude/commander/days/<date>.json`:
+
+- `wrap.summary`: one paragraph for the top of the page that sums up the
+  day: the work closed against a usual day of this weekday (the capacity
+  log), the value delivered, and the money in short when Admin sent it.
+- `wrap.notes`: at most five sentences on what the numbers do not show,
+  such as why a client's value is low today.
+- `wrap.tomorrow`: what to prepare for the next working day, one sentence
+  each, most important first.
+- `wrap.promiseKept`: when the script's answer is `Unclear`, read the
+  evidence and set `answer` to Yes, No or Partial and `evidence` to one
+  line. The page shows this field.
+
+Finance comes from the Admin session as a JSON file, at the path
+`adminPack` in `~/.claude/commander/day.json`. When the `.json` is not
+there, a note of the same name ending in `.md` is read, with the same JSON
+in a `json` code block, because some vault syncs do not carry `.json`. The
+page reads `tiles`, `movements`, `forecast.rows`, `bank`, `equity`,
+`waterfalls`, `profitByMonth`, `bankByMonth`, `hoursByMonth`,
+`expensesOwed` and `actions` as Admin's script writes them. The equity
+release, its rows and the cash check come from Admin: the page draws the
+waterfalls it is given and warns only when `equity.checkPassed` is false.
+History charts show the last 13 months. Ask Admin for the pack in the Step 4
+message. The page draws every chart from these numbers and shows no
+screenshot. Without a pack, the tab says so.
+
+Then render, archive and open the page. The run keeps it as
+`<YYYY-MM-DD-HHMM>-wrap` in the archive folder with the day's JSON beside
+it, adds it to the archive's index page, and prints both links. Nothing in
+the archive expires. The archive is outside the vault, because HTML does
+not sync through Obsidian.
+
+```bash
+bun "$DAY/wrap.ts" render --date "$TODAY" --open    # in a dry run: skip this
+```
+
+On the page, never describe where the data came from, and never write a
+sentence that restates what a section plainly holds. Keep only text that
+adds a fact.
+
+Give the operator the page's link and the index's link exactly as printed.
+
+## Step 9: Report
 
 End with this, kept to one screen:
 
@@ -372,3 +435,5 @@ starts with `Done: end-of-day wrap`, and the per-client report as the detail.
 - Never send hours the commander estimated.
 - Never use `AskUserQuestion`. Ask with `/commander:notify` `ask`.
 - A dry run changes nothing and sends nothing.
+- Never put a secret, a token, an account number or patient data on the
+  page. Money figures may show, because the page is on the tailnet only.

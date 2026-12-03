@@ -1,0 +1,53 @@
+{
+  "timezone": "Europe/London",
+  "workdayHours": 8,
+  "by": "Commander",
+  "homeClientId": "home",
+  "brand": "Example Consulting",
+  "logo": "~/.claude/commander/logo.png",
+  "openOn": "laptop",
+  "archive": "~/.claude/commander/archive",
+  "archivePort": 8790,
+  "shareTtl": "7d",
+  "adminPack": "~/Vault/Admin/Finance/{date}.json",
+  "clients": {
+    "acme": {
+      "name": "Acme",
+      "hoursPerDay": 4,
+      "rank": 1
+    },
+    "globex": {
+      "name": "Globex",
+      "hoursPerDay": 8,
+      "until": "2026-12-16",
+      "rank": 2
+    },
+    "initech": {
+      "name": "Initech",
+      "rank": 3
+    },
+    "home": {
+      "name": "Example Consulting",
+      "rank": 4
+    }
+  },
+  "trips": [
+    {
+      "name": "Lisbon",
+      "from": "2026-12-28",
+      "to": "2027-01-02",
+      "latitude": 38.72,
+      "longitude": -9.14,
+      "details": [
+        {
+          "label": "Out",
+          "text": "Mon 28 Dec, 12:25 from the home airport"
+        },
+        {
+          "label": "Back",
+          "text": "Sat 2 Jan, 17:55"
+        }
+      ]
+    }
+  ]
+}

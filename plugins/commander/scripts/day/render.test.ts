@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { addEntry, oneLine, readEntries, stamp } from "./archive.ts";
+import { equityCheck } from "./charts.ts";
 import {
   appendCapacity,
   type DayFile,
@@ -438,5 +439,64 @@ describe("the archive", () => {
     expect(fileFor(dir, "/../outside")).toBeNull();
     expect(fileFor(dir, "/%2e%2e/%2e%2e/etc/passwd")).toBeNull();
     expect(fileFor(dir, "/nothing")).toBeNull();
+  });
+});
+
+describe("the equity check", () => {
+  const base = {
+    cash: 500,
+    owed: 10,
+    legalLimit: 400,
+    invoicesByDue: 300,
+    nextTaxAmount: 350,
+    nextTaxDue: "2027-06-01",
+  };
+  const pageFor = (equity: object) =>
+    renderEvening(
+      {
+        date: "2026-12-04",
+        wrap: {
+          generatedAt: "x",
+          done: [],
+          moved: [],
+          held: [],
+          row: {
+            date: "2026-12-04",
+            weekday: 5,
+            done: 0,
+            valuePoints: 0,
+            effortSum: 0,
+            hours: 0,
+            meetingHours: 0,
+          },
+          meetings: [],
+          promiseKept: null,
+          admin: { profitUnit: "£", equity },
+          warnings: [],
+          notes: [],
+          tomorrow: [],
+        },
+      },
+      look,
+    );
+
+  it("releases the legal limit and checks the cash to the tax date", () => {
+    const check = equityCheck(base);
+    expect(check.left).toBe(40);
+    expect(check.steps.map((s) => s.value)).toEqual([
+      500, -10, -400, 300, 390, -350, 40,
+    ]);
+    const html = pageFor(base);
+    expect(html).toContain("Equity release: £400");
+    expect(html).not.toContain("short by");
+  });
+
+  it("warns only when the tax is not covered", () => {
+    const html = pageFor({ ...base, invoicesByDue: 0 });
+    expect(html).toContain("on Tuesday 1 June 2027 short by £260");
+  });
+
+  it("draws nothing when a number is missing", () => {
+    expect(pageFor({ legalLimit: 400 })).not.toContain("Equity release:");
   });
 });

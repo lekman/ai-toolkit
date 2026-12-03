@@ -9,7 +9,13 @@ import { join } from "node:path";
 import type { BriefData, DayFile, WrapData } from "./io.ts";
 import type { TripWeather } from "./weather.ts";
 
-import { stackedBars, waterfall } from "./charts.ts";
+import {
+  equityCheck,
+  money,
+  readEquity,
+  stackedBars,
+  waterfall,
+} from "./charts.ts";
 import { longDate, shortDate, type Standup } from "./model.ts";
 
 export const esc = (value: unknown) =>
@@ -533,7 +539,7 @@ function adminSections(admin: WrapData["admin"]): string[] {
     { total?: unknown; accounts?: unknown } | undefined;
   const equity = admin.equity as
     { today?: unknown; rows?: unknown; note?: unknown } | undefined;
-  if (bank || equity)
+  if (bank || (equity && rows(equity.rows).length))
     out.push(
       section(
         "finance",
@@ -552,7 +558,7 @@ function adminSections(admin: WrapData["admin"]): string[] {
                 .join("")}</tbody></table></div>`
             : ""
         }${
-          equity
+          equity && rows(equity.rows).length
             ? `<div class="card"><h3>Equity release <span class="n">${esc(equity.today)}</span></h3><table><tbody>${rows(
                 equity.rows,
               )
@@ -565,6 +571,24 @@ function adminSections(admin: WrapData["admin"]): string[] {
         }</div>`,
       ),
     );
+  const numbers = readEquity(admin.equity);
+  if (numbers) {
+    const unit = String(admin.profitUnit ?? "");
+    const check = equityCheck(numbers);
+    const due = numbers.nextTaxDue ? ` on ${longDate(numbers.nextTaxDue)}` : "";
+    out.push(
+      section(
+        "finance",
+        "Equity",
+        `Equity release: ${money(numbers.legalLimit, unit)}`,
+        "",
+        waterfall("Cash check to the next tax payment", check.steps, unit) +
+          (check.left < 0
+            ? `<p class="note warn">A full release leaves the tax due${esc(due)} short by ${esc(money(-check.left, unit))}.</p>`
+            : ""),
+      ),
+    );
+  }
   const bankHistory = months(admin.bankByMonth);
   if (bankHistory.length)
     out.push(

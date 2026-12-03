@@ -377,7 +377,11 @@ Finance comes from the Admin session as a JSON file, at the path
 `movements`, `forecast`, `bank`, `equity`, `expensesOwed`,
 `profitByMonth`, `bankByMonth`, `hoursByClientMonth`
 (`[{ "month": …, "hours": { "<client>": n } }]`), `actions`, `hoursLogged` and `waterfalls` (each a title, a unit and
-steps of `total` or `delta`). Ask Admin for it in the Step 4 message. The
+steps of `total` or `delta`). `equity` holds numbers: `cash`, `owed`, `legalLimit`, `invoicesByDue`,
+`nextTaxAmount` and `nextTaxDue`. The release shown is the legal limit. The
+page checks that cash, less what is owed, less the full release, plus the
+invoices due by the tax date, covers the next tax payment, and warns only
+when it does not. Ask Admin for it in the Step 4 message. The
 page draws every chart from these numbers and shows no screenshot. Without a pack, the tab says so.
 
 Then render, archive and open the page. The run keeps it as

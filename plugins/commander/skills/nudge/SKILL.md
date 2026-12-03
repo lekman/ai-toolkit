@@ -95,6 +95,13 @@ Then apply the back-off before anything else:
 
 Otherwise pick the first nudge that applies:
 
+0. **Send a waiting handoff.** The agent has a row in `queued` with
+   `Result` set to `worker busy`, and its Herdr status is now `idle` or
+   `done`. Send that brief, the one with the lowest id, as
+   `/commander:dispatch` Step 5 does, and set the row to `sent`. Send one
+   handoff per run, so each arrives as its own turn. This is a send, not a
+   nudge, so leave `last_nudge` and `nudges` as they are.
+
 1. **Status nudge.** The agent has ledger rows in `sent` with no reply. Send
    one message that asks for each of them, with the ids in id order:
 
@@ -129,7 +136,7 @@ Otherwise pick the first nudge that applies:
 
 3. **Nothing applies** → no nudge. An idle agent with no work is fine.
 
-Send with `SendMessage` to the exact roster name. Set `last_nudge` to now and
+Send through Herdr when the agent has one terminal (`hc send <address> "<message>"`, found as `/commander:dispatch` Step 2 does), and otherwise with `SendMessage` to the exact roster name. Set `last_nudge` to now and
 add 1 to `nudges`. A nudge adds no ledger row, because it is not a handoff.
 
 ## Step 5: Escalate to the Phone

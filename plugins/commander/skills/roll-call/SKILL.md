@@ -24,7 +24,10 @@ If the roster file is missing, stop and tell the operator to copy
 
 ## Step 2: List Live Sessions
 
-Call `ListAgents`. Match each roster `name` to a row by exact name. A session
+Call `ListAgents`, and read `hc ls` for the Herdr terminals. Find each
+agent's terminal as `/commander:dispatch` Step 2 does; its Herdr status
+(`working`, `idle` or `done`) is the better busy signal when there is one.
+Match each roster `name` to a row by exact name. A session
 name is its message address, so a near match (`globex-local` against
 `Globex Local`) is a naming problem to report, not a match to assume.
 
@@ -42,10 +45,12 @@ operator can name or close them. Do not message them.
 
 ## Step 3: Reconcile the Ledger
 
-For each open ledger row (status `sent` or `working`):
+A row is open when its status is `queued`, `sent`, `working`, `blocked` or
+`decision`. For each open row in `sent` or `working`:
 
-- A reply in this conversation (a `<cross-session-message>` from that agent
-  with the handoff id) moves it to `done`, `blocked` or `decision`. Update the
+- A reply in this conversation that starts with the handoff id moves it to
+  `done`, `blocked` or `decision`. It arrives pasted through Herdr as a
+  turn, or as a `<cross-session-message>` from the relay. Update the
   row and the date.
 - The agent is **missing** → mark the row `orphaned`. The work may be lost.
 - The agent is **idle**, no reply, and it runs on this machine → the worker
@@ -58,11 +63,17 @@ For each open ledger row (status `sent` or `working`):
 One table, then open items. Keep it to one screen.
 
 ```markdown
-| Agent        | State   | Open handoffs                   | Oldest |
-| ------------ | ------- | ------------------------------- | ------ |
-| Acme         | busy    | H-0929-1 release 2.4 to staging | 2 h    |
-| Globex Local | missing | —                               | —      |
+| Agent        | State   | Open handoffs                                         | Oldest |
+| ------------ | ------- | ----------------------------------------------------- | ------ |
+| Acme         | busy    | H-0929-1 sent: release 2.4 to staging                 | 2 h    |
+|              |         | H-0929-4 queued (worker busy): rotate the staging key | 20 min |
+| Globex Local | missing | —                                                     | —      |
 ```
+
+List every open row of an agent on its own line, with its id, status and
+task, oldest first. A handoff that a worker missed then shows as a row that
+stays `sent` while the worker reports other work done. Add an agent that is
+not in the roster when it has open rows.
 
 Then, only if non-empty:
 

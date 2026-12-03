@@ -38,12 +38,49 @@ Work in an agent's `serial` list (for example deployments and releases) always
 goes to that agent and is never split across sessions, because two sessions
 applying to one environment race each other.
 
+Work for several sessions is one handoff per session, each with its own id
+and ledger row. Never ask a worker to pass a message on to another session:
+the worker has to guess the session's name, and nothing confirms that the
+message arrived.
+
+### Step 1a: Check It Is Not Done Already
+
+A request can arrive after the work has landed. Before you route a change to
+a repository, list its pull requests merged in the last day and the ones
+still open:
+
+```bash
+gh pr list --repo <owner/repo> --state merged --search "merged:>=$(date -v-1d +%F)" --json number,title,url
+gh pr list --repo <owner/repo> --state open --json number,title,url,headRefName
+```
+
+- **A merged pull request does the work** → do not send. Tell the operator
+  in one line, with its link.
+- **An open pull request does it** → send nothing new. Add its link to the
+  `Context` of any brief that touches the same work.
+- **Neither** → continue.
+
 ## Step 2: Check the Owner Is Up
 
-Call `ListAgents` and find the exact name.
+Herdr is the channel from agent to agent, because a paste into the
+session's terminal arrives as a turn and needs no relay. Find the owner's
+terminal by its tab name, then by its space name:
 
-- **Listed** (idle or busy) → continue. A busy session receives the message at
-  its next tool round; it is queued, not lost.
+```bash
+hc ls | jq -r --arg n "<name>" '
+  [.terminals[] | select(.agent == "claude-code") | {address, where, status, tab: (.where | split(" / ")[1]), space: (.where | split(" / ")[0])}]
+  | (map(select(.tab == $n)) | if length > 0 then . else empty end) // (map(select(.space == $n)))
+  | .[] | [.address, .status] | @tsv'
+```
+
+- **One terminal** → continue. Send through Herdr in Step 5.
+- **Two or more** → a naming fault. Send through the relay in Step 5, and
+  report the duplicate to the operator.
+- **None, or no Herdr** → call `ListAgents` and find the exact name. A listed
+  session gets the message through the relay in Step 5.
+
+If neither Herdr nor `ListAgents` finds the session:
+
 - **Missing, `always_on: true`** → a fault. Tell the operator and give the
   start command as a To do item (Step 2a). Do not send.
 - **Missing, `always_on: false`** → record the row as `queued` in the ledger
@@ -51,8 +88,10 @@ Call `ListAgents` and find the exact name.
 
 ### Step 2a: Start Command
 
+Start it in a Herdr terminal, with a tab named after the session:
+
 ```bash
-cd <cwd> && claude --remote-control "<name>"
+cd <cwd> && claude --name "<name>" --remote-control "<name>"
 ```
 
 `--remote-control` makes the session reachable from other machines. The name
@@ -83,7 +122,7 @@ Take the next id for the plan check and the one after it for the queued task.
 The brief is read-only. The worker reports and the operator decides.
 
 ```text
-Handoff H-0929-1 from Commander: day-plan check before today's work
+H-0929-1 from Commander: day-plan check before today's work
 
 Goal: an agreed day plan for <client> before any task starts.
 Context: first message to you today. Read today's dashboard items for <client>
@@ -95,9 +134,9 @@ Answer three questions:
 Constraints: read only. Tasks are held until the operator agrees the plan.
 Done when: you have answered all three.
 
-Report back with SendMessage to "Commander". First line:
-  H-0929-1 DECISION: <n> changes proposed | no changes
+Reply with: hc send <commander terminal> "H-0929-1 DECISION: <n> changes proposed | no changes"
 Then one line per proposed change. Do not send transcripts or logs.
+Start now.
 ```
 
 Record it with `Task` set to `Day-plan check: today's items, order, pull-ins
@@ -126,32 +165,85 @@ When the operator agrees the plan, with or without changes:
 Allocate the next id: `H-<MMDD>-<n>`, where `n` counts today's rows in the
 ledger. A queued task keeps the id it was given when it was queued. The first
 line of the message is the only part the worker's operator sees without
-expanding it, so it carries the id and the task.
+expanding it, so it starts with the id, then the task.
 
 ```text
-Handoff H-0929-1 from Commander: <task in one line>
+H-0929-1 from Commander: <task in one line>
 
 Goal: <the outcome, not the steps>
-Context: <dashboard item, ticket, PR or vault note links; what is already done>
+Context: <what is already done, and the open or merged pull requests from Step 1a>
+Links:
+  - Read first: <the brief note, the ticket or the file the work starts from>
+  - For reference: <anything to look up only when needed>
+Data: <each file the work needs: its path where the worker runs, or the exact
+  command that reads it; for private data, its shape only>
 Constraints: <what not to touch; approvals needed; deadlines>
 Done when: <an observable check: PR URL open and green, file exists, deploy recorded>
 
-Report back with SendMessage to "Commander". First line:
-  H-0929-1 DONE | BLOCKED | DECISION: <one line>
+Reply with: hc send <commander terminal> "H-0929-1 DONE | BLOCKED | DECISION: <one line>"
 Then links only (PRs, runs, notes). Do not send transcripts or logs.
 Send DECISION when the choice is the operator's; do not guess.
+Start now. | Wait for <operator>.
 ```
 
+- **Start or wait.** The last line is `Start now.` or `Wait for <operator>.`
+  and nothing else. A line such as "the operator will talk to you after
+  this" leaves the worker to guess.
+- **Links.** Mark each link `Read first` or `For reference`. Leave out
+  `Links:` when there are none.
+- **The reply address.** `<commander terminal>` is this session's own Herdr
+  address, from `hc ls` (for example `server/t17`), so the worker does not
+  guess it. Without Herdr, write `Reply with message_send to "Commander"`.
+- **Data where the worker is.** A file on another machine goes in as the
+  command that reads it there, such as
+  `hc exec --on server cat ~/.claude/commander/day.json`. Never write "ask me
+  for a copy", because that costs a round trip.
+- **Private data by its shape.** When the work needs the layout of a private
+  file and not its figures (a finance report for a design task, say), give
+  the command that prints its keys and types only. Then no agent opens the
+  money data:
+
+  ```bash
+  $(ls -d ~/.claude/plugins/cache/*/commander/*/scripts | sort -V | tail -1)/shape.sh <file.json|file.md>
+  ```
+
+- **Task fields.** A brief that asks for a task that waits on someone gives
+  the exact form. The CLI is `tasks add --client <id> --title "…" --day <date>
+--waiting-on <who>`. With the MCP tool, `task_add` takes `blocked: true` and
+  `blockedOn: {waitingFor: "<who>", since: "<date>"}`. The CLI writes the
+  same two fields. There is no `waitingOn` field.
 - Send text, not `@file` references. The receiver reads the message literally
   and an `@path` attaches nothing on its side.
 - If the context runs past about 30 lines, write it as a vault note with
-  `/wrap:handover` and put the note's path in `Context:`.
+  `/wrap:handover` and put the note's path under `Read first`.
 - Do not include secrets. A worker that needs a credential gets it through its
   own login, not from this message.
 
 ## Step 5: Send
 
-Call `SendMessage` with `to` set to the exact roster name.
+Send each handoff as its own message, to the one session it is for. Never
+put two handoffs in one message. Claude Code joins messages that arrive
+while a session is working into one turn, so a second handoff sent to a busy
+session can be read as part of the first, and missed.
+
+**Through Herdr** (Step 2 found one terminal). Its status from Step 2
+decides:
+
+- **`idle` or `done`** (Herdr shows a finished turn nobody has looked at as
+  `done`) → send, then record the row as `sent`:
+
+  ```bash
+  hc send <address> "<the brief>"
+  ```
+
+- **`working` or `blocked`** → do not send. Record the row as `queued` with
+  `Result` set to `worker busy`. `/commander:nudge` sends it once the
+  session is idle. Send nothing else to that session in the meantime.
+
+**Through the relay** (no terminal, or two): call `SendMessage` with `to` set
+to the exact roster name. When the session runs on another machine or
+another Claude account, use the tasks server's `message_send` with the same
+name.
 
 - Set `notify_when_idle: true` when the agent's `machine` equals the roster's
   top-level `machine` (where the commander runs). The idle notice is how the

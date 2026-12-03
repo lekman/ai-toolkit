@@ -123,10 +123,20 @@ Skills that still read a day from `Dashboard.md` find it the same way:
 
 1. Today is the unprefixed `## <Weekday d Month>` or `### <Weekday d Month>`
    heading under `## Focus`.
-2. If today's heading is only inside the Tomorrow callout, or deeper in
-   Future after unworked days, run the day shift above as a fallback before
-   anything reads or writes the dashboard. Normally the last archive run of
-   the previous day has already done it.
+2. If the unprefixed heading is missing or carries an earlier date, catch
+   the dashboard up before anything reads or writes it. Normally the last
+   archive run of the previous day has already done this. One shift covers
+   one day, so after several unworked days, repeat one day at a time:
+   1. Run [`archive-done.ts`](../../planner/scripts/archive-done.ts), so
+      ticked items leave the past day.
+   2. Run [`roll-forward.ts`](../../planner/scripts/roll-forward.ts). It moves
+      the past day's open items into the day in Tomorrow, then shifts that
+      day up. No item is lost, and a past day never stays in the today slot
+      with its items.
+   3. Stop as soon as the unprefixed heading carries today's date. Before each
+      pass, run `roll-forward.ts --dry-run`. If its `promoted to today:` line
+      names a day later than today, today has no heading: do not run that pass, and go to
+      rule 4.
 3. **Weekend fall-forward.** On Saturday or Sunday with no heading for today,
    or one whose items are all ticked, read next Monday instead. Read it in
    place inside its band, stripping one `"> "` level for display; a future

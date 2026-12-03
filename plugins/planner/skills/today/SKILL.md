@@ -21,11 +21,11 @@ Use the `tasks` MCP tools (`client_list`, `task_search`) from the
 was installed or updated has no such tools. It uses the `tasks` command from
 Bash instead, which calls the same server:
 
-| MCP tool                                     | Bash                                       |
-| -------------------------------------------- | ------------------------------------------ |
-| `client_list`                                | `tasks clients`                            |
-| `task_search` with `clientId`, `scheduledTo` | `tasks search --client <id> --until <day>` |
-| `task_search` with `clientId`, `states: [s]` | `tasks search --client <id> --state <s>`   |
+| MCP tool                                     | Bash                                                   |
+| -------------------------------------------- | ------------------------------------------------------ |
+| `client_list`                                | `tasks clients`                                        |
+| `task_search` with `clientId`, `scheduledTo` | `tasks search --client <id> --until <day> --limit 200` |
+| `task_search` with `clientId`, `states: [s]` | `tasks search --client <id> --state <s> --limit 200`   |
 
 If `tasks` is not found, install it once with
 `python3 ~/.claude/plugins/cache/ai-toolkit/tasks/*/scripts/tasks install`.
@@ -61,8 +61,14 @@ For each client from `client_list`, run two searches and merge them by item id:
    target day, `limit: 200`. This returns open items planned for that day or
    earlier, so overdue work is included.
 2. **Under way:** `task_search` with `clientId` and
-   `states: ["doing", "review", "approved"]`, `limit: 200`. This adds work in
-   progress that has no date, which the first search leaves out.
+   `states: ["doing", "review", "approved"]`, `limit: 200`. Keep only the
+   results with no scheduled date. The first search already covers scheduled
+   work, and an item scheduled after the target day does not belong on it.
+
+If either search reports more results than it returned (the CLI ends with
+`(<n> more; raise --limit)`), the plate is incomplete. Narrow the search, for
+example one state at a time, until nothing is left over, before you present
+the plate.
 
 `task_search` returns open items (`todo`, `doing`, `review`, `approved`,
 `merged`) by computed priority, most important first. Keep that order, and do

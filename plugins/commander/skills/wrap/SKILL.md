@@ -17,7 +17,7 @@ the user to `/wrap:day`.
 
 ## Dry Run
 
-When the argument is `--dry-run` or `dry`, do every read in Steps 1 to 7 and
+When the argument is `--dry-run` or `dry`, do every read in Steps 1 to 8 and
 make no write and send no message. That means no task tool that changes an
 item, no `SendMessage`, no `ask.ts` or `notify.ts` call, no edit to the
 ledger, the handover or the work log, and no `report_status`. A question
@@ -42,7 +42,7 @@ or message:
 
 Under the table, print the full text of each message, the handover and the
 work-log entry, so the operator reads what a real run would send and write.
-End with the Step 7 report, marked as a dry run.
+End with the Step 8 report, marked as a dry run.
 
 ## Step 1: Load the Roster, the Day and the Live Sessions
 
@@ -53,7 +53,8 @@ LEDGER="${LEDGER/#\~/$HOME}"
 COMMANDER=$(jq -r '.commander // "Commander"' "$ROSTER")
 TODAY=$(date +%F)
 case $(date +%u) in 5) ADD=3 ;; 6) ADD=2 ;; *) ADD=1 ;; esac
-NEXT=$(date -v+${ADD}d +%F)   # the next working day: Monday after a Friday
+# The next working day: Monday after a Friday. BSD date first, then GNU date.
+NEXT=$(date -v+${ADD}d +%F 2>/dev/null || date -d "+${ADD} day" +%F)
 jq -r '.agents[] | [.name, .client, .machine, (.owns|join("; "))] | @tsv' "$ROSTER"
 jq -r '.out_of_scope_clients[]?' "$ROSTER"
 ```
@@ -87,10 +88,16 @@ memory of the conversation.
      ~/.claude/obsidian.json
    ```
 
+   The search finds pull requests this GitHub account authored. Add the pull
+   requests linked on the tasks in the report, whoever authored them, so work
+   by a session on another account is counted when its task links it.
+
    A repository belongs to the client whose path in `obsidian.json` ends with
    its name. Failing that, it belongs to the client of the roster agent whose
-   `cwd` ends with its name. List a repository that matches neither as
-   unplaced in the report. Do not guess its client.
+   `cwd` ends with its name. Only the name is compared, so a name that two
+   clients share cannot be placed this way. List a repository that matches
+   no client, or more than one, as unplaced in the report, with its owner.
+   Do not guess its client, and do not complete a task from it.
 
 4. **Atlas.** When the `atlas` tools are loaded, `list_agents` gives each
    agent's status and note. A note that starts with `Done:` is a worker
@@ -114,8 +121,12 @@ Decide the claim first, for every item:
   the claimer one message that lists its items and asks it to complete or
   move them and to release what it no longer works on. Use one message per
   claimer, not one per item.
-- **Claimed by a session that is not running** → release the claim with
-  `task_release` and `force: true`, then treat the item as unclaimed.
+- **Claimed by a session that is not running** → call `ListAgents` again
+  first, because a session may have started since Step 1. If the claimer is
+  still not listed, release the claim with `task_release` and `force: true`,
+  then treat the item as unclaimed. The second look narrows the gap and does
+  not close it: a session that starts in the moment between the look and the
+  release still loses its claim.
 - **Unclaimed, or claimed by the commander** → the two rules below apply.
 
 Then, for the items the commander may edit:
@@ -232,7 +243,9 @@ would be empty, except First steps. No secrets and no tokens in the file.
 
 ## Step 7: Append the Day to the Work Log
 
-Run the task report again after Step 3, so the log holds the day as it ended:
+Run the task report again after Step 3, so the log holds the day as it ended.
+Without the `tasks` command, build the same from `task_search` (all states)
+and `task_get`, as in Step 2:
 
 ```bash
 tasks report --from today --format md

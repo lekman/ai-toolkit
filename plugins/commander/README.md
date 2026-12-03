@@ -48,8 +48,10 @@ act in without you.
   message another agent on any machine or account, and read this session's
   messages. Its hooks run in every session, not only the commander's.
 - [wrap](skills/wrap/SKILL.md): end the day for every client in one run.
-  It completes tasks in the task database from evidence, moves open items to
-  the next working day, releases claims of sessions that are gone, asks
+  It completes tasks in the task database from evidence, moves open items
+  scheduled for today or earlier to the next working day, and releases claims
+  of sessions that are gone. It leaves an item that a running session has
+  claimed alone and messages that session. It asks
   active workers for their timesheet line and to prune their own repos,
   closes answered ledger rows, and writes the commander handover and the
   month's work log. It changes nothing in a repository and never edits

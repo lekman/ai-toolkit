@@ -12,6 +12,12 @@ to that client: the client is resolved from the working directory, never
 hardcoded. If you worked for several clients today, run this skill once from
 each client's repo.
 
+**In a commander session, stop here.** When this session runs the
+`commander:commander` agent (it plans and hands work to other sessions),
+change nothing and tell the user to run `/commander:wrap` instead. That
+skill closes the day for every client in one run and leaves each repo to its
+worker.
+
 ## Step 1: Resolve Config and Active Client
 
 Same pattern as the obsidian plugin (both read `~/.claude/obsidian.json`):

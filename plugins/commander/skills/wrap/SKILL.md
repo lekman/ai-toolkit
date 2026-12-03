@@ -1,0 +1,307 @@
+---
+name: wrap
+description: End the commander's day across every client in one run - complete and roll tasks in the task database from evidence, release claims of sessions that are gone, ask active workers for timesheet lines and repo clean-up, close answered ledger rows, write the commander handover and the month's work log, then report. "/commander:wrap dry" prints every write and message and changes nothing. Use only when the user asks for it - "/commander:wrap", "wrap up the day" or "end of day" in the commander session. Never start it on your own initiative.
+user-invocable: true
+---
+
+# Wrap the Commander's Day
+
+Close the working day for every client from the commander session. The
+commander changes the task database, its own ledger and handover, and the
+vault's work log. It changes nothing in a repository: workers do that in their
+own repos when asked. `Dashboard.md` is never edited, because the task
+database replaced it.
+
+Run it only in the commander session. In any other session, stop and point
+the user to `/wrap:day`.
+
+## Dry Run
+
+When the argument is `--dry-run` or `dry`, do every read in Steps 1 to 8 and
+make no write and send no message. That means no task tool that changes an
+item, no `SendMessage`, no `ask.ts` or `notify.ts` call, no edit to the
+ledger, the handover or the work log, and no `report_status`. A question
+for the operator is a row in the table, not a question sent.
+
+Print one **Would do** table instead, in step order, with one row per write
+or message:
+
+```markdown
+| Step | Action        | Target                     | Detail                                   |
+| ---- | ------------- | -------------------------- | ---------------------------------------- |
+| 2    | complete      | 01j… Release 2.4           | acme/app#41 merged and released          |
+| 2    | move          | 01j… Renew the certificate | 2026-09-29 → 2026-09-30                  |
+| 2    | release claim | 01j… Fix the importer      | held by Globex Local, not running        |
+| 2    | message       | Acme                       | asks it to finish or move 01j…           |
+| 3    | message       | Acme                       | timesheet line for today                 |
+| 4    | message       | Acme                       | prune merged branches and worktrees      |
+| 5    | ledger        | H-0929-2                   | sent → done                              |
+| 5    | handover      | handovers/Commander.md     | 4 open items                             |
+| 6    | work log      | 2026/September.md          | Tuesday 29 September: 2 clients, 7 lines |
+```
+
+Under the table, print the full text of each message, the handover and the
+work-log entry, so the operator reads what a real run would send and write.
+End with the Step 8 report, marked as a dry run.
+
+## Step 1: Load the Roster, the Day and the Live Sessions
+
+```bash
+ROSTER=~/.claude/commander.json
+LEDGER=$(jq -r '.ledger // "~/.claude/commander/ledger.md"' "$ROSTER")
+LEDGER="${LEDGER/#\~/$HOME}"
+COMMANDER=$(jq -r '.commander // "Commander"' "$ROSTER")
+TODAY=$(date +%F)
+case $(date +%u) in 5) ADD=3 ;; 6) ADD=2 ;; *) ADD=1 ;; esac
+# The next working day: Monday after a Friday. BSD date first, then GNU date.
+NEXT=$(date -v+${ADD}d +%F 2>/dev/null || date -d "+${ADD} day" +%F)
+jq -r '.agents[] | [.name, .client, .machine, (.owns|join("; "))] | @tsv' "$ROSTER"
+jq -r '.out_of_scope_clients[]?' "$ROSTER"
+```
+
+Call `ListAgents`. A roster agent or a claimer is **running** when it is
+listed, idle or busy. Call `client_list` for the client ids. Leave out every
+client in `out_of_scope_clients`.
+
+## Step 2: Collect the Evidence
+
+Collect all four before changing anything. Never complete or report from
+memory of the conversation.
+
+1. **Ledger.** Rows whose `Sent` or `Updated` starts with today's date.
+2. **Task report.** What the task database recorded today, per client:
+
+   ```bash
+   tasks report --from today --format json
+   ```
+
+   Without the `tasks` command, read the same with `task_search` (all states)
+   and `task_get`.
+
+3. **Pull requests merged today.** One search across every organisation, then
+   a client for each repository:
+
+   ```bash
+   gh search prs --author @me --merged-at "$TODAY" --limit 200 \
+     --json repository,number,title,url
+   jq -r '.clients | to_entries[] | [(.key | split("/") | last), .value] | @tsv' \
+     ~/.claude/obsidian.json
+   ```
+
+   The search finds pull requests this GitHub account authored. Add the pull
+   requests linked on the tasks in the report, whoever authored them, so work
+   by a session on another account is counted when its task links it.
+
+   A repository belongs to the client whose path in `obsidian.json` ends with
+   its name. Failing that, it belongs to the client of the roster agent whose
+   `cwd` ends with its name. Only the name is compared, so a name that two
+   clients share cannot be placed this way. List a repository that matches
+   no client, or more than one, as unplaced in the report, with its owner.
+   Do not guess its client, and do not complete a task from it.
+
+4. **Atlas.** When the `atlas` tools are loaded, `list_agents` gives each
+   agent's status and note. A note that starts with `Done:` is a worker
+   saying a piece of work is finished. When Atlas cannot be read, say so in
+   the report and go on.
+
+A roster worker was **active today** when it has a ledger row from today, a
+log note or state change in the task report, a merged pull request in its
+client's repositories, or a `Done:` status.
+
+## Step 3: Bring the Task Database Up to Date
+
+Read each client's open items with `task_search`, and each item in full with
+`task_get` before changing it. Every write takes `by`, set to the commander's
+session name.
+
+Decide the claim first, for every item:
+
+- **Claimed by a session that is running, other than the commander** → do not
+  edit the item. If it is finished, or scheduled for today or earlier, send
+  the claimer one message that lists its items and asks it to complete or
+  move them and to release what it no longer works on. Use one message per
+  claimer, not one per item.
+- **Claimed by a session that is not running** → call `ListAgents` again
+  first, because a session may have started since Step 1. If the claimer is
+  still not listed, release the claim with `task_release` and `force: true`,
+  then treat the item as unclaimed. The second look narrows the gap and does
+  not close it: a session that starts in the moment between the look and the
+  release still loses its claim.
+- **Unclaimed, or claimed by the commander** → the two rules below apply.
+
+Then, for the items the commander may edit:
+
+- **Complete only with evidence.** The evidence is one of two things. Every
+  linked pull request is merged and released, or needs no release. Or the
+  worker said the work is done, in a ledger reply, a log note or an Atlas
+  `Done:` status. Link each pull request from Step 2 that belongs to the item
+  first, with `task_update` and the whole `pullRequests` list at the revision
+  just read, then `task_complete`. An item with merged pull requests that
+  waits on a release stays open; gh-events completes it when the release
+  ships. If the server refuses the completion, for example because the item
+  has no Details page, leave the item open and list it in the report. Do not
+  write the page for a worker.
+- **Move what is still open.** An open item whose `scheduledFor` is today or
+  earlier moves to `$NEXT` with `task_update`. Leave unscheduled items and
+  items scheduled later where they are.
+
+A pull request merged today that no item links is not added as a new item
+here. List it in the report under its client, so the operator sees work that
+has no task.
+
+## Step 4: Ask for Timesheet Lines
+
+For each roster worker that was active today and is running, send one
+message with `SendMessage`, as `/commander:dispatch` Steps 4 to 6 do: take
+the next ledger id, send, and record the row.
+
+```text
+Handoff H-0929-7 from Commander: timesheet line for today
+
+Goal: today's timesheet entry for <client>, from what you did, not an estimate of mine.
+Context: end-of-day wrap. Use your own record of today: commits, pull requests, task log.
+Constraints: read only. Do not log time yourself.
+Done when: you have replied.
+
+Report back with SendMessage to "Commander". First line:
+  H-0929-7 DONE: <client> | <hours, in quarters> | <entry text, one line>
+Send one line per client if you worked for more than one.
+Send H-0929-7 DECISION: <why> when you cannot give the hours.
+```
+
+Set `Task` to `Timesheet line for <date>`. A worker that is not running gets
+no message; list it in the report as not asked.
+
+**Forward the lines.** When a reply arrives, in this run or a later one,
+close its row and send the line as it came to the session that owns
+administration in the roster (timesheets, invoices, billing), again as a
+handoff with an id. That session logs the time. Send one message with every
+line that has arrived, and a second one for lines that arrive later.
+
+**Never supply hours yourself.** When a worker cannot give its hours, when no
+worker was running for a client that has activity today, or when no roster
+agent owns administration, ask the operator with `/commander:notify` `ask`,
+with the client, the day and what the evidence shows. Do not send an
+estimated line to the administration session.
+
+Do not wait for replies. Go on with Step 5.
+
+## Step 5: Ask Workers to Clean Their Repos
+
+The commander never runs `git` in a client repository. Send each active,
+running worker one handoff, and record it in the ledger:
+
+```text
+Handoff H-0929-8 from Commander: prune merged branches and stale worktrees
+
+Goal: your repositories hold no merged branches and no worktrees for work that is finished.
+Context: end-of-day wrap. Use /git:purge where the plugin is installed.
+Constraints: only your own repositories. Skip anything with uncommitted or unpushed work, and report it.
+Done when: each repository is pruned or its skipped items are listed.
+
+Report back with SendMessage to "Commander". First line:
+  H-0929-8 DONE | BLOCKED: <one line>
+```
+
+The timesheet request and this one may go to a worker as two messages in a
+row. Keep them as two handoffs, because they are answered at different times.
+
+## Step 6: Close the Ledger and Write the Handover
+
+**Ledger.** For each open row (`sent`), a reply in this conversation with the
+row's id moves it to `done`, `blocked` or `decision`, as `/commander:roll-call`
+Step 3 describes. Update `Status`, `Updated` and `Result`. A row whose agent
+is not running becomes `orphaned`. Do not close a row that has no reply.
+
+**Handover.** Write `~/.claude/commander/handovers/$COMMANDER.md`, replacing
+the old one. The next commander start reads it before anything else, so it
+holds only what that start needs:
+
+```markdown
+# Commander handover, <day and time>
+
+## First steps
+
+1. Start the dash-events waiter again: the background loop on
+   ~/.claude/commander/dash-events.log.
+2. Run /commander:roll-call, then /planner:today and /commander:plan-check.
+
+## Open items
+
+- <ledger rows still open: id, agent, task, and what it waits on>
+- <questions the operator has not answered, from pending.json>
+- <claimers that were asked to finish or move items>
+- <timesheet lines not yet received or not yet forwarded>
+
+## Faults
+
+- <always-on agents that are missing, orphaned rows, unplaced repositories>
+```
+
+Keep the first step even when nothing else is open. Leave out a section that
+would be empty, except First steps. No secrets and no tokens in the file.
+
+## Step 7: Append the Day to the Work Log
+
+Run the task report again after Step 3, so the log holds the day as it ended.
+Without the `tasks` command, build the same from `task_search` (all states)
+and `task_get`, as in Step 2:
+
+```bash
+tasks report --from today --format md
+VAULT=$(jq -r .vault ~/.claude/obsidian.json)
+LOG="$VAULT/Archive/Work Logs/$(date +%Y)/$(date +%B).md"
+```
+
+Write one entry for today into the month file, in the shape `/wrap:day` and
+`/planner:archive` use:
+
+- Create the file if it is missing, with the frontmatter and the
+  `# Work Log: <Month> <Year>` heading that `/wrap:day` gives.
+- The day heading is `#### <Weekday> <D> <Month>`. Days run newest first, so
+  a new day goes directly under the file's top heading.
+- Under it, one `**<Client>**` paragraph per client with activity, then one
+  line per outcome: `- [x] <task title> ([#41](url))` for a completed task,
+  and `- <task title>: <the last log note>` for work that went on.
+- **One day, one entry.** When today's heading is already there, add to it.
+  Merge each client's lines into its `**<Client>**` block, and add a block
+  only for a client that has none.
+- **Deduplicate on the line.** A line already in the day's entry is not
+  written again, so a second run adds nothing.
+
+Read the entry back after writing it, and count its lines against what was
+there before plus what was new.
+
+## Step 8: Report
+
+End with this, kept to one screen:
+
+```markdown
+**<Client>**
+
+- Achieved: <one bullet per outcome: merged pull request, completed task, decision>
+- Tomorrow: <the items moved to the next working day, most important first>
+```
+
+One block per client with activity or with items moved. Then, only when not
+empty, one line each for: pull requests with no task, completions the server
+refused, workers that were not asked, and what could not be read.
+
+End the reply with one **To do** list of what waits on the operator: the
+questions asked in Step 4, rows in `decision` or `blocked`, start commands
+for always-on agents that are missing, and anything a worker reported as
+skipped. Leave the list out when nothing waits.
+
+Then call the Atlas `report_status` tool with status `idle`, a note that
+starts with `Done: end-of-day wrap`, and the per-client report as the detail.
+
+## Constraints
+
+- Never run `git`, or edit a file, in a client repository.
+- Never edit `Dashboard.md`.
+- Never edit an item that a running session other than the commander has
+  claimed.
+- Never complete an item without the evidence in Step 3.
+- Never send hours the commander estimated.
+- Never use `AskUserQuestion`. Ask with `/commander:notify` `ask`.
+- A dry run changes nothing and sends nothing.

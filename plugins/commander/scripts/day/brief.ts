@@ -72,6 +72,7 @@ import {
 } from "./model.ts";
 import { publishPage } from "./publish.ts";
 import { renderBrief } from "./render.ts";
+import { operatorOf, waitingClusters } from "./waiting-io.ts";
 import { travel } from "./weather.ts";
 import { wrapDay } from "./wrap.ts";
 
@@ -234,6 +235,9 @@ export function brief(
     meetingHours: hours,
     travel: travel(config.trips, date),
     adminActions: [],
+    ...(operatorOf(config)
+      ? { waiting: waitingClusters(operatorOf(config)!, warnings) }
+      : {}),
     caughtUp,
     warnings,
     notes: [],

@@ -79,6 +79,11 @@ The script does these in order:
 It prints one JSON object with the verdict, the order, the warnings and the
 page's link and the index's link. Exit code 1 means the task database could not be read.
 
+The Decide tab opens with **Waiting on you**: every open task that waits
+on the `operator` named in `day.json`, over all clients, one row per ask.
+What blocks a worker comes first, then the oldest. Read it out before the
+order, because an answer there frees a worker.
+
 ## Step 3: Add What the Numbers Do Not Show
 
 Skip this step in an unattended run. Otherwise read the printed JSON and

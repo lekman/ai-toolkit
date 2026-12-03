@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { BriefData, DayFile, WrapData } from "./io.ts";
+import type { Cluster } from "./waiting.ts";
 import type { TripWeather } from "./weather.ts";
 
 import { money, stackedBars, waterfall } from "./charts.ts";
@@ -237,6 +238,43 @@ function travelSection(
   );
 }
 
+/** What waits on the operator, one row per ask, with asks done today when given. */
+function waitingSection(
+  tab: Tab,
+  day: string,
+  waiting: readonly Cluster[] | undefined,
+  nameOf: (clientId: string) => string,
+  done: readonly { title: string; clientId: string }[] = [],
+): string {
+  if (!waiting?.length && !done.length) return "";
+  const age = (since: string) => {
+    const days = Math.round(
+      (Date.parse(`${day}T12:00:00Z`) - Date.parse(`${since}T12:00:00Z`)) /
+        86_400_000,
+    );
+    return Number.isFinite(days) ? `${Math.max(0, days)} d` : "";
+  };
+  return section(
+    tab,
+    "Waiting on you",
+    `Waiting on you: ${waiting?.length ?? 0}`,
+    "",
+    `<table><thead><tr><th>Client</th><th>Ask</th><th class="num">Age</th><th>Raised by</th></tr></thead><tbody>${(
+      waiting ?? []
+    )
+      .map(
+        (w) =>
+          `<tr><td>${esc(w.clientIds.map(nameOf).join(", "))}</td><td>${w.blocking ? `<span class="tag held">blocks</span> ` : ""}${esc(w.title)}</td><td class="num">${esc(age(w.since))}</td><td>${esc(w.raisedBy.join(", "))}</td></tr>`,
+      )
+      .join("")}${done
+      .map(
+        (d) =>
+          `<tr><td>${esc(nameOf(d.clientId))}</td><td><span class="tag done">done today</span> ${esc(d.title)}</td><td></td><td></td></tr>`,
+      )
+      .join("")}</tbody></table>`,
+  );
+}
+
 /** The morning page for a day that has a brief. */
 export function renderBrief(day: DayFile, look: Look): string {
   const brief = day.brief!;
@@ -317,6 +355,9 @@ export function renderBrief(day: DayFile, look: Look): string {
               notes(brief.warnings, "note warn"),
           )
         : "",
+      waitingSection("decide", day.date, brief.waiting, (id) =>
+        clientName(brief, id),
+      ),
       section(
         "decide",
         "Order",
@@ -755,6 +796,13 @@ export function renderEvening(day: DayFile, look: Look): string {
             notes(wrap.notes) + notes(wrap.warnings, "note warn"),
           )
         : "",
+      waitingSection(
+        "tasks",
+        day.date,
+        wrap.waiting,
+        (id) => clients.get(id) ?? id,
+        wrap.waitingDone,
+      ),
       section(
         "tasks",
         "Tasks",

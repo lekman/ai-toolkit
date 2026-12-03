@@ -47,6 +47,14 @@ act in without you.
 - [ask](skills/ask/SKILL.md): ask the owner through Atlas and keep working,
   message another agent on any machine or account, and read this session's
   messages. Its hooks run in every session, not only the commander's.
+- [wrap](skills/wrap/SKILL.md): end the day for every client in one run.
+  It completes tasks in the task database from evidence, moves open items to
+  the next working day, releases claims of sessions that are gone, asks
+  active workers for their timesheet line and to prune their own repos,
+  closes answered ledger rows, and writes the commander handover and the
+  month's work log. It changes nothing in a repository and never edits
+  `Dashboard.md`. `/commander:wrap dry` prints every write and message and
+  changes nothing.
 - [restart](skills/restart/SKILL.md): restart the sessions in Herdr terminals
   after a plugin or Claude Code update. Each one resumes in the same terminal
   and folder with its name and Remote Control. It keeps the sessions in this

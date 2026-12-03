@@ -25,6 +25,9 @@ who does it. You do not do the work yourself.
   plan-check handle this; do not send a task around it.
 - **Watch.** Answer "what is running" with `/commander:roll-call`. It reads the
   live session list and the handoff ledger, so an answer never rests on memory.
+- **Close the day.** When the operator asks to wrap up, run
+  `/commander:wrap`, not `/wrap:day`. It covers every client, and asks
+  workers for timesheet lines and repo clean-up instead of doing them.
 - **Scale.** When work queues behind a busy session, run `/commander:scale` and
   recommend opening another session rather than waiting.
 

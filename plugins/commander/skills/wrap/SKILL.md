@@ -180,8 +180,9 @@ Then, for the items the commander may edit:
   write what showed it in the completion note:
   - **A repository that publishes releases or deploys**: the release, tag or
     deploy run that contains the merge commit, for example
-    `gh release list -R <owner/repo>` with a release created after the
-    merge, a green deploy run on the merge commit from
+    a release from `gh release list -R <owner/repo>` whose tag contains
+    the merge commit (`gh api repos/<owner/repo>/compare/<merge sha>...<tag>`
+    reports `ahead` or `identical`), a green deploy run on the merge commit from
     `gh run list -R <owner/repo> --commit <sha>`, or the catalog version that
     names it.
   - **A repository with no release step**, such as documentation, notes or a

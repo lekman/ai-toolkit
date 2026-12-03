@@ -1,0 +1,340 @@
+#!/usr/bin/env bun
+/**
+ * wrap — the scripted part of /commander:wrap: what was done on a day, what
+ * moves to the next working day, the day's row in the capacity log, and the
+ * evening page.
+ *
+ * Usage:
+ *   bun wrap.ts [--date YYYY-MM-DD] [--dry-run] [--no-share] [--open]
+ *   bun wrap.ts --catch-up --date YYYY-MM-DD     record a past day; move nothing
+ *   bun wrap.ts --backfill-from YYYY-MM-DD       catch up every day from then to yesterday
+ *   bun wrap.ts render --date YYYY-MM-DD         render the page again from the day's file
+ *
+ * A run moves each open item scheduled for the day or earlier to the next
+ * working day, unless another session has claimed it. Those are listed as
+ * held, and the skill messages their claimers. --dry-run reads everything,
+ * prints what it would move and write, and changes nothing: it writes the
+ * day's file and page under a temporary folder and prints where.
+ *
+ * It prints one JSON object: the day, the counts, the page's folder and its
+ * share link. Exit codes: 0 done; 1 the task database could not be read.
+ */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  appendCapacity,
+  calendarText,
+  calendarWarnings,
+  checkedDay,
+  type Config,
+  cutShort,
+  doneIn,
+  flag,
+  home,
+  look,
+  move,
+  openItems,
+  outOfScope,
+  readAdminPack,
+  readCapacity,
+  readConfig,
+  readDay,
+  report,
+  show,
+  type WrapData,
+  type WrapItem,
+  writeDay,
+  writePage,
+} from "./io.ts";
+import {
+  addDays,
+  type CapacityRow,
+  contractedHours,
+  effortPoints,
+  type Item,
+  meetingHours,
+  nextWorkingDay,
+  parseMeetings,
+  promiseKept,
+  today,
+  valuePoints,
+  weekday,
+} from "./model.ts";
+import { publishPage } from "./publish.ts";
+import { renderEvening } from "./render.ts";
+import { travel } from "./weather.ts";
+
+export interface WrapOptions {
+  /** Move nothing and write nothing outside `root`. */
+  dryRun?: boolean;
+  /** A past day: record it, and move nothing. */
+  catchUp?: boolean;
+  /** Where the day's file and page go. */
+  root?: string;
+}
+
+/** Collect one day, move what is open when allowed, and give the day's wrap. */
+export function wrapDay(
+  date: string,
+  config: Config,
+  options: WrapOptions = {},
+): WrapData {
+  const warnings: string[] = [];
+  const names = new Map<string, string>();
+  const found = report(date);
+  for (const client of found.clients) names.set(client.id, client.name);
+  if (cutShort(found))
+    warnings.push(
+      "The task report was cut short, so the done list, the capacity row and the promise check may miss tasks.",
+    );
+
+  const done: WrapItem[] = doneIn(found)
+    .filter((d) => d.on === date)
+    .map((d) => {
+      let detail: Pick<Item, "businessValue" | "effort"> = {};
+      try {
+        detail = show(d.id);
+      } catch {
+        warnings.push(`Value and effort of "${d.title}" could not be read.`);
+      }
+      return {
+        id: d.id,
+        title: d.title,
+        clientId: d.clientId,
+        clientName: d.clientName,
+        value: valuePoints(detail),
+        effortSize: effortPoints(detail),
+      };
+    });
+
+  const moved: WrapData["moved"] = [];
+  const held: WrapData["held"] = [];
+  if (!options.catchUp) {
+    const open = openItems(date);
+    if (open.cut)
+      warnings.push(
+        "More open items exist than one search returns; some were not looked at.",
+      );
+    const to = nextWorkingDay(date);
+    const skipped = outOfScope(config);
+    for (const item of open.items) {
+      const clientName =
+        names.get(item.clientId) ?? config.clients[item.clientId]?.name ?? "";
+      if (
+        skipped.has(item.clientId.toLowerCase()) ||
+        skipped.has(clientName.toLowerCase())
+      )
+        continue;
+      const base: WrapItem = {
+        id: item.id,
+        title: item.title,
+        clientId: item.clientId,
+        clientName:
+          names.get(item.clientId) ??
+          config.clients[item.clientId]?.name ??
+          item.clientId,
+        value: valuePoints(item),
+        effortSize: effortPoints(item),
+      };
+      if (
+        item.claimedBy &&
+        item.claimedBy.toLowerCase() !== config.by.toLowerCase()
+      ) {
+        held.push({ ...base, claimedBy: item.claimedBy });
+        continue;
+      }
+      if (!options.dryRun) {
+        try {
+          move(item.id, to, config.by);
+        } catch (error) {
+          warnings.push(
+            `"${item.title}" was not moved: ${(error as Error).message}`,
+          );
+          continue;
+        }
+      }
+      moved.push({ ...base, from: item.scheduledFor ?? null, to });
+    }
+  }
+
+  const calendar = calendarText(date);
+  if (calendar === null) warnings.push("The calendars could not be read.");
+  warnings.push(...calendarWarnings(calendar));
+  const meetings = parseMeetings(calendar ?? "");
+  const admin = readAdminPack(config, date);
+  if (config.adminPack && !admin && !options.catchUp)
+    warnings.push("No finance pack could be read for the day.");
+  const logged = Number(admin?.hoursLogged);
+  const row: CapacityRow = {
+    date,
+    weekday: weekday(date),
+    done: done.length,
+    valuePoints: done.reduce((sum, d) => sum + d.value, 0),
+    effortSum: done.reduce((sum, d) => sum + d.effortSize, 0),
+    hours: Number.isFinite(logged) ? logged : contractedHours(config, date),
+    meetingHours: meetingHours(meetings),
+    ...(options.catchUp ? { catchUp: true } : {}),
+  };
+
+  const day = readDay(date, options.dryRun ? home() : options.root);
+  const wrap: WrapData = {
+    generatedAt:
+      new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC",
+    done,
+    moved,
+    held,
+    row,
+    meetings,
+    promiseKept: day.standup
+      ? promiseKept(
+          day.standup.promises,
+          new Set(done.map((d) => d.id)),
+          day.standup.confirmed,
+        )
+      : null,
+    travel: options.catchUp ? [] : travel(config.trips, date),
+    admin,
+    warnings,
+    ...(day.wrap?.summary ? { summary: day.wrap.summary } : {}),
+    notes: day.wrap?.notes ?? [],
+    tomorrow: day.wrap?.tomorrow ?? [],
+  };
+  if (!options.dryRun) appendCapacity(row);
+  writeDay({ ...day, date, wrap }, options.root);
+  return wrap;
+}
+
+/** The days from `from` to the day before `until` that have no row in the log. */
+export function missingDays(
+  from: string,
+  until: string,
+  logged: ReadonlySet<string>,
+): string[] {
+  const out: string[] = [];
+  for (let d = from; d < until; d = addDays(d, 1))
+    if (!logged.has(d)) out.push(d);
+  return out;
+}
+
+/** Render a day's evening page, share it and open it, and give where it went. */
+export function publish(
+  date: string,
+  config: Config,
+  options: {
+    root?: string;
+    how: "archive" | "temporary" | "none";
+    open: boolean;
+  },
+) {
+  const day = readDay(date, options.root);
+  const header = look(config);
+  const folder = writePage(
+    date,
+    "evening",
+    renderEvening(day, header),
+    options.root,
+    header.images,
+  );
+  const wrap = day.wrap;
+  return publishPage({
+    date,
+    type: "wrap",
+    folder,
+    summary:
+      wrap?.summary ||
+      (wrap
+        ? `${wrap.done.length} tasks done, worth ${wrap.row.valuePoints} value points.`
+        : ""),
+    config,
+    root: options.root,
+    how: options.how,
+    open: options.open,
+  });
+}
+
+if (import.meta.main) {
+  const config = readConfig();
+  const now = today(config.timezone);
+  const date =
+    typeof flag("date") === "string" ? checkedDay(flag("date") as string) : now;
+  const dryRun = flag("dry-run") === true;
+  const wantShare = flag("no-share") !== true;
+  const open = flag("open") === true;
+  try {
+    if (process.argv[2] === "render") {
+      // Admin may have sent the pack after the wrap ran, so it is read again.
+      const stored = readDay(date);
+      const pack = readAdminPack(config, date);
+      if (stored.wrap && pack)
+        writeDay({ ...stored, wrap: { ...stored.wrap, admin: pack } });
+      console.log(
+        JSON.stringify(
+          {
+            date,
+            ...publish(date, config, {
+              how: wantShare ? "archive" : "none",
+              open,
+            }),
+          },
+          null,
+          2,
+        ),
+      );
+    } else if (typeof flag("backfill-from") === "string") {
+      const logged = new Set(readCapacity().map((r) => r.date));
+      const days = missingDays(
+        checkedDay(flag("backfill-from") as string),
+        now,
+        logged,
+      );
+      const rows = days.map((d) =>
+        dryRun ? { date: d } : wrapDay(d, config, { catchUp: true }).row,
+      );
+      console.log(JSON.stringify({ backfilled: rows, dryRun }, null, 2));
+    } else {
+      const catchUp = flag("catch-up") === true;
+      const root = dryRun
+        ? mkdtempSync(join(tmpdir(), "commander-wrap-"))
+        : undefined;
+      const wrap = wrapDay(date, config, { dryRun, catchUp, root });
+      const out = publish(date, config, {
+        root,
+        how: dryRun || !wantShare ? "none" : "archive",
+        open: open && !dryRun,
+      });
+      console.log(
+        JSON.stringify(
+          {
+            date,
+            dryRun,
+            catchUp,
+            done: wrap.done.length,
+            moved: wrap.moved.map((m) => ({
+              id: m.id,
+              title: m.title,
+              client: m.clientName,
+              to: m.to,
+            })),
+            held: wrap.held.map((h) => ({
+              id: h.id,
+              title: h.title,
+              client: h.clientName,
+              claimedBy: h.claimedBy,
+            })),
+            row: wrap.row,
+            promiseKept: wrap.promiseKept,
+            warnings: wrap.warnings,
+            ...out,
+          },
+          null,
+          2,
+        ),
+      );
+    }
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(1);
+  }
+}

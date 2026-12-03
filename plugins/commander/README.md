@@ -225,7 +225,7 @@ task whose `blockedOn.waitingFor` is the operator's name.
 - Sessions pass each other's asks on, so the same to-do arrives from
   several sessions in other words. Before it adds one, it reads the
   client's open tasks that wait on the operator and skips the item when it
-  is the same ask. It then adds "Also raised by <session>." to the log of
+  is the same ask. It then adds `Also raised by <session>.` to the log of
   the task that stays, once per session.
 - Two to-dos are the same ask when they name the same pull request, ticket
   key or address, when their titles share 0.6 or more of their words after

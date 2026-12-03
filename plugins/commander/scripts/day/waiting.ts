@@ -127,6 +127,26 @@ export function sameAsk(a: string, b: string): boolean {
   return [...words(prose(a))].some((w) => pb.has(w) && !sharedNames.has(w));
 }
 
+/**
+ * Whether two to-dos name different work for certain: each names a pull
+ * request with its repository, or a ticket key, and they have none in
+ * common.
+ */
+export function conflicts(a: string, b: string): boolean {
+  const ra = refs(a);
+  const rb = refs(b);
+  const qa = [...ra.prs].filter(repo);
+  const qb = [...rb.prs].filter(repo);
+  return (
+    (qa.length > 0 && qb.length > 0 && !qa.some((x) => qb.includes(x))) ||
+    (ra.keys.size > 0 && rb.keys.size > 0 && !overlap(ra.keys, rb.keys))
+  );
+}
+
+/** The text of a waiting item that matching reads. */
+export const askOf = (item: { title: string; ask?: string }) =>
+  item.ask ?? item.title;
+
 /** Whether two to-dos name the same pull request, ticket key or address. */
 export function sameRef(a: string, b: string): boolean {
   const ra = refs(a);
@@ -142,6 +162,8 @@ export function sameRef(a: string, b: string): boolean {
 export interface Waiting {
   id: string;
   title: string;
+  /** The whole ask when the title is a shortened form of it. Matching reads this. */
+  ask?: string;
   clientId: string;
   /** The day it started to wait, YYYY-MM-DD. */
   since: string;
@@ -173,12 +195,14 @@ export function cluster(items: readonly Waiting[]): Cluster[] {
   for (const item of [...items].sort((a, b) =>
     a.since.localeCompare(b.since),
   )) {
-    const home = groups.find((group) =>
-      group.some((other) =>
-        other.clientId === item.clientId
-          ? sameAsk(other.title, item.title)
-          : sameRef(other.title, item.title),
-      ),
+    // One match lets an item in, unless it names other work than a member does.
+    const home = groups.find(
+      (group) =>
+        group.some((other) =>
+          other.clientId === item.clientId
+            ? sameAsk(askOf(other), askOf(item))
+            : sameRef(askOf(other), askOf(item)),
+        ) && !group.some((other) => conflicts(askOf(other), askOf(item))),
     );
     if (home) home.push(item);
     else groups.push([item]);
@@ -206,7 +230,13 @@ const BLOCKS =
 /** Whether a to-do's words say a worker cannot go on without it. */
 export const blocks = (text: string) => BLOCKS.test(text);
 
-const HEADING = /^(?:\*\*|#+\s*)?to do\s*:?\s*(?:\*\*)?\s*:?$/i;
+/** A line without its Markdown heading marks and emphasis, as the closing hook reads it. */
+const bare = (line: string) =>
+  line
+    .replace(/^\s*#{1,6}\s*/, "")
+    .replace(/\*\*|__|[*_`]/g, "")
+    .trim();
+const HEADING = /^to do\s*(?::.*)?$/i;
 const ITEM = /^\s*(?:\d+[.)]|[-*•])\s+(.*\S)\s*$/;
 const DECIDE = /^(?:\*\*|#+\s*)?(?:decide|decisions?)\b/i;
 
@@ -219,22 +249,27 @@ export function toDoItems(reply: string): string[] {
   const lines = reply.trimEnd().split("\n");
   let heading = -1;
   lines.forEach((line, i) => {
-    if (HEADING.test(line.trim())) heading = i;
+    if (HEADING.test(bare(line))) heading = i;
   });
   if (heading < 0) return [];
   const items: string[] = [];
   for (const line of lines.slice(heading + 1)) {
     if (DECIDE.test(line.trim())) break;
+    // An indented line belongs to the item above it, also when it is a list item itself.
+    if (/^\s{2,}\S/.test(line) && items.length) {
+      items[items.length - 1] +=
+        ` ${line.trim().replace(/^(?:\d+[.)]|[-*•])\s+/, "")}`;
+      continue;
+    }
     const item = ITEM.exec(line);
     if (item) items.push(item[1]!);
-    else if (/^\s{2,}\S/.test(line) && items.length)
-      items[items.length - 1] += ` ${line.trim()}`;
   }
   return items
     .map((text) =>
       text
         .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, "$1 $2")
-        .replace(/[*_`]/g, "")
+        // Emphasis marks go; an underscore inside a name stays.
+        .replace(/\*\*|[*`]|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "")
         .replace(/\s+/g, " ")
         .trim(),
     )

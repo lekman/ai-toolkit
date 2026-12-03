@@ -234,10 +234,12 @@ describe("recording a reply's to-dos", () => {
     const added: string[] = [];
     const logged: [string, string][] = [];
     const db: Database = {
-      search: (clientId) =>
-        stored
+      search: (clientId) => ({
+        items: stored
           .filter((t) => !clientId || t.clientId === clientId)
           .map((t) => ({ ...t, blocked: !!t.blocked })),
+        cut: stored.length > 1,
+      }),
       show: (id) => stored.find((t) => t.id === id)!,
       add: (input) => {
         added.push(input.title);
@@ -378,5 +380,90 @@ describe("recording a reply's to-dos", () => {
     expect(html.indexOf("Waiting on you: 1")).toBeLessThan(
       html.indexOf("Today's work"),
     );
+  });
+});
+
+describe("review fixes", () => {
+  const long =
+    "Review the production deployment plan and confirm the migration results, rollback procedure, monitoring coverage, release notes, customer communication and support handover for";
+
+  it("matches on the whole ask when the title was shortened", () => {
+    const added: string[] = [];
+    const db: Database = {
+      search: () => ({ items: [], cut: false }),
+      show: () => {
+        throw new Error("not read");
+      },
+      add: (input) => {
+        added.push(input.title);
+      },
+      log: () => {},
+    };
+    const done = recordToDos(
+      {
+        reply: `**To do**\n1. ${long} acme/app#41\n2. ${long} acme/app#42`,
+        session: "Acme",
+        clientId: "acme",
+        operator: "Sam",
+      },
+      db,
+    );
+    expect(done.map((d) => d.action)).toEqual(["added", "added"]);
+    expect(
+      asWaiting(
+        {
+          id: "t",
+          title: "short…",
+          clientId: "acme",
+          state: "todo",
+          blocked: true,
+          blockedOn: { waitingFor: "Sam" },
+          summary: `A to-do for Sam, raised by Acme at the end of a reply. In full: ${long} acme/app#41`,
+        },
+        "Sam",
+      )?.ask,
+    ).toBe(`${long} acme/app#41`);
+  });
+
+  it("keeps two repositories' pull requests out of one row", () => {
+    const item = (id: string, title: string): Waiting => ({
+      id,
+      title,
+      clientId: "acme",
+      since: `2026-12-0${id}`,
+      raisedBy: [],
+      blocking: false,
+    });
+    const rows = cluster([
+      item("1", "Merge #41"),
+      item("2", "Merge acme/app#41"),
+      item("3", "Merge globex/app#41"),
+    ]);
+    expect(rows.map((r) => r.ids)).toEqual([["1", "2"], ["3"]]);
+  });
+
+  it("reads the headings the closing hook accepts, nested items and names with underscores", () => {
+    expect(
+      toDoItems(
+        "__To do__\n1. Approve the release:\n   - Check the rollback plan\n   - Confirm monitoring\n2. Set `DATABASE_URL` in _app_config.json_.",
+      ),
+    ).toEqual([
+      "Approve the release: Check the rollback plan Confirm monitoring",
+      "Set DATABASE_URL in app_config.json.",
+    ]);
+  });
+
+  it("warns when a search gave only part of the open items", () => {
+    const warnings: string[] = [];
+    const db: Database = {
+      search: () => ({ items: [], cut: true }),
+      show: () => {
+        throw new Error("not read");
+      },
+      add: () => {},
+      log: () => {},
+    };
+    expect(readWaiting("Sam", ["acme"], db, warnings)).toEqual([]);
+    expect(warnings[0]).toContain("acme");
   });
 });

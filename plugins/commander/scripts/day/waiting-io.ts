@@ -7,6 +7,7 @@ import type { Item } from "./model.ts";
  */
 import { type Config, tasks } from "./io.ts";
 import {
+  askOf,
   blocks,
   type Cluster,
   cluster,
@@ -30,6 +31,7 @@ export interface Full {
   log?: { by?: string; note?: string }[];
 }
 
+const IN_FULL = / In full: ([\s\S]+)$/;
 const ALSO = /^Also raised by (.+?)(?: \(|\.|$)/;
 
 /** The note a dropped duplicate leaves on the task that stays. */
@@ -51,9 +53,11 @@ const sameName = (a: string | undefined | null, b: string) =>
 export function asWaiting(task: Full, operator: string): Waiting | null {
   if (!task.blocked || !sameName(task.blockedOn?.waitingFor, operator))
     return null;
+  const full = IN_FULL.exec(task.summary ?? "")?.[1];
   return {
     id: task.id,
     title: task.title,
+    ...(full ? { ask: full } : {}),
     clientId: task.clientId,
     since: task.blockedOn?.since ?? task.createdAt?.slice(0, 10) ?? "",
     raisedBy: raisedBy(task),
@@ -63,7 +67,8 @@ export function asWaiting(task: Full, operator: string): Waiting | null {
 
 /** What the database is asked, so a test can stand in for it. */
 export interface Database {
-  search(clientId?: string): Item[];
+  /** The open items of a client, and whether the server gave only part of them. */
+  search(clientId?: string): { items: Item[]; cut: boolean };
   show(id: string): Full;
   add(input: {
     by: string;
@@ -76,13 +81,18 @@ export interface Database {
 }
 
 export const database: Database = {
-  search: (clientId) =>
-    tasks<{ items: Item[] }>([
+  search: (clientId) => {
+    const found = tasks<{ items: Item[]; count?: number }>([
       "search",
       ...(clientId ? ["--client", clientId] : []),
       "--limit",
       "200",
-    ]).items,
+    ]);
+    return {
+      items: found.items,
+      cut: (found.count ?? 0) > found.items.length,
+    };
+  },
   show: (id) => tasks<Full>(["show", id]),
   add: (input) => {
     tasks([
@@ -111,14 +121,21 @@ export function readWaiting(
   operator: string,
   clientIds: readonly (string | undefined)[],
   db: Database = database,
+  warnings: string[] = [],
 ): Waiting[] {
   const out = new Map<string, Waiting>();
-  for (const clientId of clientIds)
-    for (const item of db.search(clientId)) {
+  for (const clientId of clientIds) {
+    const found = db.search(clientId);
+    if (found.cut)
+      warnings.push(
+        `More open items exist for ${clientId ?? "all clients"} than one search returns, so some that wait on ${operator} may be missing.`,
+      );
+    for (const item of found.items) {
       if (!item.blocked || out.has(item.id)) continue;
       const waiting = asWaiting(db.show(item.id), operator);
       if (waiting) out.set(item.id, waiting);
     }
+  }
   return [...out.values()];
 }
 
@@ -142,7 +159,7 @@ export function recordToDos(
   if (!items.length) return [];
   const open = readWaiting(input.operator, [input.clientId], db);
   return items.map((item) => {
-    const match = open.find((w) => sameAsk(w.title, item));
+    const match = open.find((w) => sameAsk(askOf(w), item));
     if (match) {
       if (match.raisedBy.includes(input.session))
         return { item, action: "already there", id: match.id };
@@ -162,6 +179,7 @@ export function recordToDos(
     open.push({
       id: "",
       title,
+      ask: item,
       clientId: input.clientId,
       since: "",
       raisedBy: [input.session],
@@ -182,7 +200,7 @@ export function waitingClusters(
 ): Cluster[] {
   try {
     const clients = tasks<{ id: string }[]>(["clients"]).map((c) => c.id);
-    return cluster(readWaiting(operator, clients, db));
+    return cluster(readWaiting(operator, clients, db, warnings));
   } catch (error) {
     warnings.push(
       `What waits on ${operator} could not be read: ${(error as Error).message}`,

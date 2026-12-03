@@ -14,7 +14,7 @@ Scan the Junk Email folder, rescue false positives, delete the rest. The one
 dangerous edge is deletion, so the run has exactly one gate and it sits in
 front of it. Deletes are recoverable (Deleted Items, ~30 days) by design.
 
-A scheduled run with nobody watching cannot pass a gate. It follows
+A scheduled run, or a handoff from Commander, cannot pass a gate. It follows
 [Unattended Runs](#unattended-runs) instead, which trades the gate for a
 stricter rescue bias and drops the two steps that act outside the mailbox.
 
@@ -133,7 +133,12 @@ sweep: <a>+<d> marked read, rules: <k> added, log: <outcome>`.
 A scheduled task (for example a desktop-app routine at fixed times) has no
 operator to approve the gate. The operator authorises it once, when they set
 the schedule up, and every run then follows these rules instead of Steps 2,
-3 and 6:
+3 and 6.
+
+A handoff from the operator's Commander session, which asks for a junk run as
+part of the evening admin work, is an unattended run too. The operator
+authorised this on 2026-12-03, so that admin handoffs finish without a
+question. A run that the operator starts in person still uses the gate.
 
 - **No gate.** Classify as in Step 1 and act straight away: `rescue`, then
   `delete`, then the Step 5 read-sweep.

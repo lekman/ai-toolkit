@@ -462,6 +462,9 @@ describe("the finance pack", () => {
 
   it("names the act for each kind of open item", () => {
     expect(actionFor("expenses_owed")).toBe("Pay back");
+    expect(actionFor("unexplained_transactions")).toBe("Explain");
+    expect(actionFor("missing_timesheet")).toBe("Log hours");
+    expect(actionFor("timesheet_missing")).toBe("Log hours");
     expect(actionFor("something_new")).toBe("something new");
   });
 });

@@ -80,7 +80,9 @@ const ACTIONS: Readonly<Record<string, string>> = {
   expenses_owed: "Pay back",
   invoice_overdue: "Chase",
   bill_due: "Pay",
+  unexplained_transactions: "Explain",
   unexplained: "Explain",
+  missing_timesheet: "Log hours",
   timesheet_missing: "Log hours",
 };
 

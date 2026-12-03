@@ -146,8 +146,8 @@ accepted. Report one line per change.
 - **Never move a `📅` item past its date**, and never move an item onto a past
   day.
 - **Never move a `🔄` claimed item** — a session is working on it now.
-- **Never reorder or move a `📅 HH:MM–HH:MM` calendar entry.** It is a meeting
-  written by `/planner:today`, and its run stays at the top of the group.
+- **Never reorder or move a `📅 HH:MM–HH:MM` calendar entry.** It is a meeting,
+  and its run stays at the top of the group.
 - **Never invent a `📅` date**, and never treat a missing one as "no deadline";
   it means the operator did not record one.
 - **Never edit item wording** to make it fit a day.

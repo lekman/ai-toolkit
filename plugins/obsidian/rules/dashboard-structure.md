@@ -117,6 +117,22 @@ Both stages run, in that order, or the bands end up holding the wrong days.
 If Future is empty, stage 2 leaves an empty Tomorrow callout — which is correct,
 not a failure.
 
+## Finding Today
+
+Skills that still read a day from `Dashboard.md` find it the same way:
+
+1. Today is the unprefixed `## <Weekday d Month>` or `### <Weekday d Month>`
+   heading under `## Focus`.
+2. If today's heading is only inside the Tomorrow callout, or deeper in
+   Future after unworked days, run the day shift above as a fallback before
+   anything reads or writes the dashboard. Normally the last archive run of
+   the previous day has already done it.
+3. **Weekend fall-forward.** On Saturday or Sunday with no heading for today,
+   or one whose items are all ticked, read next Monday instead. Read it in
+   place inside its band, stripping one `"> "` level for display; a future
+   day is never promoted.
+4. No heading for the day → say so in one line and stop.
+
 ## A Missing Tomorrow Band Is Created, Not Assumed
 
 A dashboard written before this structure has no `> [!note]- Tomorrow` callout

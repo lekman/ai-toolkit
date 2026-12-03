@@ -80,9 +80,9 @@ Explain mode (Step 5) stops before the claim, as it does for the dashboard.
 
 ## Step 2: Resolve the Day
 
-Same as [`/planner:today`](../today/SKILL.md) Step 2, including the weekend
-fall-forward to Monday and the promotion of a day found only inside the
-collapsed `> [!note]- Tomorrow` or `> [!note]- Future` callouts. Reuse that skill's rules rather than
+Follow [Finding Today](../../../obsidian/rules/dashboard-structure.md#finding-today) in the dashboard structure, including the
+weekend fall-forward to Monday and the promotion of a day found only inside the
+collapsed `> [!note]- Tomorrow` or `> [!note]- Future` callouts. Reuse those rules rather than
 restating them; a day this skill cannot see is a task it will not pick.
 
 Run the [dashboard write protocol](../../../obsidian/rules/dashboard-write.md) before any edit: it refuses on
@@ -106,8 +106,8 @@ and why; never silently pass over work.
 - Items tagged `🚧`, which the operator writes on work that waits on someone
   else or on a decision that is not theirs to make right now.
 - **Calendar entries**: lines that start with `📅 HH:MM–HH:MM`, such as
-  `- [ ] 📅 13:30–14:00 **Daily sync**`. `/planner:today` Step 4c writes them
-  for the day's meetings. They are meetings, not work, and they have no
+  `- [ ] 📅 13:30–14:00 **Daily sync**`. Earlier versions of `/planner:today`
+  wrote them for the day's meetings, and the operator still writes some. They are meetings, not work, and they have no
   `[Details]` link, so without this rule they would count as quick wins below
   and win. A `📅` followed by a date (`📅 2026-10-02`) is a deadline on real
   work, not a calendar entry, and is not skipped.

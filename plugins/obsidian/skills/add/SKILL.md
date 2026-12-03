@@ -94,7 +94,7 @@ unprefixed and above the Tomorrow band. A heading with today's date inside a
 band, or below one, is not today; the guard in Step 2 refuses a dashboard
 that has one below the bands. If
 neither exists (check the Future block too — a day found there gets promoted
-per `/planner:today` Step 2b rather than duplicated):
+per [Finding Today](../../obsidian/rules/dashboard-structure.md#finding-today) rather than duplicated):
 
 - Insert `### <heading>` immediately after the `## Focus` heading (and the existing intro paragraph if present).
 - Heading level: use `###` to match the existing pattern for in-week days. The user may upgrade to `##` for a new week boundary manually.
@@ -113,8 +113,7 @@ ignoring `#` and `*`, case-insensitively).
 - **Found**: that group is the target.
 - **Not found**: create it as the last group in the day, `#### **<client>**`
   followed by a blank line. Creating a group here is correct — the operator
-  asked for this item. (`/planner:today` Step 4c is the opposite case: it
-  never invents a group, because a calendar feed is not an instruction.)
+  asked for this item.
 
 If the user's text starts with `<known-client>:` (matches a value in
 `obsidian.json#clients`), strip that prefix and use **that** client's group

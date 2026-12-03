@@ -1,15 +1,17 @@
 #!/usr/bin/env bun
 /**
- * closing — a Stop hook that makes an agent in a Herdr terminal end each
- * turn by saying what it hands the operator: a **To do** list, or the line
- * `Nothing for you.`
+ * closing — a Stop hook that makes an agent in a Herdr terminal put what it
+ * hands the operator under a **To do** list at the end of its reply.
  *
  * Herdr reports a finished turn as done whether or not it ended on
  * something for the operator. Atlas reads the last message to tell the two
- * apart, and prose hides an ask too easily. So when the last message has
- * neither closing, the hook blocks the stop once, with a reason that asks
- * the agent to add one. The agent knows what it handed over; Atlas then
- * only reads the closing.
+ * apart, and reads only its To do list: a reply with no To do heading asks
+ * nothing. So an ask left in the prose is an ask the operator never sees.
+ * When a reply reads as an ask (it ends on a question, says something needs
+ * the operator, or has a To do list that is not its ending) and does not
+ * end with a To do list, the hook blocks the stop once, with a reason that
+ * asks the agent to add the list. Every other reply stops with no closing
+ * line at all.
  *
  * It runs only in a Herdr terminal (`HC_TERMINAL_ID` set), and never when
  * the session already goes on because of a stop hook (`stop_hook_active`),
@@ -29,34 +31,71 @@ const plain = (line: string) =>
     .trim();
 
 const TO_DO = /^to do\s*(?::.*)?$/i;
-const NOTHING = /^nothing for you\.?$/i;
 /** A list item, or a line indented under one. */
 const LIST_LINE = /^\s*(?:\d+[.)]|[-*•])\s+\S|^\s{2,}\S/;
 
-/**
- * Whether a message ends with what it hands the operator: its last line is
- * "Nothing for you.", or its last block is a To do heading followed by
- * nothing but list items. A closing earlier in the reply does not count.
- */
-export function hasClosing(text: string): boolean {
-  const lines = text.trimEnd().split("\n");
-  if (NOTHING.test(plain(lines.at(-1) ?? ""))) return true;
+/** Sentences that hand the next step to the user. */
+const NEEDS_YOU =
+  /\b(you need to|you must|you'll need to|you will need to|needs? your (?:approval|go|review|decision|input|answer)|waiting (?:on|for) you|your (?:go|approval|decision|call|answer)\b)/i;
+/** Words that turn a handover into its opposite: "no longer needs your approval". */
+const NEGATION = /\b(?:no longer|not|never|no|without)\b|n't\b/i;
+
+/** The line of the last To do heading, or -1. */
+function toDoHeading(lines: readonly string[]): number {
   let heading = -1;
   lines.forEach((line, i) => {
     if (TO_DO.test(plain(line))) heading = i;
   });
+  return heading;
+}
+
+/**
+ * Whether a message ends with a To do list: its last block is a To do
+ * heading followed by nothing but list items. A list earlier in the reply
+ * does not count.
+ */
+export function hasToDo(text: string): boolean {
+  const lines = text.trimEnd().split("\n");
+  const heading = toDoHeading(lines);
   if (heading < 0) return false;
   return lines
     .slice(heading + 1)
     .every((line) => !line.trim() || LIST_LINE.test(line));
 }
 
-/** The reason that sends the agent back to add its closing. */
+/**
+ * Whether a message reads as handing the user something: it has a To do
+ * heading, its last line is a question, or a sentence in its last two
+ * paragraphs names the user's part and does not deny it.
+ */
+export function handsOver(text: string): boolean {
+  const lines = text.trimEnd().split("\n");
+  if (toDoHeading(lines) >= 0) return true;
+  if (plain(lines.at(-1) ?? "").endsWith("?")) return true;
+  const paragraphs = text
+    .split(/\n[ \t]*\n/)
+    .filter((paragraph) => paragraph.trim());
+  return paragraphs
+    .slice(-2)
+    .flatMap((paragraph) => paragraph.split(/(?<=[.!?])\s+/))
+    .some((sentence) => {
+      const found = NEEDS_YOU.exec(sentence);
+      return (
+        !!found &&
+        !NEGATION.test(sentence.slice(0, found.index + found[0].length))
+      );
+    });
+}
+
+/** Whether the stop is sent back: the reply hands something over, and not in a closing To do list. */
+export const needsToDo = (text: string) => handsOver(text) && !hasToDo(text);
+
+/** The reason that sends the agent back to add its To do list. */
 export const REASON = [
-  "Before you stop, end your reply with what it hands the user, so Atlas can show it:",
-  "a **To do** heading with a numbered list of the actions only the user can take (each one something to start now: the command, file, setting or link),",
-  "or, when nothing waits on the user, the line `Nothing for you.`",
-  "Add only that closing. Do not repeat the reply.",
+  "Your reply reads as if it hands the user something, but it does not end with a To do list, and Atlas shows the user only that list.",
+  "If something waits on the user, end with a **To do** heading and a numbered list of the actions only the user can take (each one something to start now: the command, file, setting or link). A question the user must answer is an item too.",
+  "Add only that list. Do not repeat the reply.",
+  "If nothing waits on the user, add no closing line and stop.",
 ].join(" ");
 
 /**
@@ -136,8 +175,9 @@ export const RETRIES = { times: 8, waitMs: 250 };
 /**
  * What the hook prints for one stop, or null to let it through. Claude Code
  * can run the hook a moment before the reply reaches the transcript, so a
- * reply without a closing is read again a few times before the stop is sent
- * back. When the input carries the reply itself, that is read instead.
+ * reply that needs a To do list is read again a few times before the stop
+ * is sent back. When the input carries the reply itself, that is read
+ * instead.
  */
 export async function verdict(
   input: StopInput,
@@ -147,9 +187,9 @@ export async function verdict(
   if (!env.HC_TERMINAL_ID || env.CLOSING_CHECK === "off") return null;
   if (input.stop_hook_active) return null;
   if (typeof input.last_assistant_message === "string")
-    return hasClosing(input.last_assistant_message)
-      ? null
-      : { decision: "block", reason: REASON };
+    return needsToDo(input.last_assistant_message)
+      ? { decision: "block", reason: REASON }
+      : null;
   if (!input.transcript_path) return null;
   for (let attempt = 0; attempt <= retries.times; attempt++) {
     let reply: string;
@@ -158,7 +198,7 @@ export async function verdict(
     } catch {
       return null;
     }
-    if (hasClosing(reply)) return null;
+    if (!needsToDo(reply)) return null;
     if (attempt < retries.times) await Bun.sleep(retries.waitMs);
   }
   return { decision: "block", reason: REASON };

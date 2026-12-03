@@ -3,7 +3,14 @@ import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { hasClosing, lastReply, REASON, verdict } from "./closing.ts";
+import {
+  handsOver,
+  hasToDo,
+  lastReply,
+  needsToDo,
+  REASON,
+  verdict,
+} from "./closing.ts";
 
 const quick = { times: 2, waitMs: 20 };
 
@@ -33,36 +40,50 @@ function transcript(...lines: string[]): string {
 
 const herdr = { HC_TERMINAL_ID: "t3" };
 
-describe("hasClosing", () => {
+describe("hasToDo", () => {
   it("accepts a To do heading in its usual forms", async () => {
-    expect(hasClosing("Merged.\n\n**To do**\n1. Approve #4.")).toBe(true);
-    expect(hasClosing("## To do\n1. Restart the app.")).toBe(true);
-    expect(hasClosing("To do: 1. merge it")).toBe(true);
+    expect(hasToDo("Merged.\n\n**To do**\n1. Approve #4.")).toBe(true);
+    expect(hasToDo("## To do\n1. Restart the app.")).toBe(true);
+    expect(hasToDo("To do: 1. merge it")).toBe(true);
   });
 
-  it("accepts Nothing for you", async () => {
-    expect(hasClosing("Merged and deployed.\n\nNothing for you.")).toBe(true);
-    expect(hasClosing("**Nothing for you.**")).toBe(true);
+  it("counts only a list at the end", async () => {
+    expect(hasToDo("**To do**\n1. Merge it.\n\nThen I deploy it.")).toBe(false);
+    expect(hasToDo("**To do**\n1. Merge it.\n   Then restart.\n")).toBe(true);
+    expect(hasToDo("**Do**\n1. Approve #4.")).toBe(false);
+  });
+});
+
+describe("handsOver", () => {
+  it("is false for a plain report, which stops with no closing line", async () => {
+    expect(handsOver("Merged and deployed.")).toBe(false);
+    expect(handsOver("Why did it fail? The token had expired.\n\nFixed.")).toBe(
+      false,
+    );
+    expect(handsOver("There is nothing for you to worry about.")).toBe(false);
   });
 
-  it("counts only a closing at the end", async () => {
-    expect(hasClosing("Nothing for you.\n\nPlease approve the release.")).toBe(
-      false,
-    );
-    expect(hasClosing("**To do**\n1. Merge it.\n\nThen I deploy it.")).toBe(
-      false,
-    );
-    expect(hasClosing("**To do**\n1. Merge it.\n   Then restart.\n")).toBe(
+  it("finds a closing question", async () => {
+    expect(handsOver("All green.\n\nShall I merge it?")).toBe(true);
+    expect(handsOver("All green.\n\n**Shall I merge it?**")).toBe(true);
+  });
+
+  it("finds a sentence that names the user's part, unless it denies it", async () => {
+    expect(
+      handsOver("Built it.\n\nThe deploy needs your approval before it runs."),
+    ).toBe(true);
+    expect(
+      handsOver("Done.\n\nThe deployment no longer needs your approval."),
+    ).toBe(false);
+  });
+
+  it("finds a To do list that is not the ending", async () => {
+    expect(needsToDo("**To do**\n1. Merge it.\n\nThen I deploy it.")).toBe(
       true,
     );
-  });
-
-  it("refuses prose that hides the ask", async () => {
-    expect(
-      hasClosing("If the console is open there, quit and reopen that one too."),
-    ).toBe(false);
-    expect(hasClosing("**Do**\n1. Approve #4.")).toBe(false);
-    expect(hasClosing("There is nothing for you to worry about.")).toBe(false);
+    expect(needsToDo("Shall I merge it?\n\n**To do**\n1. Say yes or no.")).toBe(
+      false,
+    );
   });
 });
 
@@ -76,15 +97,20 @@ describe("lastReply", () => {
         said("Checking."),
         toolCall,
         toolResult,
-        said("Done.\n\nNothing for you."),
+        said("Done."),
       ]),
-    ).toBe("Checking.\n\nDone.\n\nNothing for you.");
+    ).toBe("Checking.\n\nDone.");
   });
 });
 
 describe("verdict", () => {
-  it("blocks a reply without a closing, once, in a Herdr terminal", async () => {
+  it("lets a reply that asks nothing through, with no closing line", async () => {
     const path = transcript(typed("go"), said("I merged it."));
+    expect(await verdict({ transcript_path: path }, herdr, quick)).toBeNull();
+  });
+
+  it("blocks a reply that asks without a To do list, once, in a Herdr terminal", async () => {
+    const path = transcript(typed("go"), said("Shall I merge it?"));
     expect(await verdict({ transcript_path: path }, herdr, quick)).toEqual({
       decision: "block",
       reason: REASON,
@@ -98,29 +124,29 @@ describe("verdict", () => {
     ).toBeNull();
   });
 
-  it("blocks when the closing came before a tool call and the end has none", async () => {
+  it("blocks when the list came before a tool call and the end asks again", async () => {
     const path = transcript(
       typed("go"),
-      said("Nothing for you."),
+      said("**To do**\n1. Approve #4."),
       toolCall,
       toolResult,
-      said("Please approve the release."),
+      said("The release needs your approval too."),
     );
     expect(
       (await verdict({ transcript_path: path }, herdr, quick))?.decision,
     ).toBe("block");
   });
 
-  it("lets a closed reply through", async () => {
+  it("lets a reply that ends with a To do list through", async () => {
     const path = transcript(
       typed("go"),
-      said("Merged.\n\n**To do**\n1. Approve #4."),
+      said("Shall I merge it?\n\n**To do**\n1. Approve #4."),
     );
     expect(await verdict({ transcript_path: path }, herdr, quick)).toBeNull();
   });
 
   it("does nothing outside Herdr, when turned off, or without a transcript", async () => {
-    const path = transcript(typed("go"), said("I merged it."));
+    const path = transcript(typed("go"), said("Shall I merge it?"));
     expect(await verdict({ transcript_path: path }, {}, quick)).toBeNull();
     expect(
       await verdict(
@@ -140,10 +166,10 @@ describe("verdict", () => {
 });
 
 describe("a reply still being written", () => {
-  it("reads the transcript again and passes once the closing lands", async () => {
-    const path = transcript(typed("go"), said("Working on it."));
+  it("reads the transcript again and passes once the To do list lands", async () => {
+    const path = transcript(typed("go"), said("Shall I merge it?"));
     setTimeout(() => {
-      appendFileSync(path, said("Done.\n\nNothing for you.") + "\n");
+      appendFileSync(path, said("**To do**\n1. Say yes or no.") + "\n");
     }, 60);
     expect(
       await verdict({ transcript_path: path }, herdr, {
@@ -155,15 +181,16 @@ describe("a reply still being written", () => {
 
   it("reads the reply from the input when Claude Code gives it", async () => {
     expect(
-      await verdict(
-        { last_assistant_message: "Done.\n\nNothing for you." },
-        herdr,
-        quick,
-      ),
+      await verdict({ last_assistant_message: "Done." }, herdr, quick),
     ).toBeNull();
     expect(
-      (await verdict({ last_assistant_message: "Done." }, herdr, quick))
-        ?.decision,
+      (
+        await verdict(
+          { last_assistant_message: "Done.\n\nShall I deploy it?" },
+          herdr,
+          quick,
+        )
+      )?.decision,
     ).toBe("block");
   });
 });

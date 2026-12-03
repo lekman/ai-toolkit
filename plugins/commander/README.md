@@ -208,16 +208,20 @@ links. No transcripts, because every reply lands in the commander's context.
   before a snapshot dropped sessions. `last-restore.md` and `.json`: what the
   last restore did. `bin/restore-run.sh`: the launcher the launchd jobs call.
 
-## Every Turn Says What Waits on the Owner
+## A To Do List Says What Waits on the Owner
 
 Herdr reports a finished turn as done whether or not it ended on something
-for the owner. Atlas tells the two apart from the turn's closing, which
+for the owner. Atlas tells the two apart from the turn's ending, which
 [SOUL.md](../../standards/SOUL.md) asks for: a **To do** heading with a
-numbered list, or the line `Nothing for you.`
+numbered list when something waits on the owner, and no closing line when
+nothing does. Atlas reads a reply with no To do heading as asking nothing.
 
 [scripts/closing.ts](scripts/closing.ts) is a `Stop` hook that holds agents
-to it. When the last reply has neither closing, it blocks the stop once and
-asks the agent to add one; the agent then writes the list itself.
+to it. When the last reply reads as an ask and does not end with a To do
+list, it blocks the stop once and asks the agent to add the list. A reply
+reads as an ask when its last line is a question, when one of its last
+sentences names the owner's part (such as "needs your approval"), or when it
+has a To do list that is not its ending. Every other reply stops as it is.
 
 - It runs only in a Herdr terminal, where `HC_TERMINAL_ID` is set.
 - It asks once per stop: never while `stop_hook_active` is set.

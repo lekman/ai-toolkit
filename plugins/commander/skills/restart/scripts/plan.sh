@@ -61,8 +61,11 @@ jq -s -L "$(dirname "$0")" --arg keep "$keep" --argjson herdr "$herdr" --argjson
          elif $s.terminal != null and $s.entrypoint == "cli" then "stop"
          else "leave" end) as $action
       | (($s.transcriptAge // 0) > 86400) as $old
-      # The session running this skill looks busy now, and it restarts last, after its turn ends.
-      | (if $idle and $s.working and ($s.self | not) and ($action | IN("restart", "stop")) then ["skip", "working"]
+      # The session running this skill looks busy now. When it is kept, it restarts
+      # last, after its turn ends, so it is not skipped. When it would be stopped,
+      # it is skipped like any working session.
+      | (if $idle and $s.working and ($action | IN("restart", "stop"))
+            and (($s.self and $action == "restart") | not) then ["skip", "working"]
          elif $action == "restart" and $old and ($stale | not)
            then ["skip", "transcript last written \($s.transcriptAt | strflocaltime("%d %b %H:%M")), over 24 h ago; --allow-stale restarts it"]
          elif $action == "leave" and $s.commander and ($kept | not) then ["leave", "Commander is never stopped"]

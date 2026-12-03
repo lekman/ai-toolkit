@@ -37,6 +37,7 @@ import type {
   Standup,
   Usual,
 } from "./model.ts";
+import type { Cluster } from "./waiting.ts";
 import type { Trip, TripWeather } from "./weather.ts";
 
 export const home = () =>
@@ -48,6 +49,8 @@ export interface Config extends DayConfig {
   by: string;
   /** Clients whose tasks the wrap and the brief leave alone, by id or name. */
   skipClients?: string[];
+  /** The operator's name, as tasks that wait on them are marked. Without it the waiting list is off. */
+  operator?: string;
   /** The client the operator's own work belongs to. */
   homeClientId?: string;
   /** The Herdr machine whose browser opens the page, for --open. */
@@ -281,7 +284,11 @@ export function doneIn(found: Report): Done[] {
 /** One task in full, for the value and effort the report leaves out. */
 export const show = (id: string) =>
   tasks<
-    Pick<Item, "id" | "businessValue" | "effort"> & { due?: string | null }
+    Pick<Item, "id" | "businessValue" | "effort"> & {
+      due?: string | null;
+      summary?: string | null;
+      blockedOn?: { waitingFor?: string } | null;
+    }
   >(["show", id]);
 
 /** Move an open item to a day, under the commander's name. */
@@ -351,6 +358,8 @@ export interface AdminAction {
 
 export interface BriefData {
   generatedAt: string;
+  /** What waits on the operator, one row per ask. */
+  waiting?: Cluster[];
   load: Load;
   usual: Usual | null;
   planned: Planned[];
@@ -388,6 +397,10 @@ export interface WrapItem {
 
 export interface WrapData {
   generatedAt: string;
+  /** What waits on the operator, one row per ask. */
+  waiting?: Cluster[];
+  /** Asks that waited on the operator and were done today. */
+  waitingDone?: { title: string; clientId: string }[];
   done: WrapItem[];
   moved: (WrapItem & { from: string | null; to: string })[];
   /** Open items another session holds, which the wrap left alone. */

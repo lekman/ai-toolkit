@@ -21,7 +21,7 @@
  */
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 
 import {
   appendCapacity,
@@ -33,13 +33,11 @@ import {
   look,
   move,
   openItems,
-  openOn,
   readAdminPack,
   readCapacity,
   readConfig,
   readDay,
   report,
-  share,
   show,
   type WrapData,
   type WrapItem,
@@ -56,11 +54,11 @@ import {
   nextWorkingDay,
   parseMeetings,
   promiseKept,
-  shortDate,
   today,
   valuePoints,
   weekday,
 } from "./model.ts";
+import { publishPage } from "./publish.ts";
 import { renderEvening } from "./render.ts";
 import { travel } from "./weather.ts";
 
@@ -205,13 +203,12 @@ export function missingDays(
 export function publish(
   date: string,
   config: Config,
-  options: { root?: string; share: boolean; open: boolean },
-): {
-  folder: string;
-  url: string | null;
-  shareError: string | null;
-  openError: string | null;
-} {
+  options: {
+    root?: string;
+    how: "archive" | "temporary" | "none";
+    open: boolean;
+  },
+) {
   const day = readDay(date, options.root);
   const header = look(config);
   const folder = writePage(
@@ -221,26 +218,21 @@ export function publish(
     options.root,
     header.images,
   );
-  let url: string | null = null;
-  let shareError: string | null = null;
-  let openError: string | null = null;
-  if (options.share) {
-    const shared = share(
-      folder,
-      `Evening report, ${shortDate(date)}`,
-      config.shareTtl,
-    );
-    // A shared folder is served under its own name, not at the share's root.
-    url = shared.url
-      ? `${shared.url.replace(/\/$/, "")}/${basename(folder)}/index.html`
-      : null;
-    shareError = shared.error;
-    if (url)
-      writeDay({ ...day, links: { ...day.links, evening: url } }, options.root);
-    if (url && options.open && config.openOn)
-      openError = openOn(config.openOn, url);
-  }
-  return { folder, url, shareError, openError };
+  const wrap = day.wrap;
+  return publishPage({
+    date,
+    type: "wrap",
+    folder,
+    summary:
+      wrap?.summary ||
+      (wrap
+        ? `${wrap.done.length} tasks done, worth ${wrap.row.valuePoints} value points.`
+        : ""),
+    config,
+    root: options.root,
+    how: options.how,
+    open: options.open,
+  });
 }
 
 if (import.meta.main) {
@@ -255,7 +247,13 @@ if (import.meta.main) {
     if (process.argv[2] === "render") {
       console.log(
         JSON.stringify(
-          { date, ...publish(date, config, { share: wantShare, open }) },
+          {
+            date,
+            ...publish(date, config, {
+              how: wantShare ? "archive" : "none",
+              open,
+            }),
+          },
           null,
           2,
         ),
@@ -275,7 +273,7 @@ if (import.meta.main) {
       const wrap = wrapDay(date, config, { dryRun, catchUp, root });
       const out = publish(date, config, {
         root,
-        share: wantShare && !dryRun,
+        how: dryRun || !wantShare ? "none" : "archive",
         open: open && !dryRun,
       });
       console.log(

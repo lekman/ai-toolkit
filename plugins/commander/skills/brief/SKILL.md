@@ -30,7 +30,7 @@ hc ls | jq -r --arg c "$COMMANDER" '.terminals[] | select(.where | startswith($c
 
   ```bash
   hc send <address> "/commander:brief"
-  jq -r '.links.brief // "No brief page is shared for today yet."' ~/.claude/commander/days/$(date +%F).json
+  jq -r '.links.brief // "No brief page is archived for today yet."' ~/.claude/commander/days/$(date +%F).json
   ```
 
 - **No commander terminal** → run Step 2 here. The scripts need no session.
@@ -45,7 +45,8 @@ bun "$DAY/brief.ts" --open
 `--date YYYY-MM-DD` briefs another day. With the argument `dry` or
 `--dry-run`, add `--dry-run`: nothing is written under
 `~/.claude/commander`, no catch-up wrap runs, and the page goes to a
-temporary folder. Add `--share` to a dry run to get a link to it.
+temporary folder and is not archived. Add `--share` to a dry run to get a
+link that lasts a week.
 
 The script does these in order:
 
@@ -67,19 +68,23 @@ The script does these in order:
    and proposes the rest for the lightest of the next three working days.
    An item due within two working days always stays.
 6. **Draft the stand-up** and store it with `confirmed: false`.
-7. **Render and share** the page, and with `--open` open it on the machine
-   named in `openOn`.
+7. **Render and archive** the page. Each run is kept as
+   `<YYYY-MM-DD-HHMM>-brief` in the archive folder with the day's JSON
+   beside it, and the archive's index page lists every brief and wrap,
+   newest first. A small site serves the folder on 127.0.0.1 and
+   `share.ts expose` puts it on the tailnet, so no page expires. With
+   `--open` the page opens on the machine named in `openOn`.
 
 It prints one JSON object with the verdict, the order, the warnings and the
-page's link. Exit code 1 means the task database could not be read.
+page's link and the index's link. Exit code 1 means the task database could not be read.
 
 ## Step 3: Add What the Numbers Do Not Show
 
 Skip this step in an unattended run. Otherwise read the printed JSON and
 the day's file, `~/.claude/commander/days/<date>.json`. Write `brief.summary`,
 one paragraph for the top of the page that sums up the day: the workload
-against the usual capacity for this weekday, the value on the list, and the
-money in short when Admin sent it. Without it the page shows the script's
+against the usual capacity for this weekday and the value on the list. The
+brief shows no financial figure: no forecast, balance or chart. Without it the page shows the script's
 one-line load. Then add at most five one-sentence notes to `brief.notes`.
 Never describe where the data came from, and never restate what a section
 plainly holds. Good notes are a
@@ -98,9 +103,17 @@ Then render again:
 bun "$DAY/brief.ts" render --date <date> --open
 ```
 
+The page has four tabs. **Decide** comes first and holds the verdict, the
+order and the proposed moves. **Today** holds meetings and trips.
+**Stand-up** holds the draft. **Admin actions** lists only what the
+operator must act on in the accounts, one line each: expenses to pay back,
+overdue invoices to chase, bills due, bank transactions not yet explained
+and missing timesheets. The script reads them from `expensesOwed` and
+`actions` (`[{ "what": …, "action": … }]`) in Admin's JSON.
+
 ## Step 4: The Stand-up
 
-The page ends its Outcome tab with the stand-up in five sections: yesterday's
+The Stand-up tab shows it in five sections: yesterday's
 good, today's intention with its virtue, whether yesterday's promise was
 kept, impediments, and the coordination cue, followed by today's promise.
 
@@ -127,8 +140,8 @@ tonight's wrap show the stand-up as a draft that was not confirmed.
 ## Step 5: Report
 
 Reply with the verdict in one sentence, the first three items of the order,
-the proposed moves as a count, and the page's link exactly as the script
-printed it. End with a **To do** list only when something waits on the
+the proposed moves as a count, and the page's link and the index's link
+exactly as the script printed them. End with a **To do** list only when something waits on the
 operator, such as the stand-up to confirm or a pay-back of expenses.
 
 ## Setup

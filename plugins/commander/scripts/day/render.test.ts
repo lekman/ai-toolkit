@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { addEntry, oneLine, readEntries, stamp } from "./archive.ts";
 import {
   appendCapacity,
   type DayFile,
@@ -12,7 +13,13 @@ import {
   writeDay,
 } from "./io.ts";
 import { load, order, plan, weekday } from "./model.ts";
-import { profitChart, renderBrief, renderEvening } from "./render.ts";
+import {
+  profitChart,
+  renderBrief,
+  renderEvening,
+  renderIndex,
+} from "./render.ts";
+import { fileFor } from "./serve.ts";
 import { summarise, upcoming } from "./weather.ts";
 
 const look = { brand: "Example Ltd", logo: false };
@@ -66,7 +73,10 @@ const day: DayFile = {
     meetingHours: 1,
     caughtUp: ["2026-12-03"],
     warnings: ["A warning."],
-    notes: ["Pay back: 10 of expenses is owed to you."],
+    notes: ["Prepare the review."],
+    adminActions: [
+      { what: "10 of expenses is owed to you.", action: "Pay back" },
+    ],
   },
   standup: {
     yesterdaysGood: "Closed a thing.",
@@ -93,6 +103,7 @@ describe("the brief page", () => {
     expect(html).toContain("move to Mon 7 Dec");
     expect(html).toContain("draft, not confirmed");
     expect(html).toContain("Pay back");
+    expect(html).toContain("Prepare the review.");
     expect(html).toContain("Example Ltd");
     expect(html).not.toContain("img/logo.png");
   });
@@ -159,6 +170,8 @@ describe("the evening page", () => {
           admin: {
             tiles: [{ k: "Bank", v: "100", s: "one account" }],
             movements: [{ date: "2026-12-04", what: "Invoice", amount: "50" }],
+            bankByMonth: [{ month: "Nov", amount: 900 }],
+            hoursByClientMonth: [{ month: "Nov", hours: { Acme: 80 } }],
             profitByMonth: [
               { month: "Oct", amount: 200 },
               { month: "Nov", amount: -100 },
@@ -187,6 +200,10 @@ describe("the evening page", () => {
     expect(html).toContain("Cash after reserves");
     expect(html).toContain("−£700");
     expect(html).toContain("86 h");
+    expect(html).toContain("Bank balance by month");
+    expect(html).toContain("Hours per client per month");
+    for (const tab of ["tasks", "outcome", "finance", "travel", "prep"])
+      expect(html).toContain(`href="#${tab}"`);
     expect(html).not.toContain("<img");
   });
 });
@@ -290,13 +307,15 @@ describe("the tabs", () => {
     look,
   );
 
-  it("puts every section in one of five tabs, and opens the brief on Preparation", () => {
-    for (const tab of ["tasks", "outcome", "finance", "travel", "prep"]) {
+  it("gives the brief four tabs that start on Decide, and no finance", () => {
+    for (const tab of ["decide", "today", "standup", "admin"]) {
       expect(html).toContain(`href="#${tab}"`);
       expect(html).toContain(`<section data-tab="${tab}"`);
     }
     expect(html).not.toContain("<section>");
-    expect(html).toContain('first="prep"');
+    expect(html).toContain('first="decide"');
+    expect(html).not.toContain('data-tab="finance"');
+    expect(html).not.toContain('data-tab="prep"');
   });
 
   it("shows a trip with its rows and weather", () => {
@@ -346,5 +365,78 @@ describe("travel", () => {
         "x",
       ),
     ).toBeNull();
+  });
+});
+
+describe("the archive", () => {
+  const dir = mkdtempSync(join(tmpdir(), "commander-archive-"));
+  const pages = mkdtempSync(join(tmpdir(), "commander-pages-"));
+  writeFileSync(join(pages, "index.html"), "<p>page</p>");
+  writeFileSync(join(pages, "day.src.json"), "{}");
+
+  it("names a page by its time in the config's time zone", () => {
+    expect(stamp(new Date("2026-12-04T07:15:00Z"), "Europe/London")).toBe(
+      "2026-12-04-0715",
+    );
+    expect(stamp(new Date("2026-07-01T23:30:00Z"), "Europe/Stockholm")).toBe(
+      "2026-07-02-0130",
+    );
+  });
+
+  it("keeps each page with its day's JSON, newest first, and replaces a same-named page", () => {
+    const entry = {
+      date: "2026-12-03",
+      type: "wrap" as const,
+      summary: "Old.",
+    };
+    addEntry(
+      dir,
+      { ...entry, name: "2026-12-03-1700-wrap" },
+      pages,
+      join(pages, "day.src.json"),
+    );
+    addEntry(
+      dir,
+      {
+        name: "2026-12-04-0715-brief",
+        date: "2026-12-04",
+        type: "brief",
+        summary: "New.",
+      },
+      pages,
+      join(pages, "day.src.json"),
+    );
+    addEntry(
+      dir,
+      { ...entry, name: "2026-12-03-1700-wrap", summary: "Again." },
+      pages,
+      join(pages, "missing.json"),
+    );
+    expect(readEntries(dir).map((e) => [e.name, e.summary])).toEqual([
+      ["2026-12-04-0715-brief", "New."],
+      ["2026-12-03-1700-wrap", "Again."],
+    ]);
+    expect(existsSync(join(dir, "2026-12-04-0715-brief", "day.json"))).toBe(
+      true,
+    );
+  });
+
+  it("lists the pages with a link, the time and one line", () => {
+    const html = renderIndex(readEntries(dir), look);
+    expect(html).toContain('href="2026-12-04-0715-brief/"');
+    expect(html).toContain("07:15");
+    expect(html.indexOf("Morning brief")).toBeLessThan(
+      html.indexOf("Evening wrap"),
+    );
+    expect(oneLine("First sentence. Second one.")).toBe("First sentence.");
+  });
+
+  it("serves only files under the archive", () => {
+    expect(fileFor(dir, "/2026-12-04-0715-brief/")).toBe(
+      join(dir, "2026-12-04-0715-brief", "index.html"),
+    );
+    expect(fileFor(dir, "/../outside")).toBeNull();
+    expect(fileFor(dir, "/%2e%2e/%2e%2e/etc/passwd")).toBeNull();
+    expect(fileFor(dir, "/nothing")).toBeNull();
   });
 });

@@ -27,7 +27,7 @@
  */
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 
 import {
   type BriefData,
@@ -37,13 +37,11 @@ import {
   flag,
   look,
   openItems,
-  openOn,
   readAdminPack,
   readCapacity,
   readConfig,
   readDay,
   report,
-  share,
   show,
   writeDay,
   writePage,
@@ -68,6 +66,7 @@ import {
   weekday,
   workingDaysBetween,
 } from "./model.ts";
+import { publishPage } from "./publish.ts";
 import { renderBrief } from "./render.ts";
 import { travel } from "./weather.ts";
 import { wrapDay } from "./wrap.ts";
@@ -194,21 +193,29 @@ export function brief(
     meetings,
     meetingHours: hours,
     travel: travel(config.trips, date),
-    admin: null,
+    adminActions: [],
     caughtUp,
     warnings,
     notes: [],
   };
 
-  // Expenses the company owes the operator are a pay-back action for the morning.
+  // From the accounts the brief takes only what needs an act, never a balance or a forecast.
   const pack = readAdminPack(config, date) ?? readAdminPack(config, before);
-  data.admin = pack;
   const owed = pack?.expensesOwed as
     { amount?: unknown; note?: unknown } | undefined;
   if (owed?.amount)
-    data.notes.push(
-      `Pay back: ${String(owed.amount)} of expenses is owed to you.${owed.note ? ` ${String(owed.note)}` : ""}`,
-    );
+    data.adminActions!.push({
+      what: `${String(owed.amount)} of expenses is owed to you.${owed.note ? ` ${String(owed.note)}` : ""}`,
+      action: "Pay back",
+    });
+  for (const item of Array.isArray(pack?.actions) ? pack.actions : []) {
+    const { what, action } = item as { what?: unknown; action?: unknown };
+    if (what)
+      data.adminActions!.push({
+        what: String(what),
+        action: String(action ?? "Act"),
+      });
+  }
 
   const day = readDay(date);
   const standup =
@@ -236,7 +243,11 @@ export function brief(
 export function publish(
   date: string,
   config: Config,
-  options: { root?: string; share: boolean; open: boolean },
+  options: {
+    root?: string;
+    how: "archive" | "temporary" | "none";
+    open: boolean;
+  },
 ) {
   const day = readDay(date, options.root);
   const header = look(config);
@@ -247,26 +258,16 @@ export function publish(
     options.root,
     header.images,
   );
-  let url: string | null = null;
-  let shareError: string | null = null;
-  let openError: string | null = null;
-  if (options.share) {
-    const shared = share(
-      folder,
-      `Morning brief, ${shortDate(date)}`,
-      config.shareTtl,
-    );
-    // A shared folder is served under its own name, not at the share's root.
-    url = shared.url
-      ? `${shared.url.replace(/\/$/, "")}/${basename(folder)}/index.html`
-      : null;
-    shareError = shared.error;
-    if (url)
-      writeDay({ ...day, links: { ...day.links, brief: url } }, options.root);
-    if (url && options.open && config.openOn)
-      openError = openOn(config.openOn, url);
-  }
-  return { folder, url, shareError, openError };
+  return publishPage({
+    date,
+    type: "brief",
+    folder,
+    summary: day.brief?.summary || day.brief?.load.reason || "",
+    config,
+    root: options.root,
+    how: options.how,
+    open: options.open,
+  });
 }
 
 const VIRTUES: readonly Virtue[] = [
@@ -289,7 +290,13 @@ if (import.meta.main) {
     if (process.argv[2] === "render") {
       console.log(
         JSON.stringify(
-          { date, ...publish(date, config, { share: wantShare, open }) },
+          {
+            date,
+            ...publish(date, config, {
+              how: wantShare ? "archive" : "none",
+              open,
+            }),
+          },
           null,
           2,
         ),
@@ -328,7 +335,10 @@ if (import.meta.main) {
           {
             date,
             standup,
-            ...publish(date, config, { share: wantShare, open }),
+            ...publish(date, config, {
+              how: wantShare ? "archive" : "none",
+              open,
+            }),
           },
           null,
           2,
@@ -339,10 +349,16 @@ if (import.meta.main) {
         ? mkdtempSync(join(tmpdir(), "commander-brief-"))
         : undefined;
       const { data, standup } = brief(date, config, { dryRun, root });
-      // A dry run is shared only when asked for, because a share is a write too.
+      // A dry run is never archived. It is shared, for a week, only when asked for.
       const out = publish(date, config, {
         root,
-        share: dryRun ? flag("share") === true : wantShare,
+        how: dryRun
+          ? flag("share") === true
+            ? "temporary"
+            : "none"
+          : wantShare
+            ? "archive"
+            : "none",
         open,
       });
       console.log(

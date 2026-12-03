@@ -375,11 +375,16 @@ the task database. Add the rest to the day's file,
 Finance comes from the Admin session as a JSON file, at the path
 `adminPack` in `~/.claude/commander/day.json`. It may hold `tiles`,
 `movements`, `forecast`, `bank`, `equity`, `expensesOwed`,
-`profitByMonth`, `hoursLogged` and `waterfalls` (each a title, a unit and
+`profitByMonth`, `bankByMonth`, `hoursByClientMonth`
+(`[{ "month": …, "hours": { "<client>": n } }]`), `actions`, `hoursLogged` and `waterfalls` (each a title, a unit and
 steps of `total` or `delta`). Ask Admin for it in the Step 4 message. The
 page draws every chart from these numbers and shows no screenshot. Without a pack, the tab says so.
 
-Then render, share and open the page:
+Then render, archive and open the page. The run keeps it as
+`<YYYY-MM-DD-HHMM>-wrap` in the archive folder with the day's JSON beside
+it, adds it to the archive's index page, and prints both links. Nothing in
+the archive expires. The archive is outside the vault, because HTML does
+not sync through Obsidian.
 
 ```bash
 bun "$DAY/wrap.ts" render --date "$TODAY" --open    # in a dry run: skip this
@@ -389,7 +394,7 @@ On the page, never describe where the data came from, and never write a
 sentence that restates what a section plainly holds. Keep only text that
 adds a fact.
 
-Give the operator the link exactly as printed.
+Give the operator the page's link and the index's link exactly as printed.
 
 ## Step 9: Report
 

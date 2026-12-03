@@ -38,14 +38,37 @@ interface Tile {
 const tile = (t: Tile) =>
   `<div class="tile"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}</div><div class="s">${esc(t.s ?? "")}</div></div>`;
 
-export type Tab = "tasks" | "outcome" | "finance" | "travel" | "prep";
+export type Tab =
+  | "tasks"
+  | "outcome"
+  | "finance"
+  | "travel"
+  | "prep"
+  | "decide"
+  | "today"
+  | "standup"
+  | "admin";
 
-const TABS: readonly { id: Tab; label: string }[] = [
+interface TabDef {
+  id: Tab;
+  label: string;
+}
+
+/** The evening page's tabs. */
+const EVENING_TABS: readonly TabDef[] = [
   { id: "tasks", label: "Tasks" },
   { id: "outcome", label: "Outcome" },
   { id: "finance", label: "Finance" },
   { id: "travel", label: "Meetings and travel" },
   { id: "prep", label: "Preparation" },
+];
+
+/** The morning page's tabs. The whole brief is preparation, so it starts on the decision. */
+const BRIEF_TABS: readonly TabDef[] = [
+  { id: "decide", label: "Decide" },
+  { id: "today", label: "Today" },
+  { id: "standup", label: "Stand-up" },
+  { id: "admin", label: "Admin actions" },
 ];
 
 function section(
@@ -75,11 +98,11 @@ function page(input: {
   sections: string[];
   footer: string;
   look: Look;
-  /** The tab shown when the address names none. */
-  firstTab: Tab;
+  /** The page's tabs. The first shows when the address names none. */
+  tabs: readonly TabDef[];
 }): string {
   const sections = input.sections.filter(Boolean);
-  for (const tab of TABS)
+  for (const tab of input.tabs)
     if (
       !sections.some((html) => html.startsWith(`<section data-tab="${tab.id}"`))
     )
@@ -117,17 +140,19 @@ function page(input: {
     <div class="tiles">${input.tiles.map(tile).join("")}</div>
   </div>
 </header>
-<div class="tabbar"><div class="wrap" role="tablist">${TABS.map(
-    (tab) =>
-      `<a role="tab" href="#${tab.id}" data-t="${tab.id}">${esc(tab.label)}</a>`,
-  ).join("")}</div></div>
+<div class="tabbar"><div class="wrap" role="tablist">${input.tabs
+    .map(
+      (tab) =>
+        `<a role="tab" href="#${tab.id}" data-t="${tab.id}">${esc(tab.label)}</a>`,
+    )
+    .join("")}</div></div>
 <main>
-${TABS.map((tab) => sections.filter((html) => html.startsWith(`<section data-tab="${tab.id}"`)).join("\n")).join("\n")}
+${input.tabs.map((tab) => sections.filter((html) => html.startsWith(`<section data-tab="${tab.id}"`)).join("\n")).join("\n")}
 </main>
 <footer><div class="wrap">${esc(input.footer)}</div></footer>
 <script>
 (function(){
-  var ids=${JSON.stringify(TABS.map((tab) => tab.id))},first=${JSON.stringify(input.firstTab)};
+  var ids=${JSON.stringify(input.tabs.map((tab) => tab.id))},first=${JSON.stringify(input.tabs[0]!.id)};
   function show(t){
     if(ids.indexOf(t)<0) t=first;
     document.querySelectorAll('section[data-tab]').forEach(function(s){s.classList.toggle('on',s.dataset.tab===t)});
@@ -185,10 +210,13 @@ const clientName = (brief: BriefData, id: string) =>
   brief.clients.find((c) => c.clientId === id)?.name ?? id;
 
 /** Trips in the next four weeks, each as a card with its rows and weather. */
-function travelSection(trips: readonly TripWeather[] | undefined): string {
+function travelSection(
+  tab: Tab,
+  trips: readonly TripWeather[] | undefined,
+): string {
   if (!trips?.length) return "";
   return section(
-    "travel",
+    tab,
     "Travel",
     "Trips in the next four weeks",
     "",
@@ -276,7 +304,7 @@ export function renderBrief(day: DayFile, look: Look): string {
     sections: [
       brief.warnings.length || brief.caughtUp.length || brief.notes.length
         ? section(
-            "prep",
+            "decide",
             "Notes",
             "Before you start",
             "",
@@ -291,7 +319,7 @@ export function renderBrief(day: DayFile, look: Look): string {
           )
         : "",
       section(
-        "tasks",
+        "decide",
         "Order",
         "Today's work, in order",
         "",
@@ -301,7 +329,7 @@ export function renderBrief(day: DayFile, look: Look): string {
       ),
       moves.length
         ? section(
-            "tasks",
+            "decide",
             "Move",
             `Proposed for later: ${moves.length}`,
             "These are proposals. Nothing has been moved in the task database.",
@@ -314,7 +342,7 @@ export function renderBrief(day: DayFile, look: Look): string {
           )
         : "",
       section(
-        "tasks",
+        "decide",
         "Clients",
         "Effort kept today, per client",
         "",
@@ -327,7 +355,7 @@ export function renderBrief(day: DayFile, look: Look): string {
       ),
       keyDates.length
         ? section(
-            "prep",
+            "decide",
             "Key dates",
             "Due within two working days",
             "",
@@ -340,16 +368,29 @@ export function renderBrief(day: DayFile, look: Look): string {
           )
         : "",
       section(
-        "travel",
+        "today",
         "Calendar",
         "Today's meetings",
         "",
         meetingsTable(brief.meetings),
       ),
-      travelSection(brief.travel),
-      ...(brief.admin ? adminSections(brief.admin) : []),
+      travelSection("today", brief.travel),
+      brief.adminActions?.length
+        ? section(
+            "admin",
+            "Accounts",
+            "To act on",
+            "",
+            `<ul class="items">${brief.adminActions
+              .map(
+                (a) =>
+                  `<li><span class="tag moved">${esc(a.action)}</span>${esc(a.what)}</li>`,
+              )
+              .join("")}</ul>`,
+          )
+        : "",
       section(
-        "outcome",
+        "standup",
         "Stand-up",
         "Internal stand-up",
         "",
@@ -357,7 +398,7 @@ export function renderBrief(day: DayFile, look: Look): string {
       ),
     ],
     look,
-    firstTab: "prep",
+    tabs: BRIEF_TABS,
     footer: `Commander, ${brief.generatedAt}`,
   });
 }
@@ -373,6 +414,7 @@ const rows = (value: unknown): AdminRow[] =>
 export function profitChart(
   months: { month: string; amount: number }[],
   unit: string,
+  label = "Profit per month",
 ): string {
   const width = 960;
   const height = 280;
@@ -394,7 +436,7 @@ export function profitChart(
       <text x="${(x + slot * 0.35).toFixed(1)}" y="${height - 8}" text-anchor="middle">${esc(m.month)}</text>`;
     })
     .join("");
-  return `<div class="chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Profit per month">${bars}<line class="axis" x1="0" x2="${width}" y1="${zero.toFixed(1)}" y2="${zero.toFixed(1)}"/></svg></div>`;
+  return `<div class="chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">${bars}<line class="axis" x1="0" x2="${width}" y1="${zero.toFixed(1)}" y2="${zero.toFixed(1)}"/></svg></div>`;
 }
 
 /** Hours logged and still estimated for each client of a forecast. */
@@ -412,6 +454,29 @@ function forecastChart(found: AdminRow[]): string {
     ["Logged", "Estimate to month end"],
     " h",
   );
+}
+
+const months = (value: unknown) =>
+  rows(value)
+    .map((r) => ({ month: String(r.month ?? ""), amount: Number(r.amount) }))
+    .filter((r) => Number.isFinite(r.amount));
+
+/** Months down, clients across, from rows such as { month: "Nov", hours: { Acme: 80 } }. */
+function hoursTable(found: AdminRow[]): string {
+  const byMonth = found.map((r) => ({
+    month: String(r.month ?? ""),
+    hours: (r.hours ?? {}) as Record<string, unknown>,
+  }));
+  const clients = [
+    ...new Set(byMonth.flatMap((m) => Object.keys(m.hours))),
+  ].sort();
+  if (!clients.length) return "";
+  return `<table><thead><tr><th>Month</th>${clients.map((c) => `<th class="num">${esc(c)}</th>`).join("")}</tr></thead><tbody>${byMonth
+    .map(
+      (m) =>
+        `<tr><td class="mono">${esc(m.month)}</td>${clients.map((c) => `<td class="num">${esc(m.hours[c] ?? 0)}</td>`).join("")}</tr>`,
+    )
+    .join("")}</tbody></table>`;
 }
 
 /** Admin's finance pack as sections. Amounts are shown as Admin wrote them. */
@@ -499,6 +564,26 @@ function adminSections(admin: WrapData["admin"]): string[] {
             : ""
         }</div>`,
       ),
+    );
+  const bankHistory = months(admin.bankByMonth);
+  if (bankHistory.length)
+    out.push(
+      section(
+        "finance",
+        "History",
+        "Bank balance by month",
+        String(admin.bankNote ?? ""),
+        profitChart(
+          bankHistory,
+          String(admin.profitUnit ?? ""),
+          "Bank balance by month",
+        ),
+      ),
+    );
+  const hours = hoursTable(rows(admin.hoursByClientMonth));
+  if (hours)
+    out.push(
+      section("finance", "History", "Hours per client per month", "", hours),
     );
   const profit = rows(admin.profitByMonth)
     .map((r) => ({ month: String(r.month ?? ""), amount: Number(r.amount) }))
@@ -683,7 +768,7 @@ export function renderEvening(day: DayFile, look: Look): string {
         "",
         meetingsTable(wrap.meetings),
       ),
-      travelSection(wrap.travel),
+      travelSection("travel", wrap.travel),
       wrap.tomorrow.length
         ? section(
             "prep",
@@ -695,7 +780,54 @@ export function renderEvening(day: DayFile, look: Look): string {
         : "",
     ],
     look,
-    firstTab: "tasks",
+    tabs: EVENING_TABS,
     footer: `Commander, ${wrap.generatedAt}`,
   });
+}
+
+/** The archive's list of pages, newest first. */
+export function renderIndex(
+  entries: readonly {
+    name: string;
+    date: string;
+    type: "brief" | "wrap";
+    summary: string;
+  }[],
+  look: Look,
+): string {
+  const list = entries.length
+    ? `<table><thead><tr><th>Day</th><th>Page</th><th>Summary</th></tr></thead><tbody>${entries
+        .map(
+          (e) =>
+            `<tr><td class="mono">${esc(shortDate(e.date))} ${esc(e.date.slice(0, 4))}</td><td><a href="${esc(e.name)}/">${e.type === "brief" ? "Morning brief" : "Evening wrap"}</a> <span class="muted mono">${esc(e.name.slice(11, 13))}:${esc(e.name.slice(13, 15))}</span></td><td>${esc(e.summary)}</td></tr>`,
+        )
+        .join("")}</tbody></table>`
+    : `<p class="muted">No page is archived yet.</p>`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Day pages</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>${CSS}</style>
+</head>
+<body>
+<nav class="top"><div class="wrap"><a class="home" href="./">${
+    look.logo && entries[0]
+      ? `<img src="${esc(entries[0].name)}/img/logo.png" alt="">`
+      : ""
+  }<span class="name">${esc(look.brand)}</span></a><span class="stamp">Day pages</span></div></nav>
+<header class="hero"><div class="wrap">
+  <span class="eyebrow">Archive</span>
+  <h1>Day pages</h1>
+  <p class="lead">${entries.length} pages, newest first.</p>
+</div></header>
+<main><section><div class="wrap">${list}</div></section></main>
+</body>
+</html>
+`;
 }

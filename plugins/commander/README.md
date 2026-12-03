@@ -52,7 +52,9 @@ act in without you.
   say whether the day is overloaded against a usual day of that weekday,
   order the work with quick, valuable tasks first, propose what to move to
   which day, and draft a stand-up that stays a draft until the operator
-  confirms it. It moves no task, and it runs from launchd without a model.
+  confirms it. It moves no task, shows no financial figure, and runs from
+  launchd without a model. Every brief and wrap page is kept in an archive
+  that does not expire, with an index page on the tailnet.
 - [wrap](skills/wrap/SKILL.md): end the day for every client in one run.
   It completes tasks in the task database from evidence, moves open items
   scheduled for today or earlier to the next working day, and releases claims

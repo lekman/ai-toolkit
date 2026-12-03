@@ -54,7 +54,11 @@ export interface Config extends DayConfig {
   logo?: string;
   /** Trips, kept current by the skill from calendars and flight emails. */
   trips?: Trip[];
-  /** How long a shared page stays, such as "7d". */
+  /** The folder that keeps every page. Default: archive in the commander's folder. */
+  archive?: string;
+  /** The local port the archive's site listens on. */
+  archivePort?: number;
+  /** How long a dry run's shared page stays, such as "7d". */
   shareTtl?: string;
 }
 
@@ -239,6 +243,12 @@ export function appendCapacity(row: CapacityRow, path = capacityPath()): void {
 
 // One day's file.
 
+/** One thing to act on in the accounts, such as an overdue invoice to chase. */
+export interface AdminAction {
+  what: string;
+  action: string;
+}
+
 export interface BriefData {
   generatedAt: string;
   load: Load;
@@ -255,8 +265,8 @@ export interface BriefData {
   meetingHours: number;
   /** Trips in the next four weeks, with weather. */
   travel?: TripWeather[];
-  /** Admin's finance pack for the day or the working day before, or null. */
-  admin?: Record<string, unknown> | null;
+  /** What the operator must act on in the accounts, one line each. No figures beyond these. */
+  adminActions?: AdminAction[];
   /** Past working days a catch-up wrap closed before this brief. */
   caughtUp: string[];
   /** What the scripts could not read, each in one line. */

@@ -12,16 +12,20 @@
  */
 import { spawnSync } from "node:child_process";
 import {
+  accessSync,
   appendFileSync,
+  constants,
   copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 
 import type {
   CapacityRow,
@@ -107,16 +111,57 @@ function run(
   };
 }
 
+/** The full path of a program on PATH, or null. No shell is asked. */
+export function onPath(
+  name: string,
+  path = process.env.PATH ?? "",
+): string | null {
+  if (!/^[\w.-]+$/.test(name)) return null;
+  for (const dir of path.split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const candidate = join(dir, name);
+    try {
+      accessSync(candidate, constants.X_OK);
+      if (statSync(candidate).isFile()) return candidate;
+    } catch {
+      // Not in this folder.
+    }
+  }
+  return null;
+}
+
+/** A program named by the environment: an absolute path to a file that can be run, with links resolved. */
+export function checkedProgram(path: string): string {
+  if (!isAbsolute(path))
+    throw new Error(`TASKS_BIN must be an absolute path; got "${path}".`);
+  const real = realpathSync(path);
+  accessSync(real, constants.X_OK);
+  if (!statSync(real).isFile())
+    throw new Error(`TASKS_BIN is not a file: "${path}".`);
+  return real;
+}
+
 /** The `tasks` command: TASKS_BIN, the one on PATH, or the tasks plugin's script. */
 function tasksCommand(): [string, string[]] {
-  if (process.env.TASKS_BIN) return [process.env.TASKS_BIN, []];
-  if (run("/bin/sh", ["-c", "command -v tasks"]).ok) return ["tasks", []];
+  if (process.env.TASKS_BIN) return [checkedProgram(process.env.TASKS_BIN), []];
+  const installed = onPath("tasks");
+  if (installed) return [installed, []];
   const script = pluginScript("tasks", join("scripts", "tasks"));
-  if (!script)
+  const python = onPath("python3");
+  if (!script || !python)
     throw new Error(
       "The tasks command was not found. Install the tasks plugin.",
     );
-  return ["python3", [script]];
+  return [python, [script]];
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A day from the command line or a file, or an error when it is not YYYY-MM-DD. */
+export function checkedDay(value: string): string {
+  if (!DAY.test(value) || Number.isNaN(Date.parse(`${value}T12:00:00Z`)))
+    throw new Error(`A day is written YYYY-MM-DD; got "${value}".`);
+  return value;
 }
 
 /** Run `tasks --json …` and parse its answer. Throws with the command's own words when it fails. */
@@ -138,7 +183,7 @@ export function openItems(until: string): { items: Item[]; cut: boolean } {
   const found = tasks<{ items: Item[]; count: number }>([
     "search",
     "--until",
-    until,
+    checkedDay(until),
     "--limit",
     String(SEARCH_LIMIT),
   ]);
@@ -158,7 +203,15 @@ export interface Report {
 }
 
 export const report = (from: string, to = from) =>
-  tasks<Report>(["report", "--from", from, "--to", to, "--format", "json"]);
+  tasks<Report>([
+    "report",
+    "--from",
+    checkedDay(from),
+    "--to",
+    checkedDay(to),
+    "--format",
+    "json",
+  ]);
 
 /** A task that the report shows was set to done on a day. */
 export interface Done {
@@ -196,7 +249,15 @@ export const show = (id: string) =>
 /** Move an open item to a day, under the commander's name. */
 export function move(id: string, day: string, by: string): void {
   const [command, prefix] = tasksCommand();
-  const result = run(command, [...prefix, "--by", by, "move", id, day]);
+  if (!/^[A-Za-z0-9]+$/.test(id)) throw new Error(`Not a task id: "${id}".`);
+  const result = run(command, [
+    ...prefix,
+    "--by",
+    by,
+    "move",
+    id,
+    checkedDay(day),
+  ]);
   if (!result.ok)
     throw new Error(
       `tasks move ${id} failed: ${result.stderr.trim() || result.stdout.trim()}`,
@@ -438,11 +499,12 @@ export function share(
 
 /** Open an address in the browser of a Herdr machine. */
 export function openOn(machine: string, url: string): string | null {
-  const result = run(
-    "hc",
-    ["exec", "--on", machine, "--", "open", url],
-    30_000,
-  );
+  if (!/^[A-Za-z0-9._-]+$/.test(machine))
+    return `Not a machine name: "${machine}".`;
+  if (!/^https?:\/\/[^\s]+$/.test(url)) return `Not a web address: "${url}".`;
+  const hc = onPath("hc");
+  if (!hc) return "hc is not on PATH.";
+  const result = run(hc, ["exec", "--on", machine, "--", "open", url], 30_000);
   return result.ok ? null : result.stderr.trim() || "hc exec failed.";
 }
 

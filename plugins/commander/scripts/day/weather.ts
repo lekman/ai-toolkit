@@ -94,7 +94,15 @@ const shiftYears = (date: string, years: number) =>
 
 /** A trip's weather: the forecast when all of it is in reach, else the same dates in past years. */
 export function weather(trip: Trip, day: string): string | null {
-  if (trip.latitude === undefined || trip.longitude === undefined) return null;
+  if (
+    typeof trip.latitude !== "number" ||
+    typeof trip.longitude !== "number" ||
+    !Number.isFinite(trip.latitude) ||
+    !Number.isFinite(trip.longitude) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(trip.from) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(trip.to)
+  )
+    return null;
   if (trip.to <= addDays(day, FORECAST_DAYS - 1)) {
     const from = trip.from < day ? day : trip.from;
     const found = daily("api.open-meteo.com/v1/forecast", trip, from, trip.to);

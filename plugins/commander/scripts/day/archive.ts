@@ -115,6 +115,8 @@ export function serveArchive(
   dir: string,
   port: number,
 ): { url: string | null; error: string | null } {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535)
+    return { url: null, error: `Not a port for the archive site: ${port}.` };
   if (!answers(port)) {
     const child = spawn(
       process.execPath,

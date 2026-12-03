@@ -32,6 +32,7 @@ import { join } from "node:path";
 import {
   type BriefData,
   calendarText,
+  checkedDay,
   type Config,
   doneIn,
   flag,
@@ -297,7 +298,7 @@ if (import.meta.main) {
   const config = readConfig();
   const date =
     typeof flag("date") === "string"
-      ? (flag("date") as string)
+      ? checkedDay(flag("date") as string)
       : today(config.timezone);
   const dryRun = flag("dry-run") === true;
   const wantShare = flag("no-share") !== true;

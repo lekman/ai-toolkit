@@ -7,8 +7,12 @@ import { addEntry, oneLine, readEntries, stamp } from "./archive.ts";
 import { actionFor } from "./brief.ts";
 import {
   appendCapacity,
+  checkedDay,
+  checkedProgram,
   type DayFile,
   doneIn,
+  onPath,
+  openOn,
   parsePack,
   readCapacity,
   readDay,
@@ -466,5 +470,35 @@ describe("the finance pack", () => {
     expect(actionFor("missing_timesheet")).toBe("Log hours");
     expect(actionFor("timesheet_missing")).toBe("Log hours");
     expect(actionFor("something_new")).toBe("something new");
+  });
+});
+
+describe("programs and arguments", () => {
+  it("finds a program on PATH without a shell, and refuses odd names", () => {
+    expect(onPath("sh", "/bin:/usr/bin")).toBe("/bin/sh");
+    expect(onPath("sh", "relative:")).toBeNull();
+    expect(onPath("sh; rm -rf x", "/bin")).toBeNull();
+    expect(onPath("no-such-program-here", "/bin")).toBeNull();
+  });
+
+  it("takes a program from the environment only as an absolute path to a file", () => {
+    expect(() => checkedProgram("tasks")).toThrow("absolute");
+    expect(() => checkedProgram("/bin")).toThrow();
+    expect(checkedProgram("/bin/sh")).toContain("sh");
+  });
+
+  it("takes a day only as YYYY-MM-DD", () => {
+    expect(checkedDay("2026-12-04")).toBe("2026-12-04");
+    expect(() => checkedDay("tomorrow; id")).toThrow("YYYY-MM-DD");
+    expect(() => checkedDay("2026-13-45")).toThrow();
+  });
+
+  it("opens only a web address on a plainly named machine", () => {
+    expect(openOn("mac book", "https://example.test/")).toContain(
+      "Not a machine",
+    );
+    expect(openOn("laptop", "file:///etc/passwd")).toContain(
+      "Not a web address",
+    );
   });
 });

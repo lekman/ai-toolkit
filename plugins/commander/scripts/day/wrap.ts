@@ -26,6 +26,7 @@ import { join } from "node:path";
 import {
   appendCapacity,
   calendarText,
+  checkedDay,
   type Config,
   doneIn,
   flag,
@@ -239,7 +240,7 @@ if (import.meta.main) {
   const config = readConfig();
   const now = today(config.timezone);
   const date =
-    typeof flag("date") === "string" ? (flag("date") as string) : now;
+    typeof flag("date") === "string" ? checkedDay(flag("date") as string) : now;
   const dryRun = flag("dry-run") === true;
   const wantShare = flag("no-share") !== true;
   const open = flag("open") === true;
@@ -260,7 +261,11 @@ if (import.meta.main) {
       );
     } else if (typeof flag("backfill-from") === "string") {
       const logged = new Set(readCapacity().map((r) => r.date));
-      const days = missingDays(flag("backfill-from") as string, now, logged);
+      const days = missingDays(
+        checkedDay(flag("backfill-from") as string),
+        now,
+        logged,
+      );
       const rows = days.map((d) =>
         dryRun ? { date: d } : wrapDay(d, config, { catchUp: true }).row,
       );

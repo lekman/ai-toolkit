@@ -194,7 +194,7 @@ section .lede {
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 0;
   border: 1px solid var(--line);
 }
@@ -443,7 +443,7 @@ figcaption {
 .tabbar a:hover {
   color: var(--ink);
 }
-.tabbar a[aria-selected="true"] {
+.tabbar a[aria-current="true"] {
   color: var(--ink);
   border-bottom-color: var(--accent);
 }

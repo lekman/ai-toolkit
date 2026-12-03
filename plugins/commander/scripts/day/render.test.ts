@@ -502,3 +502,30 @@ describe("programs and arguments", () => {
     );
   });
 });
+
+describe("review fixes", () => {
+  it("takes amounts out of what the brief shows", async () => {
+    const { noAmounts } = await import("./brief.ts");
+    expect(noAmounts("Chase invoice 12 of £1,200.50")).toBe(
+      "Chase invoice 12 of an amount",
+    );
+    expect(noAmounts("Pay 300 EUR to the supplier")).toBe(
+      "Pay an amount to the supplier",
+    );
+    expect(noAmounts("Log hours for 3 days")).toBe("Log hours for 3 days");
+  });
+
+  it("reads the calendar's warnings and the clients to leave alone", async () => {
+    const { calendarWarnings, outOfScope, readConfig } =
+      await import("./io.ts");
+    expect(calendarWarnings("Meetings:\n  none\n⚠ Work: fetch failed")).toEqual(
+      ["Calendar: Work: fetch failed"],
+    );
+    expect(calendarWarnings(null)).toEqual([]);
+    process.env.COMMANDER_ROSTER = "/nonexistent/roster.json";
+    expect([...outOfScope({ ...readConfig(), skipClients: ["Acme"] })]).toEqual(
+      ["acme"],
+    );
+    delete process.env.COMMANDER_ROSTER;
+  });
+});

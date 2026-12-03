@@ -140,12 +140,11 @@ function page(input: {
     <div class="tiles">${input.tiles.map(tile).join("")}</div>
   </div>
 </header>
-<div class="tabbar"><div class="wrap" role="tablist">${input.tabs
+<nav class="tabbar" aria-label="Sections"><div class="wrap">${input.tabs
     .map(
-      (tab) =>
-        `<a role="tab" href="#${tab.id}" data-t="${tab.id}">${esc(tab.label)}</a>`,
+      (tab) => `<a href="#${tab.id}" data-t="${tab.id}">${esc(tab.label)}</a>`,
     )
-    .join("")}</div></div>
+    .join("")}</div></nav>
 <main>
 ${input.tabs.map((tab) => sections.filter((html) => html.startsWith(`<section data-tab="${tab.id}"`)).join("\n")).join("\n")}
 </main>
@@ -156,7 +155,7 @@ ${input.tabs.map((tab) => sections.filter((html) => html.startsWith(`<section da
   function show(t){
     if(ids.indexOf(t)<0) t=first;
     document.querySelectorAll('section[data-tab]').forEach(function(s){s.classList.toggle('on',s.dataset.tab===t)});
-    document.querySelectorAll('.tabbar a').forEach(function(a){a.setAttribute('aria-selected',a.dataset.t===t)});
+    document.querySelectorAll('.tabbar a').forEach(function(a){if(a.dataset.t===t)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current')});
   }
   document.querySelectorAll('.tabbar a').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();history.replaceState(null,'','#'+a.dataset.t);show(a.dataset.t);window.scrollTo({top:document.querySelector('.tabbar').offsetTop-68,behavior:'smooth'})})});
   window.addEventListener('hashchange',function(){show(location.hash.slice(1))});
@@ -590,7 +589,8 @@ function adminSections(admin: WrapData["admin"]): string[] {
     check?.checkPassed === false
       ? `<p class="note warn">A full release does not leave enough cash for the tax${
           typeof check.nextTaxDue === "string" &&
-          /^\d{4}-\d{2}-\d{2}$/.test(check.nextTaxDue)
+          /^\d{4}-\d{2}-\d{2}$/.test(check.nextTaxDue) &&
+          !Number.isNaN(Date.parse(`${check.nextTaxDue}T12:00:00Z`))
             ? ` due on ${esc(longDate(check.nextTaxDue))}`
             : ""
         }${Number.isFinite(short) && short < 0 ? `: short by ${esc(money(-short, String(admin.profitUnit ?? "")))}` : ""}.</p>`

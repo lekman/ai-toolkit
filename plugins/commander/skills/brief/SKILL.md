@@ -29,7 +29,8 @@ hc ls | jq -r --arg c "$COMMANDER" '.terminals[] | select(.where | startswith($c
   it and print the link of today's page. Then stop.
 
   ```bash
-  hc send <address> "/commander:brief"
+  # Pass on the arguments you were given, such as dry, so a dry run stays one.
+  hc send <address> "/commander:brief <arguments>"
   jq -r '.links.brief // "No brief page is archived for today yet."' ~/.claude/commander/days/$(date +%F).json
   ```
 

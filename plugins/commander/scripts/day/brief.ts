@@ -32,12 +32,15 @@ import { join } from "node:path";
 import {
   type BriefData,
   calendarText,
+  calendarWarnings,
   checkedDay,
   type Config,
+  cutShort,
   doneIn,
   flag,
   look,
   openItems,
+  outOfScope,
   readAdminPack,
   readCapacity,
   readConfig,
@@ -91,6 +94,12 @@ const ACTIONS: Readonly<Record<string, string>> = {
 export const actionFor = (kind: string) =>
   ACTIONS[kind] ?? (kind.replaceAll("_", " ") || "Act");
 
+const AMOUNT =
+  /[£$€]\s?\d[\d,.]*\d?(?:\s?[kKmM]\b)?|\b\d[\d,.]*\s?(?:GBP|EUR|USD|SEK|NOK|DKK|kr)\b/g;
+
+/** A text with its money amounts replaced, because the brief shows no financial figure. */
+export const noAmounts = (text: string) => text.replace(AMOUNT, "an amount");
+
 /** The working day before a day. */
 function previousWorkingDay(date: string): string {
   let d = addDays(date, -1);
@@ -119,7 +128,12 @@ export function brief(
     const missing = workingDaysBetween(last, addDays(date, -1)).filter(
       (d) => !logged.has(d),
     );
-    for (const day of missing.slice(-MAX_CATCH_UP)) {
+    if (missing.length > MAX_CATCH_UP)
+      warnings.push(
+        `${missing.length - MAX_CATCH_UP} more past days wait for a catch-up wrap; the next brief closes them.`,
+      );
+    // Oldest first, so the days left over are still found by the next brief.
+    for (const day of missing.slice(0, MAX_CATCH_UP)) {
       if (options.dryRun) {
         warnings.push(
           `Dry run: a catch-up wrap would close ${shortDate(day)} first.`,
@@ -138,6 +152,11 @@ export function brief(
     warnings.push(
       "More open items exist than one search returns; the order may miss some.",
     );
+  const skipped = outOfScope(config);
+  const inScope = (i: { clientId: string }) =>
+    !skipped.has(i.clientId.toLowerCase()) &&
+    !skipped.has((config.clients[i.clientId]?.name ?? "").toLowerCase());
+  ahead.items = ahead.items.filter(inScope);
   const work = ahead.items.filter((i) => TO_DO.has(i.state));
   const todays = work.filter((i) => i.scheduledFor && i.scheduledFor <= date);
   const waiting = ahead.items.filter(
@@ -158,6 +177,7 @@ export function brief(
     warnings.push(
       "The calendars could not be read, so meetings count as 0 hours.",
     );
+  warnings.push(...calendarWarnings(calendar));
   const meetings = parseMeetings(calendar ?? "");
   const hours = meetingHours(meetings);
 
@@ -184,7 +204,12 @@ export function brief(
   const yesterday = readDay(before);
   let since: ReturnType<typeof doneIn> = [];
   try {
-    since = doneIn(report(before, addDays(date, -1)));
+    const found = report(before, addDays(date, -1));
+    if (cutShort(found))
+      warnings.push(
+        "The task report for the last working day was cut short, so yesterday's promise is judged on part of the work.",
+      );
+    since = doneIn(found);
   } catch {
     warnings.push(
       "The task report for the last working day could not be read.",
@@ -223,14 +248,13 @@ export function brief(
   for (const item of actions)
     if (item.text)
       data.adminActions!.push({
-        what: String(item.text),
+        what: noAmounts(String(item.text)),
         action: actionFor(String(item.kind ?? "")),
       });
-  const owed = pack?.expensesOwed as
-    { amount?: unknown; note?: unknown } | undefined;
+  const owed = pack?.expensesOwed as { amount?: unknown } | undefined;
   if (owed?.amount && !actions.some((a) => a.kind === "expenses_owed"))
     data.adminActions!.push({
-      what: `${String(owed.amount)} of expenses is owed to you.${owed.note ? ` ${String(owed.note)}` : ""}`,
+      what: "Expenses are owed to you.",
       action: "Pay back",
     });
 

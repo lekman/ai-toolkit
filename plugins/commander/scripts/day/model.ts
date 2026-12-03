@@ -317,11 +317,13 @@ export function load(
   const ratio =
     capacity > 0 ? Math.round((planned / capacity) * 100) / 100 : null;
   const verdict: Verdict =
-    ratio === null || ratio > OVERLOADED_ABOVE
-      ? "overloaded"
-      : ratio < ROOM_BELOW
-        ? "room"
-        : "full";
+    planned <= 0
+      ? "room"
+      : ratio === null || ratio > OVERLOADED_ABOVE
+        ? "overloaded"
+        : ratio < ROOM_BELOW
+          ? "room"
+          : "full";
   const basis =
     usualDay.basis === "weekday"
       ? `${usualDay.days} past days of this weekday`
@@ -345,7 +347,8 @@ export interface Planned extends Scored {
 
 /**
  * Keep the day's order until its effort reaches capacity, and move the rest.
- * An item due within two working days stays whatever the load. Each moved
+ * An item due within two working days stays whatever the load, and its
+ * effort counts before anything else is kept. Each moved
  * item goes to the lightest of the next three working days, counting what
  * is already planned there and what this plan has just put there.
  */
@@ -360,17 +363,21 @@ export function plan(
     targets.push(d);
   const later: Record<string, number> = {};
   for (const t of targets) later[t] = plannedByDay[t] ?? 0;
-  let used = 0;
+  // What is due stays whatever the load, so its effort is taken first.
+  let used = ordered
+    .filter((item) => item.urgency === "now")
+    .reduce((sum, item) => sum + item.effortSize, 0);
+  let kept = used > 0;
   return ordered.map((item, i) => {
     const base = { ...item, position: i + 1 };
     if (capacity === null)
       return { ...base, moveTo: null, why: "No capacity to compare with." };
     if (item.urgency === "now") {
-      used += item.effortSize;
       return { ...base, moveTo: null, why: "Due within two working days." };
     }
-    if (used + item.effortSize <= capacity || used === 0) {
+    if (used + item.effortSize <= capacity || !kept) {
       used += item.effortSize;
+      kept = true;
       return { ...base, moveTo: null, why: "Fits in the day." };
     }
     const target = targets.reduce((a, b) => (later[b]! < later[a]! ? b : a));

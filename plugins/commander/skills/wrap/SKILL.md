@@ -369,8 +369,9 @@ the task database. Add the rest to the day's file,
   such as why a client's value is low today.
 - `wrap.tomorrow`: what to prepare for the next working day, one sentence
   each, most important first.
-- `standup.promiseKept`: when the script's answer is `Unclear`, read the
-  evidence and set Yes, No or Partial with one line.
+- `wrap.promiseKept`: when the script's answer is `Unclear`, read the
+  evidence and set `answer` to Yes, No or Partial and `evidence` to one
+  line. The page shows this field.
 
 Finance comes from the Admin session as a JSON file, at the path
 `adminPack` in `~/.claude/commander/day.json`. When the `.json` is not

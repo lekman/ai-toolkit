@@ -46,6 +46,8 @@ export const home = () =>
 export interface Config extends DayConfig {
   /** The name writes to the task database are made under. */
   by: string;
+  /** Clients whose tasks the wrap and the brief leave alone, by id or name. */
+  skipClients?: string[];
   /** The client the operator's own work belongs to. */
   homeClientId?: string;
   /** The Herdr machine whose browser opens the page, for --open. */
@@ -200,6 +202,42 @@ interface ReportTask {
 }
 export interface Report {
   clients: { id: string; name: string; tasks: ReportTask[] }[];
+  /** Searches the server cut short. When it has entries, the report misses tasks. */
+  incomplete?: unknown[];
+}
+
+/** Whether a report misses tasks because a search behind it was cut short. */
+export const cutShort = (found: Report) => !!found.incomplete?.length;
+
+/** The warnings planner prints with a day's calendar, such as a feed that failed. */
+export const calendarWarnings = (text: string | null) =>
+  (text ?? "")
+    .split("\n")
+    .filter((line) => line.trim().startsWith("⚠"))
+    .map((line) => `Calendar: ${line.trim().replace(/^⚠\s*/, "")}`);
+
+/**
+ * The clients the commander leaves alone: `out_of_scope_clients` in the
+ * roster and `skipClients` in the config, in lower case. An entry is a
+ * client's id or its name.
+ */
+export function outOfScope(config: Config): Set<string> {
+  const out = new Set((config.skipClients ?? []).map((c) => c.toLowerCase()));
+  try {
+    const roster = JSON.parse(
+      readFileSync(
+        process.env.COMMANDER_ROSTER ??
+          join(homedir(), ".claude", "commander.json"),
+        "utf8",
+      ),
+    ) as { out_of_scope_clients?: unknown };
+    if (Array.isArray(roster.out_of_scope_clients))
+      for (const c of roster.out_of_scope_clients)
+        if (typeof c === "string") out.add(c.toLowerCase());
+  } catch {
+    // No roster: only the config's list applies.
+  }
+  return out;
 }
 
 export const report = (from: string, to = from) =>
@@ -249,7 +287,8 @@ export const show = (id: string) =>
 /** Move an open item to a day, under the commander's name. */
 export function move(id: string, day: string, by: string): void {
   const [command, prefix] = tasksCommand();
-  if (!/^[A-Za-z0-9]+$/.test(id)) throw new Error(`Not a task id: "${id}".`);
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(id))
+    throw new Error(`Not a task id: "${id}".`);
   const result = run(command, [
     ...prefix,
     "--by",
@@ -443,9 +482,14 @@ export function readAdminPack(
   const path = tilde(config.adminPack.replaceAll("{date}", date));
   // A vault that does not sync .json carries the same pack in a note beside it.
   for (const candidate of [path, path.replace(/\.json$/, ".md")]) {
-    if (!existsSync(candidate)) continue;
-    const pack = parsePack(readFileSync(candidate, "utf8"));
-    if (pack) return pack;
+    // A path that cannot be read, such as a folder, counts as no pack.
+    try {
+      if (!existsSync(candidate)) continue;
+      const pack = parsePack(readFileSync(candidate, "utf8"));
+      if (pack) return pack;
+    } catch {
+      continue;
+    }
   }
   return null;
 }

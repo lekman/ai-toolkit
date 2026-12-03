@@ -156,6 +156,8 @@ describe("capacity", () => {
     expect(load(14, u, 0, 8).verdict).toBe("full");
     expect(load(5, u, 0, 8).verdict).toBe("room");
     expect(load(5, null, 0, 8).verdict).toBe("unknown");
+    expect(load(0, u, 8, 8).verdict).toBe("room");
+    expect(load(3, u, 8, 8).verdict).toBe("overloaded");
   });
 
   it("shrinks capacity by the hours in meetings", () => {
@@ -186,7 +188,12 @@ describe("plan", () => {
       "2026-12-09": 5,
     });
     const byId = Object.fromEntries(planned.map((p) => [p.id, p.moveTo]));
-    expect(byId).toEqual({ a: null, b: null, c: "2026-12-08", d: null });
+    expect(byId).toEqual({
+      a: null,
+      b: "2026-12-08",
+      c: "2026-12-08",
+      d: null,
+    });
   });
 
   it("moves nothing when capacity is unknown", () => {
@@ -198,7 +205,7 @@ describe("plan", () => {
   it("counts each client's kept effort against its contracted hours", () => {
     const planned = plan(ordered, 6, "2026-12-04");
     expect(clientLoad(planned, config, "2026-12-04")).toEqual([
-      { clientId: "acme", name: "Acme", items: 3, effort: 8, hours: 4 },
+      { clientId: "acme", name: "Acme", items: 2, effort: 5, hours: 4 },
       { clientId: "globex", name: "Globex", items: 0, effort: 0, hours: 8 },
     ]);
     expect(contractedHours(config, "2026-12-04")).toBe(12);

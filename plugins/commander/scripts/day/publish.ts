@@ -13,6 +13,7 @@ import {
   DEFAULT_PORT,
   type Entry,
   oneLine,
+  readEntries,
   serveArchive,
   stamp,
 } from "./archive.ts";
@@ -76,7 +77,11 @@ export function publishPage(input: {
   }
   if (input.how === "archive") {
     const dir = archiveDir(config);
-    const name = `${stamp(input.now ?? new Date(), config.timezone)}-${input.type}`;
+    const stamped = `${stamp(input.now ?? new Date(), config.timezone)}-${input.type}`;
+    // Two days rendered in the same minute must not share a folder.
+    const taken = readEntries(dir).find((e) => e.name === stamped);
+    const name =
+      taken && taken.date !== date ? `${stamped}-for-${date}` : stamped;
     const entries = addEntry(
       dir,
       { name, date, type: input.type, summary: oneLine(input.summary) },

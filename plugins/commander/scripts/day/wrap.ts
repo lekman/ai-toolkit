@@ -26,14 +26,17 @@ import { join } from "node:path";
 import {
   appendCapacity,
   calendarText,
+  calendarWarnings,
   checkedDay,
   type Config,
+  cutShort,
   doneIn,
   flag,
   home,
   look,
   move,
   openItems,
+  outOfScope,
   readAdminPack,
   readCapacity,
   readConfig,
@@ -82,6 +85,10 @@ export function wrapDay(
   const names = new Map<string, string>();
   const found = report(date);
   for (const client of found.clients) names.set(client.id, client.name);
+  if (cutShort(found))
+    warnings.push(
+      "The task report was cut short, so the done list, the capacity row and the promise check may miss tasks.",
+    );
 
   const done: WrapItem[] = doneIn(found)
     .filter((d) => d.on === date)
@@ -111,7 +118,15 @@ export function wrapDay(
         "More open items exist than one search returns; some were not looked at.",
       );
     const to = nextWorkingDay(date);
+    const skipped = outOfScope(config);
     for (const item of open.items) {
+      const clientName =
+        names.get(item.clientId) ?? config.clients[item.clientId]?.name ?? "";
+      if (
+        skipped.has(item.clientId.toLowerCase()) ||
+        skipped.has(clientName.toLowerCase())
+      )
+        continue;
       const base: WrapItem = {
         id: item.id,
         title: item.title,
@@ -146,8 +161,11 @@ export function wrapDay(
 
   const calendar = calendarText(date);
   if (calendar === null) warnings.push("The calendars could not be read.");
+  warnings.push(...calendarWarnings(calendar));
   const meetings = parseMeetings(calendar ?? "");
   const admin = readAdminPack(config, date);
+  if (config.adminPack && !admin && !options.catchUp)
+    warnings.push("No finance pack could be read for the day.");
   const logged = Number(admin?.hoursLogged);
   const row: CapacityRow = {
     date,
@@ -246,6 +264,11 @@ if (import.meta.main) {
   const open = flag("open") === true;
   try {
     if (process.argv[2] === "render") {
+      // Admin may have sent the pack after the wrap ran, so it is read again.
+      const stored = readDay(date);
+      const pack = readAdminPack(config, date);
+      if (stored.wrap && pack)
+        writeDay({ ...stored, wrap: { ...stored.wrap, admin: pack } });
       console.log(
         JSON.stringify(
           {

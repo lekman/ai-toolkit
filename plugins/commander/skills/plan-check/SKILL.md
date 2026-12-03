@@ -37,8 +37,9 @@ each client's plan.
 
 ## Step 1: Read Today's Client Groups
 
-Resolve the dashboard and today's heading the way `/planner:today` does
-(Steps 1 and 2 there), including promoting today out of the Tomorrow band.
+Resolve the dashboard from `~/.claude/obsidian.json` and find today's heading
+as [Finding Today](../../../obsidian/rules/dashboard-structure.md#finding-today) describes, including
+promoting today out of the Tomorrow band.
 Then list the `####` client groups under today's heading:
 
 ```bash

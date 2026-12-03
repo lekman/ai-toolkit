@@ -92,7 +92,7 @@ delegate, watch, and do not do the work.
 The commander session runs these, in this order:
 
 ```text
-/planner:today              # the day's plan from the dashboard
+/planner:today              # the day's plan from the task database
 /commander:plan-check       # send plan checks; run again to review replies
 /loop 10m /commander:nudge  # every 10 minutes: nudge idle workers that still have work
 ```

@@ -7,7 +7,11 @@ import { pathToFileURL } from "node:url";
 const SCRIPT = join(import.meta.dir, "ics-today.ts");
 
 /** Runs the script for a day over one made-up feed and gives what it printed. */
-function dayShape(date: string, events: string[]): string {
+function dayShape(
+  date: string,
+  events: string[],
+  timezone = "Europe/Stockholm",
+): string {
   const dir = mkdtempSync(join(tmpdir(), "ics-today-"));
   const feed = join(dir, "feed.ics");
   writeFileSync(
@@ -26,7 +30,7 @@ function dayShape(date: string, events: string[]): string {
   writeFileSync(
     config,
     JSON.stringify({
-      timezone: "Europe/Stockholm",
+      timezone,
       calendars: [{ name: "Acme", url: pathToFileURL(feed).href }],
     }),
   );
@@ -111,4 +115,44 @@ DTSTART;VALUE=DATE:20200302
 RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=1MO`,
   ]);
   expect(out).toContain("unsupported rule, check manually");
+});
+
+test("BYMONTHDAY with no BYMONTH is that day of every month", () => {
+  const monthly = `SUMMARY:Invoice run
+DTSTART;VALUE=DATE:20200115
+RRULE:FREQ=YEARLY;BYMONTHDAY=15`;
+  expect(dayShape("2026-02-15", [monthly])).toContain("Invoice run");
+  expect(dayShape("2026-02-16", [monthly])).toContain("  none");
+});
+
+test("COUNT is not used up by years that lack the date", () => {
+  const leap = `SUMMARY:Leap review
+DTSTART;VALUE=DATE:20200229
+RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29;COUNT=3`;
+  expect(dayShape("2024-02-29", [leap])).toContain("Leap review");
+  expect(dayShape("2028-02-29", [leap])).toContain("Leap review");
+  expect(dayShape("2032-02-29", [leap])).toContain("  none");
+});
+
+test("an all-day event keeps its date in a zone west of UTC", () => {
+  const west = "America/New_York";
+  const until = BIRTHDAY.replace("20300121T230000Z", "20300122");
+  expect(dayShape("2026-01-22", [until], west)).toContain("Robin's birthday");
+  expect(dayShape("2026-01-21", [until], west)).toContain("  none");
+  expect(dayShape("2030-01-22", [until], west)).toContain("Robin's birthday");
+  expect(dayShape("2031-01-22", [until], west)).toContain("  none");
+});
+
+test("a yearly event written in UTC keeps its UTC time", () => {
+  const out = dayShape(
+    "2021-03-28",
+    [
+      `SUMMARY:Sync
+DTSTART:20200328T093000Z
+DTEND:20200328T100000Z
+RRULE:FREQ=YEARLY`,
+    ],
+    "Europe/Berlin",
+  );
+  expect(out).toContain("11:30–12:00  Sync");
 });

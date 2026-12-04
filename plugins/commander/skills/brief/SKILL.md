@@ -84,6 +84,18 @@ on the `operator` named in `day.json`, over all clients, one row per ask.
 What blocks a worker comes first, then the oldest. Read it out before the
 order, because an answer there frees a worker.
 
+During the day the table also shows what has been decided. For each
+decision, first change the task as the decision says: complete it, drop it,
+move it to a later day, or take the block off it. An ask stays open while
+its task still waits on the operator today, whatever its log says. Then
+write the decision on the task's log as a note that starts with
+`Decision:`, and run `bun "$DAY/brief.ts" refresh --date <date>`. It reads the asks again, keeps the rest of the day's file, archives a new
+copy of the page and prints its link. Open asks stay on top. A decided ask
+moves below them with its words struck through, a status (done, dropped,
+moved to a day, or unblocked) and the decision as its comment. An ask added
+after the brief ran is marked new. The same rows are struck through in the
+order.
+
 ## Step 3: Add What the Numbers Do Not Show
 
 Skip this step in an unattended run. Otherwise read the printed JSON and

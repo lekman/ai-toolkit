@@ -38,7 +38,7 @@ import type {
   Usual,
 } from "./model.ts";
 import type { PrData } from "./prs.ts";
-import type { Cluster } from "./waiting.ts";
+import type { Ask, Cluster } from "./waiting.ts";
 import type { Trip, TripWeather } from "./weather.ts";
 
 export const home = () =>
@@ -361,8 +361,12 @@ export interface AdminAction {
 
 export interface BriefData {
   generatedAt: string;
-  /** What waits on the operator, one row per ask. */
+  /** What waited on the operator when the day's first brief ran, one row per ask. */
   waiting?: Cluster[];
+  /** The same asks and those added since, each open or decided, as last read. */
+  asks?: Ask[];
+  /** When `asks` was last read, as "HH:MM UTC". */
+  asksAt?: string;
   load: Load;
   usual: Usual | null;
   planned: Planned[];

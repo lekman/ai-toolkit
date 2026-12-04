@@ -224,6 +224,128 @@ export function cluster(items: readonly Waiting[]): Cluster[] {
     );
 }
 
+/** Where an ask stands: still open, or decided in one of four ways. */
+export type AskStatus = "open" | "done" | "dropped" | "moved" | "unblocked";
+
+/** One task that waits or waited on the operator, with where it stands. */
+export interface Tracked extends Waiting {
+  status: AskStatus;
+  /** The day it was moved to, when the status is "moved". */
+  movedTo?: string;
+  /** What was decided, or the newest note on the task. */
+  comment?: string;
+}
+
+/** One row of the Decide table: an ask, where it stands and what was said about it. */
+export interface Ask extends Cluster {
+  status: AskStatus;
+  movedTo?: string;
+  comment?: string;
+  /** True when the ask was added after the brief ran. */
+  added?: boolean;
+}
+
+/**
+ * Where a task that waited on the operator stands on a day. The first rule
+ * that fits decides: done, dropped, scheduled after the day, no longer
+ * waiting on the operator, and otherwise open.
+ */
+export function statusOf(
+  task: { state: string; scheduledFor?: string | null },
+  day: string,
+  waits: boolean,
+): AskStatus {
+  if (task.state === "done") return "done";
+  if (task.state === "dropped") return "dropped";
+  if (task.scheduledFor && task.scheduledFor > day) return "moved";
+  return waits ? "open" : "unblocked";
+}
+
+const DECISION = /^Decision:\s*/i;
+
+/**
+ * The comment for an ask, from its task's log, oldest note first. The newest
+ * note that starts with "Decision:" is used, without those words. With none,
+ * the newest note is used. Notes that only name another session that raised
+ * the ask are passed over.
+ */
+export function commentOf(log: readonly { note?: string | null }[]): string {
+  const notes = log
+    .map((entry) => (entry.note ?? "").trim())
+    .filter((note) => note && !/^Also raised by /.test(note));
+  const decision = notes.findLast((note) => DECISION.test(note));
+  return (decision ?? notes.at(-1) ?? "").replace(DECISION, "");
+}
+
+/** Which decided status a row shows when its tasks differ. */
+const DECIDED: readonly AskStatus[] = ["done", "moved", "unblocked", "dropped"];
+
+/** One row from the tasks that make it up. The oldest task gives the title. */
+function rowOf(members: readonly Tracked[], added: boolean): Ask {
+  const [row] = cluster(members);
+  const status = members.some((m) => m.status === "open")
+    ? "open"
+    : DECIDED.find((s) => members.some((m) => m.status === s))!;
+  const same = members.filter((m) => m.status === status);
+  const movedTo = same
+    .map((m) => m.movedTo ?? "")
+    .sort()
+    .at(-1);
+  const comment =
+    same.find((m) => m.comment)?.comment ??
+    members.find((m) => m.comment)?.comment;
+  return {
+    ...row!,
+    clientIds: [...new Set(members.map((m) => m.clientId))],
+    raisedBy: [...new Set(members.flatMap((m) => m.raisedBy))],
+    blocking: members.some((m) => m.blocking),
+    ids: members.map((m) => m.id),
+    status,
+    ...(status === "moved" && movedTo ? { movedTo } : {}),
+    ...(comment ? { comment } : {}),
+    ...(added ? { added: true } : {}),
+  };
+}
+
+/**
+ * The rows of the Decide table. A row the brief started with keeps its
+ * tasks, and so does a row added by an earlier refresh, so a decided ask
+ * never takes in a new one that reads alike. Tasks in neither are new: the
+ * same asks among them are one row. A row is open while one of its tasks
+ * is. Open rows come first, then decided ones.
+ */
+export function asks(
+  items: readonly Tracked[],
+  atBrief: readonly (readonly string[])[],
+  earlier: readonly (readonly string[])[] = [],
+): Ask[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const used = new Set<string>();
+  const take = (ids: readonly string[]) => {
+    const members = ids
+      .filter((id) => !used.has(id))
+      .map((id) => byId.get(id))
+      .filter((m): m is Tracked => !!m);
+    for (const m of members) used.add(m.id);
+    return members;
+  };
+  const rows: Ask[] = [];
+  for (const ids of atBrief) {
+    const members = take(ids);
+    if (members.length) rows.push(rowOf(members, false));
+  }
+  for (const ids of earlier) {
+    const members = take(ids);
+    if (members.length) rows.push(rowOf(members, true));
+  }
+  for (const row of cluster(items.filter((item) => !used.has(item.id))))
+    rows.push(rowOf(take(row.ids), true));
+  return [
+    ...rows.filter((r) => r.status === "open"),
+    ...rows.filter((r) => r.status !== "open"),
+  ];
+}
+
 const BLOCKS =
   /\b(block(?:s|ed|ing)?|cannot (?:go on|continue|proceed|merge|finish)|can't (?:go on|continue|proceed|merge|finish)|waiting on you|until you)\b/i;
 

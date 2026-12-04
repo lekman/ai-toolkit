@@ -20,20 +20,23 @@ import { look } from "../../../plugins/commander/scripts/day/fixtures/shared.ts"
 import {
   renderBrief,
   renderEvening,
+  renderIndex,
 } from "../../../plugins/commander/scripts/day/render.ts";
-import { days } from "./variants.ts";
+import { archive, days } from "./variants.ts";
 
 const out = join(import.meta.dir, "..", ".generated");
 const files = join(out, "static", "pages");
 mkdirSync(files, { recursive: true });
 
-const pages: Record<string, string> = {};
-for (const [name, { day, kind }] of Object.entries(days)) {
-  const html =
+const pages: Record<string, string> = {
+  index: renderIndex(archive, look),
+  indexEmpty: renderIndex([], look),
+};
+for (const [name, { day, kind }] of Object.entries(days))
+  pages[name] =
     kind === "brief" ? renderBrief(day, look) : renderEvening(day, look);
-  pages[name] = html;
+for (const [name, html] of Object.entries(pages))
   writeFileSync(join(files, `${name}.html`), html);
-}
 writeFileSync(join(out, "pages.json"), JSON.stringify(pages));
 console.log(
   `day-report-storybook: rendered ${Object.keys(pages).length} pages`,

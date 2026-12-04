@@ -16,9 +16,11 @@
  * - Multi-day events (travel!) count on every day they span, not just the
  *   start date. DTEND is exclusive for all-day events per RFC 5545.
  * - Recurring events (RRULE) occur on days that carry no VEVENT of their
- *   own. DAILY and WEEKLY rules (INTERVAL / BYDAY / UNTIL / COUNT, EXDATE)
- *   are expanded; anything else is surfaced as a "check manually" warning
- *   rather than silently dropped.
+ *   own. DAILY and WEEKLY rules (INTERVAL / BYDAY / UNTIL / COUNT, EXDATE),
+ *   MONTHLY rules on an nth weekday, and YEARLY rules on a day of a month
+ *   (BYMONTH / BYMONTHDAY, or the start's own date) are expanded; anything
+ *   else is surfaced as a "check manually" warning rather than silently
+ *   dropped.
  */
 
 import { readFileSync } from "node:fs";
@@ -293,6 +295,76 @@ const occurrenceOn = (
         zoneOffset(zone, targetDate) +
         clockMs,
     );
+  }
+
+  if (freq === "YEARLY") {
+    const known = new Set([
+      "BYMONTH",
+      "BYMONTHDAY",
+      "COUNT",
+      "FREQ",
+      "INTERVAL",
+      "UNTIL",
+      "WKST",
+    ]);
+    if (Object.keys(event.rrule).some((part) => !known.has(part)))
+      return "unsupported";
+    // With no BYMONTH or BYMONTHDAY the series keeps the start's own date.
+    const [startYear, startMonth, startDay] = (
+      event.allDay
+        ? event.start.toISOString().slice(0, 10)
+        : localDate(event.start)
+    )
+      .split("-")
+      .map(Number) as [number, number, number];
+    const months = (event.rrule["BYMONTH"] ?? String(startMonth))
+      .split(",")
+      .map(Number);
+    const monthDays = (event.rrule["BYMONTHDAY"] ?? String(startDay))
+      .split(",")
+      .map(Number);
+    const whole = (value: number, most: number) =>
+      Number.isInteger(value) && value >= 1 && value <= most;
+    if (
+      !months.every((month) => whole(month, 12)) ||
+      !monthDays.every((day) => whole(day, 31)) ||
+      !whole(interval, 1000)
+    )
+      return "unsupported";
+    // COUNT is counted in years, which is right only for one date a year.
+    if (count !== Infinity && months.length * monthDays.length > 1)
+      return "unsupported";
+    const targetYear = Number(target.slice(0, 4));
+    // The year before is looked at too, for an event that runs over New Year.
+    for (const year of [targetYear - 1, targetYear]) {
+      const years = year - startYear;
+      if (years < 0 || years % interval !== 0) continue;
+      if (years / interval >= count) continue;
+      for (const month of months) {
+        for (const day of monthDays) {
+          const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+          const midnight = new Date(`${iso}T00:00:00Z`);
+          // A date the year does not have, such as 29 February, is skipped.
+          if (midnight.toISOString().slice(0, 10) !== iso) continue;
+          const naive = new Date(`${iso}T${localTime(event.start)}:00Z`);
+          const start = event.allDay
+            ? midnight
+            : new Date(naive.getTime() - zoneOffset(zone, naive));
+          if (start.getTime() < event.start.getTime()) continue;
+          // Outlook writes UNTIL as local midnight in UTC, so days are compared for all-day events.
+          if (
+            until &&
+            (event.allDay
+              ? iso > localDate(until)
+              : start.getTime() > until.getTime())
+          )
+            continue;
+          if (event.exdates.has(iso.replaceAll("-", ""))) continue;
+          if (spans(start)) return start;
+        }
+      }
+    }
+    return null;
   }
 
   if (freq !== "DAILY" && freq !== "WEEKLY") return "unsupported";

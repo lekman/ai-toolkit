@@ -13,6 +13,7 @@ import {
   repoClients,
   stacks,
   stage,
+  teamReviewOwners,
   waitsOn,
 } from "./prs.ts";
 import { briefPrs, eveningPrs, prPointer, prTiles } from "./render-prs.ts";
@@ -261,8 +262,15 @@ describe("readPrs", () => {
   const run: Gh = (args, token) => {
     calls.push([...args, token ?? ""]);
     if (args[0] === "auth") return "token-for-test\n";
-    if (args[0] === "search" && args.includes("--review-requested"))
+    if (args[0] === "search" && args.includes("user-review-requested:@me"))
       return JSON.stringify([found(5, "globex/tools")]);
+    if (args[0] === "search" && args.includes("--review-requested"))
+      return JSON.stringify([
+        found(5, "globex/tools"),
+        found(7, "acme/web-portal"),
+        found(8, "globex/tools"),
+        found(9, "nobody/notes"),
+      ]);
     if (args[0] === "search" && args.includes("--merged"))
       return JSON.stringify([found(6)]);
     if (args[0] === "search") return JSON.stringify([found(1), found(2)]);
@@ -304,6 +312,9 @@ describe("readPrs", () => {
     expect(got.open[0]!.reviewers).toEqual(["sam"]);
     expect(got.open[1]!.merge).toBe("UNKNOWN");
     expect(got.asked[0]!.client).toBe("Globex");
+    // 5 is asked by name. 7 and 9 reach a team in owners the account lists.
+    // 8 reaches a team in an owner it does not list, so it is left out.
+    expect(got.asked.map((a) => a.number)).toEqual([5, 7, 9]);
     expect(got.merged).toHaveLength(1);
     expect(got.clientOrder).toEqual(["Globex", "Acme"]);
     expect(
@@ -319,6 +330,40 @@ describe("readPrs", () => {
   test("an owner with no client set takes the client of the same name", () => {
     const got = readPrs("2026-03-03", config, [], run, null)!;
     expect(got.asked[0]!.client).toBe("Globex");
+  });
+
+  test("with no gh-events config every review request counts", () => {
+    const got = readPrs("2026-03-03", config, [], run, null)!;
+    expect(got.asked.map((a) => a.number)).toEqual([5, 7, 8, 9]);
+  });
+
+  test("an owner set to named counts only reviews asked by name", () => {
+    const named = {
+      accounts: [
+        {
+          login: "sam-dev",
+          owners: [
+            { name: "Acme", reviews: "named" },
+            { name: "nobody", reviews: "teams" },
+          ],
+        },
+      ],
+    };
+    expect(teamReviewOwners(named, "sam-dev")).toEqual(new Set(["nobody"]));
+    expect(teamReviewOwners(named, "kim-dev")).toBeNull();
+    const got = readPrs("2026-03-03", config, [], run, named)!;
+    expect(got.asked.map((a) => a.number)).toEqual([5, 9]);
+    // With every owner set to named, the search that includes teams is not run.
+    calls.length = 0;
+    const none = {
+      accounts: [
+        { login: "sam-dev", owners: [{ name: "Acme", reviews: "named" }] },
+      ],
+    };
+    expect(
+      readPrs("2026-03-03", config, [], run, none)!.asked.map((a) => a.number),
+    ).toEqual([5]);
+    expect(calls.some((c) => c.includes("--review-requested"))).toBe(false);
   });
 
   test("a failed search gives nothing and a warning", () => {

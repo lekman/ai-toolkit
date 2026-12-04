@@ -263,3 +263,31 @@ export function repoClients(
     if (typeof id === "string") map.set(key.toLowerCase(), id);
   return map;
 }
+
+/**
+ * The owners in which a review asked of one of an account's teams counts,
+ * in lower case, or null when there is no account to look up. They are the
+ * owners the gh-events config lists for the account, without those set to
+ * `"reviews": "named"`. In any other owner the account can see, only a
+ * review asked of the operator by name counts.
+ */
+export function teamReviewOwners(
+  ghEvents: unknown,
+  login: string | undefined,
+): Set<string> | null {
+  const accounts = (ghEvents as { accounts?: unknown } | null)?.accounts;
+  const account = (Array.isArray(accounts) ? accounts : []).find(
+    (a) => login && (a as { login?: unknown } | null)?.login === login,
+  ) as { owners?: unknown } | undefined;
+  if (!account) return null;
+  const out = new Set<string>();
+  for (const owner of Array.isArray(account.owners) ? account.owners : []) {
+    const { name, reviews } = (owner ?? {}) as {
+      name?: unknown;
+      reviews?: unknown;
+    };
+    if (typeof name === "string" && reviews !== "named")
+      out.add(name.toLowerCase());
+  }
+  return out;
+}

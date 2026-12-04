@@ -167,6 +167,44 @@ describe("the evening page", () => {
     expect(html).toContain("No finance pack");
   });
 
+  it("puts the work tiles and the money tiles in two rows", () => {
+    const hero = (html: string) =>
+      html.slice(
+        html.indexOf('<header class="hero">'),
+        html.indexOf("</header>"),
+      );
+    const money = [
+      "Bank",
+      "Equity release",
+      "December forecast",
+      "Open invoices",
+      "Owed to you",
+    ];
+    const both = hero(
+      renderEvening(
+        {
+          ...evening,
+          wrap: {
+            ...evening.wrap!,
+            admin: { tiles: money.map((k) => ({ k, v: "100", s: "made up" })) },
+          },
+        },
+        look,
+      ),
+    );
+    const rows = both.split('<div class="tiles"').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toStartWith(' style="--cols:4">');
+    expect(rows[0]).toContain("Tasks done");
+    expect(rows[0]).not.toContain("Bank");
+    expect(rows[1]).toStartWith(' style="--cols:5">');
+    expect(rows[1].split('class="tile"')).toHaveLength(6);
+    expect(rows[1]).toContain("Owed to you");
+
+    const workOnly = hero(renderEvening(evening, look));
+    expect(workOnly.split('<div class="tiles"')).toHaveLength(2);
+  });
+
   it("draws the finance pack when there is one", () => {
     const html = renderEvening(
       {

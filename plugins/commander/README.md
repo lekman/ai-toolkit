@@ -233,6 +233,12 @@ Start now. | Wait for <operator>.
   sends it later.
 - **No relays.** The commander sends to every session itself and keeps one
   ledger row per handoff. It never asks a worker to pass work on.
+- **Found by name.** [scripts/find-session.sh](scripts/find-session.sh)
+  finds a session's terminal by its Claude name (`--name`), not by its Herdr
+  space. A session started from another session's terminal lands in that
+  session's space, so the space can name the wrong session. When the
+  commander starts or resumes a worker, it uses `hc run --no-parent` with a
+  `where` label for the worker's own space.
 - **Not done already.** Before it routes a change to a repository, the
   commander checks that repository's pull requests merged in the last day,
   and the open ones.

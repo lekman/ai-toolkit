@@ -64,18 +64,24 @@ gh pr list --repo <owner/repo> --state open --limit 200 --json number,title,url,
 
 Herdr is the channel from agent to agent, because a paste into the
 session's terminal arrives as a turn and needs no relay. Find the owner's
-terminal by its tab name, then by its space name:
+terminal by its Claude name, the `--name` it was started with:
 
 ```bash
-hc ls | jq -r --arg n "<name>" '
-  [.terminals[] | select(.agent == "claude-code") | {address, where, status, tab: (.where | split(" / ")[1]), space: (.where | split(" / ")[0])}]
-  | (map(select(.tab == $n)) | if length > 0 then . else empty end) // (map(select(.space == $n)))
-  | .[] | [.address, .status] | @tsv'
+$(ls -d ~/.claude/plugins/cache/*/commander/*/scripts | sort -V | tail -1)/find-session.sh "<name>"
 ```
+
+It prints one line per match, `<address><TAB><status>`, and reads the name
+from the command each Claude terminal runs, or from the terminal title when
+there is no `--name`. Never match on the Herdr space or tab. A session
+started from another session's terminal lands in that session's space, so a
+worker started from the commander's terminal shows as
+`Commander / Commander` and would read as a second commander.
 
 - **One terminal** → continue. Send through Herdr in Step 5.
 - **Two or more** → a naming fault. Send through the relay in Step 5, and
   report the duplicate to the operator.
+- **Exit code 3** → a terminal could not be read, so the lookup is
+  incomplete. Send through the relay in Step 5.
 - **None, or no Herdr** → call `ListAgents` and find the exact name. A listed
   session gets the message through the relay in Step 5.
 
@@ -88,14 +94,29 @@ If neither Herdr nor `ListAgents` finds the session:
 
 ### Step 2a: Start Command
 
-Start it in a Herdr terminal, with a tab named after the session:
+Start it in a Herdr terminal of its own, in its own space:
 
 ```bash
-cd <cwd> && claude --name "<name>" --remote-control "<name>"
+hc run [--on <machine>] --bg --keep --no-parent --outlive-parent --no-notify \
+  --label "where=<space> / <name>" --cwd <cwd> \
+  zsh -lc 'env -u CLAUDE_CODE_CHILD_SESSION claude --name "<name>" --remote-control "<name>"'
 ```
 
-`--remote-control` makes the session reachable from other machines. The name
-must match the roster exactly, because the name is the message address.
+- **To resume** a session, add `--resume <session id>` after the name.
+- **`--no-parent`** keeps the worker out of the terminal it was started from.
+  Without it, a worker that the commander starts gets the commander's
+  terminal as its parent, lands in the commander's space, and ends when the
+  commander's program ends.
+- **The `where` label** names the worker's own space and tab, so `hc ls`
+  shows where it belongs. `<space>` is the agent's `space` in the roster,
+  then its `client`, then its name.
+- **`--remote-control`** makes the session reachable from other machines.
+  The name must match the roster exactly, because the name is the message
+  address.
+
+Give this command to the operator as a To do item, unless the operator asked
+the commander to start or resume the session. Then run it, and check with
+`find-session.sh` that the session is up.
 
 ## Step 3: Check the Day Plan
 

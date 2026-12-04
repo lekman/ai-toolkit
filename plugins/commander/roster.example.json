@@ -12,6 +12,7 @@
     {
       "name": "Acme",
       "client": "Acme",
+      "space": "Acme",
       "machine": "server",
       "always_on": true,
       "cwd": "~/Repo/acme",

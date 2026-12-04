@@ -10,7 +10,8 @@
     "build": "bun run pages && storybook build -o storybook-static --quiet",
     "pictures": "bun scripts/pictures.system.ts",
     "typecheck": "bun run pages && bun --bun tsc --noEmit",
-    "check": "bun run typecheck"
+    "test": "bun test",
+    "check": "bun run typecheck && bun test"
   },
   "devDependencies": {
     "@storybook/html-vite": "^11.0.2",

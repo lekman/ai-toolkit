@@ -665,19 +665,42 @@ describe("asks through the day", () => {
     ]);
   });
 
-  it("warns and gives the rest when a morning task cannot be read", () => {
-    const warnings: string[] = [];
-    const rows = trackedAsks(
+  it("keeps a row as it was when its task cannot be read", () => {
+    const first = trackedAsks(
       "Sam",
       "2026-12-04",
-      [...morning, { ...morning[0]!, ids: ["gone"] }],
+      morning,
       [],
-      warnings,
+      [],
       db(stored),
       ["acme"],
     )!;
-    expect(rows).toHaveLength(6);
-    expect(warnings[0]).toContain("could not be read");
+    // The new ask is done, and both it and a morning ask cannot be read this time.
+    const broken = db(stored.filter((t) => t.id !== "f" && t.id !== "b"));
+    const warnings: string[] = [];
+    const second = trackedAsks(
+      "Sam",
+      "2026-12-04",
+      morning,
+      first,
+      warnings,
+      broken,
+      ["acme"],
+    )!;
+    expect(second.map((r) => [r.ids[0], r.status, !!r.added])).toEqual([
+      ["a", "open", false],
+      ["f", "open", true],
+      ["c", "moved", false],
+      ["d", "dropped", false],
+      ["e", "unblocked", false],
+      ["b", "done", false],
+    ]);
+    expect(warnings).toHaveLength(2);
+    // With no earlier refresh, a morning ask that cannot be read shows as open.
+    const fresh = trackedAsks("Sam", "2026-12-04", morning, [], [], broken, [
+      "acme",
+    ])!;
+    expect(fresh.find((r) => r.ids[0] === "b")!.status).toBe("open");
   });
 
   it("strikes decided asks through, on the table and in the order", () => {

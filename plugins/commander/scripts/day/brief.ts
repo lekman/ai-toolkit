@@ -421,14 +421,17 @@ if (import.meta.main) {
         console.error(warnings.join("\n"));
         process.exit(1);
       }
+      // The day's file is read again, so a stand-up confirmed meanwhile is kept.
+      const now = readDay(date);
+      const stored = now.brief ?? day.brief;
       writeDay({
-        ...day,
+        ...now,
         brief: {
-          ...day.brief,
-          waiting: day.brief.waiting ?? [],
+          ...stored,
+          waiting: stored.waiting ?? [],
           asks,
           asksAt: clock(),
-          warnings: [...new Set([...day.brief.warnings, ...warnings])],
+          warnings: [...new Set([...stored.warnings, ...warnings])],
         },
       });
       const stillOpen = asks.filter((a) => a.status === "open").length;

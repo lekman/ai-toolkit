@@ -163,6 +163,7 @@ export function readTracked(
   clientIds: readonly (string | undefined)[],
   db: Database = database,
   warnings: string[] = [],
+  unread: string[] = [],
 ): Tracked[] {
   const out = new Map<string, Tracked>();
   const read = (id: string, always: boolean) => {
@@ -183,8 +184,9 @@ export function readTracked(
     try {
       read(id, true);
     } catch (error) {
+      unread.push(id);
       warnings.push(
-        `An ask from earlier today could not be read: ${(error as Error).message}`,
+        `An ask from earlier today could not be read, so its row is as it was: ${(error as Error).message}`,
       );
     }
   }
@@ -272,8 +274,9 @@ export function waitingClusters(
 /**
  * The Decide table's rows on a day. `atBrief` is the list the day's brief
  * started with, and `earlier` the rows of the last refresh, so an ask added
- * and decided during the day stays on the page. Gives nothing, with a
- * warning, when the database cannot be read.
+ * and decided during the day stays on the page. A row with a task that
+ * cannot be read stays as it was, so the next refresh reads it again. Gives
+ * nothing, with a warning, when the database cannot be read.
  */
 export function trackedAsks(
   operator: string,
@@ -289,7 +292,8 @@ export function trackedAsks(
       clientIds ?? tasks<{ id: string }[]>(["clients"]).map((c) => c.id);
     const groups = atBrief.map((row) => row.ids);
     const added = earlier.filter((row) => row.added).map((row) => row.ids);
-    return asks(
+    const unread: string[] = [];
+    let rows = asks(
       readTracked(
         operator,
         day,
@@ -297,10 +301,28 @@ export function trackedAsks(
         clients,
         db,
         warnings,
+        unread,
       ),
       groups,
       added,
     );
+    const before: Ask[] = [
+      ...earlier,
+      ...atBrief.map((row) => ({ ...row, status: "open" as const })),
+    ];
+    for (const id of unread) {
+      if (rows.some((row) => row.ids.includes(id))) continue;
+      const kept = before.find((row) => row.ids.includes(id));
+      if (!kept) continue;
+      rows = [
+        ...rows.filter((row) => !row.ids.some((i) => kept.ids.includes(i))),
+        kept,
+      ];
+    }
+    return [
+      ...rows.filter((row) => row.status === "open"),
+      ...rows.filter((row) => row.status !== "open"),
+    ];
   } catch (error) {
     warnings.push(
       `What waits on ${operator} could not be read again: ${(error as Error).message}`,

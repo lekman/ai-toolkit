@@ -289,6 +289,48 @@ task whose `blockedOn.waitingFor` is the operator's name.
 - `TODO_TASKS=off` turns the recording off for a session. What it did, and
   why it skipped a reply, is in `~/.claude/commander/todo-tasks.log`.
 
+### Pull Requests and the Calendar on the Day Pages
+
+Both day pages have a **Pull requests** tab. The scripts read it from `gh`:
+the operator's open pull requests, the reviews asked of them and what merged
+on the day. Each open pull request gets one stage, by the first rule that
+fits: draft; fix (a failed check or a merge conflict); approved; in review
+(a reviewer is asked or a review is required); checks (still running); no
+reviewer. A pull request whose base branch is another open pull request's
+branch sits above it in a stack, and says which one below it holds it up.
+
+- The wrap shows every open pull request per client, stacks bottom first.
+- The brief shows what to do: the stack bottoms that hold up the most
+  approved pull requests, what can merge now, and what needs a fix.
+
+A repository's client comes from the
+[gh-events](../../packages/gh-events/README.md) config
+(`~/.config/gh-events/config.json`), when there is one, and from
+`repoClients` in `day.json`, which wins. An owner with neither takes the
+client whose id or name equals the owner's name, or is shown under its own
+name. When the gh-events config names several GitHub accounts, each is read
+with its own `gh` login. `COMMANDER_PRS=off` skips the reading.
+
+The meetings are drawn as a calendar column from 07:00 to 18:00. Meetings
+that overlap sit side by side, with a clash line above the day. The wrap
+shows today and the next working day. The brief shows the day ahead and its
+free blocks. A calendar takes the colour of the client whose name it
+carries: the client's `colour` in `day.json`, or one picked by its `rank`.
+
+The meetings come from the ICS feeds in `~/.claude/calendars.json`, read
+by planner's `ics-today.ts`, so a script can read them with no model and no
+connector. To add a calendar, publish it as an ICS address and add
+`{ "name": "<client name>", "url": "<address>" }` to that file:
+
+- **Outlook (Microsoft 365)**: Outlook on the web, Settings, Calendar,
+  Shared calendars, Publish a calendar. Pick the calendar and "Can view all
+  details", publish, and copy the ICS link.
+- **Google Calendar**: Settings, the calendar under "Settings for my
+  calendars", Integrate calendar, "Secret address in iCal format".
+
+Both addresses let anyone who has them read the calendar. Keep them in
+`calendars.json` only, never in a repository or on a page.
+
 ## Files
 
 - `~/.claude/commander/todo-tasks.log`: what the to-do recorder added,

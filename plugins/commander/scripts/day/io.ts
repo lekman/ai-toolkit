@@ -37,6 +37,7 @@ import type {
   Standup,
   Usual,
 } from "./model.ts";
+import type { PrData } from "./prs.ts";
 import type { Cluster } from "./waiting.ts";
 import type { Trip, TripWeather } from "./weather.ts";
 
@@ -51,6 +52,8 @@ export interface Config extends DayConfig {
   skipClients?: string[];
   /** The operator's name, as tasks that wait on them are marked. Without it the waiting list is off. */
   operator?: string;
+  /** A client id for a repository ("owner/name") or an owner, where the gh-events config has none. */
+  repoClients?: Record<string, string>;
   /** The client the operator's own work belongs to. */
   homeClientId?: string;
   /** The Herdr machine whose browser opens the page, for --open. */
@@ -372,6 +375,10 @@ export interface BriefData {
   }[];
   meetings: Meeting[];
   meetingHours: number;
+  /** A colour for each calendar name in the agenda. */
+  calendarColours?: Record<string, string>;
+  /** The operator's pull requests, as GitHub had them when the brief ran. */
+  prs?: PrData;
   /** Trips in the next four weeks, with weather. */
   travel?: TripWeather[];
   /** What the operator must act on in the accounts, one line each. No figures beyond these. */
@@ -407,6 +414,12 @@ export interface WrapData {
   held: (WrapItem & { claimedBy: string })[];
   row: CapacityRow;
   meetings: Meeting[];
+  /** The next working day's meetings, shown beside today's. */
+  nextDay?: { date: string; meetings: Meeting[] };
+  /** A colour for each calendar name in the agenda. */
+  calendarColours?: Record<string, string>;
+  /** The operator's pull requests, as GitHub had them when the wrap ran. */
+  prs?: PrData;
   promiseKept: Standup["promiseKept"] | null;
   /** Trips in the next four weeks, with weather. */
   travel?: TripWeather[];

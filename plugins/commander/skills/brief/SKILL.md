@@ -109,8 +109,14 @@ Then render again:
 bun "$DAY/brief.ts" render --date <date> --open
 ```
 
-The page has four tabs. **Decide** comes first and holds the verdict, the
-order and the proposed moves. **Today** holds meetings and trips.
+The page has five tabs. **Decide** comes first and holds the verdict, the
+order and the proposed moves, with one line that points to the pull
+requests. **Today** holds the day's agenda as a calendar column, with free
+blocks of an hour or more between 08:00 and 17:00, and trips. A clash
+between two meetings shows above the day and as a note on Decide.
+**Pull requests** holds only what needs an act from the operator: the
+bottom of each stack that holds up approved pull requests, what can merge
+now, what fails or conflicts, and the reviews others ask for.
 **Stand-up** holds the draft. **Admin actions** lists only what the
 operator must act on in the accounts, one line each: expenses to pay back,
 overdue invoices to chase, bills due, bank transactions not yet explained

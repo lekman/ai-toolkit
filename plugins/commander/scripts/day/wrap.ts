@@ -1,4 +1,8 @@
 #!/usr/bin/env bun
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 /**
  * wrap — the scripted part of /commander:wrap: what was done on a day, what
  * moves to the next working day, the day's row in the capacity log, and the
@@ -19,10 +23,9 @@
  * It prints one JSON object: the day, the counts, the page's folder and its
  * share link. Exit codes: 0 done; 1 the task database could not be read.
  */
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import type { Meeting } from "./model.ts";
 
+import { calendarColours } from "./agenda.ts";
 import {
   appendCapacity,
   calendarText,
@@ -61,10 +64,34 @@ import {
   valuePoints,
   weekday,
 } from "./model.ts";
+import { readPrs } from "./prs-io.ts";
 import { publishPage } from "./publish.ts";
 import { renderEvening } from "./render.ts";
 import { operatorOf, waitingClusters } from "./waiting-io.ts";
 import { travel } from "./weather.ts";
+
+const prsOf = (prs: ReturnType<typeof readPrs>) => (prs ? { prs } : {});
+
+/** The next working day's meetings and a colour for each calendar, for the agenda. */
+function agendaOf(
+  date: string,
+  config: Config,
+  meetings: readonly Meeting[],
+  warnings: string[],
+): Pick<WrapData, "nextDay" | "calendarColours"> {
+  const next = nextWorkingDay(date);
+  const text = calendarText(next);
+  if (text === null)
+    warnings.push("The next working day's calendars could not be read.");
+  const ahead = parseMeetings(text ?? "");
+  return {
+    ...(text === null ? {} : { nextDay: { date: next, meetings: ahead } }),
+    calendarColours: calendarColours(
+      [...meetings, ...ahead].map((m) => m.calendar),
+      config.clients,
+    ),
+  };
+}
 
 export interface WrapOptions {
   /** Move nothing and write nothing outside `root`. */
@@ -196,6 +223,8 @@ export function wrapDay(
     held,
     row,
     meetings,
+    ...(options.catchUp ? {} : agendaOf(date, config, meetings, warnings)),
+    ...(options.catchUp ? {} : prsOf(readPrs(date, config, warnings))),
     promiseKept: day.standup
       ? promiseKept(
           day.standup.promises,
@@ -279,8 +308,26 @@ if (import.meta.main) {
       // Admin may have sent the pack after the wrap ran, so it is read again.
       const stored = readDay(date);
       const pack = readAdminPack(config, date);
-      if (stored.wrap && pack)
-        writeDay({ ...stored, wrap: { ...stored.wrap, admin: pack } });
+      if (stored.wrap) {
+        // A wrap written before the page had pull requests or an agenda gets them now.
+        const late: string[] = [];
+        const added = {
+          ...(pack ? { admin: pack } : {}),
+          ...(stored.wrap.nextDay
+            ? {}
+            : agendaOf(date, config, stored.wrap.meetings, late)),
+          ...(stored.wrap.prs ? {} : prsOf(readPrs(date, config, late))),
+        };
+        if (Object.keys(added).length)
+          writeDay({
+            ...stored,
+            wrap: {
+              ...stored.wrap,
+              ...added,
+              warnings: [...new Set([...stored.wrap.warnings, ...late])],
+            },
+          });
+      }
       console.log(
         JSON.stringify(
           {

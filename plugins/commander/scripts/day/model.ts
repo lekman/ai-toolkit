@@ -37,6 +37,8 @@ export interface ClientRule {
   until?: string;
   /** Lower comes first when two items score the same. */
   rank?: number;
+  /** The client's colour in the calendar, such as "#5b9cff". Without it the rank picks one. */
+  colour?: string;
 }
 
 export interface DayConfig {

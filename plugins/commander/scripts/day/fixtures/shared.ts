@@ -106,6 +106,10 @@ export const prs: PrData = {
       base: "feat/change-41",
       pending: true,
     }),
+    pr("acme/app", 43, "Export as a PDF", "Acme", {
+      base: "feat/change-42",
+      review: "APPROVED",
+    }),
     pr("acme/infra", 7, "Lower the cache cost", "Acme", { failing: true }),
     pr("globex/portal", 118, "Show the audit log", "Globex", { draft: true }),
     pr("globex/portal", 119, "Filter the audit log by user", "Globex", {

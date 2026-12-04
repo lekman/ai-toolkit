@@ -6,6 +6,7 @@
  * Usage:
  *   bun brief.ts [--date YYYY-MM-DD] [--dry-run] [--no-share] [--open]
  *   bun brief.ts render --date YYYY-MM-DD        render the page again from the day's file
+ *   bun brief.ts refresh --date YYYY-MM-DD       read what waits on the operator again, then render
  *   bun brief.ts confirm --date YYYY-MM-DD [--intention TEXT] [--virtue V] [--promise TEXT]...
  *
  * A run first closes each past working day that has no row in the capacity
@@ -16,6 +17,11 @@
  *
  * --dry-run changes nothing in ~/.claude/commander and runs no catch-up
  * wrap. It writes the day's file and page under a temporary folder.
+ *
+ * `refresh` reads again which asks are open and which were decided since
+ * the brief ran, keeps the rest of the day's file as it is, and renders and
+ * archives the page. A decision is a note on the task's log that starts
+ * with "Decision:".
  *
  * `confirm` marks the stand-up as confirmed, with new words when given. A
  * promise given as text is tied to no task, so the evening's answer for it
@@ -74,7 +80,7 @@ import {
 import { readPrs } from "./prs-io.ts";
 import { publishPage } from "./publish.ts";
 import { renderBrief } from "./render.ts";
-import { operatorOf, waitingClusters } from "./waiting-io.ts";
+import { operatorOf, trackedAsks, waitingClusters } from "./waiting-io.ts";
 import { travel } from "./weather.ts";
 import { wrapDay } from "./wrap.ts";
 
@@ -105,6 +111,42 @@ export const noAmounts = (text: string) => text.replace(AMOUNT, "an amount");
 
 /** The pull requests as a field of the day's data, or no field when they could not be read. */
 const prsOf = (prs: ReturnType<typeof readPrs>) => (prs ? { prs } : {});
+
+/** The time now, as "HH:MM UTC". */
+const clock = () => `${new Date().toISOString().slice(11, 16)} UTC`;
+
+/**
+ * What waits on the operator, for the day's file. The day's first brief
+ * keeps the list it finds. A later brief or a refresh keeps that list and
+ * reads where each ask stands now, with the asks added since.
+ */
+export function waitingOf(
+  operator: string,
+  date: string,
+  earlier: Pick<BriefData, "waiting" | "asks" | "asksAt"> | undefined,
+  warnings: string[],
+): Pick<BriefData, "waiting" | "asks" | "asksAt"> {
+  if (!earlier?.waiting)
+    return { waiting: waitingClusters(operator, warnings) };
+  const asks = trackedAsks(
+    operator,
+    date,
+    earlier.waiting,
+    earlier.asks ?? [],
+    warnings,
+  );
+  if (asks)
+    return {
+      waiting: earlier.waiting,
+      asks,
+      asksAt: clock(),
+    };
+  return {
+    waiting: earlier.waiting,
+    ...(earlier.asks ? { asks: earlier.asks } : {}),
+    ...(earlier.asksAt ? { asksAt: earlier.asksAt } : {}),
+  };
+}
 
 /** The working day before a day. */
 function previousWorkingDay(date: string): string {
@@ -246,7 +288,7 @@ export function brief(
     travel: travel(config.trips, date),
     adminActions: [],
     ...(operatorOf(config)
-      ? { waiting: waitingClusters(operatorOf(config)!, warnings) }
+      ? waitingOf(operatorOf(config)!, date, readDay(date).brief, warnings)
       : {}),
     caughtUp,
     warnings,
@@ -347,6 +389,60 @@ if (import.meta.main) {
         JSON.stringify(
           {
             date,
+            ...publish(date, config, {
+              how: wantShare ? "archive" : "none",
+              open,
+            }),
+          },
+          null,
+          2,
+        ),
+      );
+    } else if (process.argv[2] === "refresh") {
+      const day = readDay(date);
+      const operator = operatorOf(config);
+      if (!day.brief || !operator) {
+        console.error(
+          day.brief
+            ? "No operator is set in the config, so there is no waiting list to refresh."
+            : `No brief is stored for ${date}. Run the brief first.`,
+        );
+        process.exit(2);
+      }
+      const warnings: string[] = [];
+      const asks = trackedAsks(
+        operator,
+        date,
+        day.brief.waiting ?? [],
+        day.brief.asks ?? [],
+        warnings,
+      );
+      if (!asks) {
+        console.error(warnings.join("\n"));
+        process.exit(1);
+      }
+      // The day's file is read again, so a stand-up confirmed meanwhile is kept.
+      const now = readDay(date);
+      const stored = now.brief ?? day.brief;
+      writeDay({
+        ...now,
+        brief: {
+          ...stored,
+          waiting: stored.waiting ?? [],
+          asks,
+          asksAt: clock(),
+          warnings: [...new Set([...stored.warnings, ...warnings])],
+        },
+      });
+      const stillOpen = asks.filter((a) => a.status === "open").length;
+      console.log(
+        JSON.stringify(
+          {
+            date,
+            open: stillOpen,
+            decided: asks.length - stillOpen,
+            added: asks.filter((a) => a.added).length,
+            warnings,
             ...publish(date, config, {
               how: wantShare ? "archive" : "none",
               open,

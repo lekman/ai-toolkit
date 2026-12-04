@@ -7,13 +7,18 @@ import type { Item } from "./model.ts";
  */
 import { type Config, tasks } from "./io.ts";
 import {
+  type Ask,
   askOf,
+  asks,
   blocks,
   type Cluster,
   cluster,
+  commentOf,
   sameAsk,
+  statusOf,
   titleOf,
   toDoItems,
+  type Tracked,
   type Waiting,
 } from "./waiting.ts";
 
@@ -27,7 +32,9 @@ export interface Full {
   blocked?: boolean | null;
   blockedOn?: { since?: string; waitingFor?: string } | null;
   createdAt?: string;
+  scheduledFor?: string | null;
   history?: { by?: string; at?: string }[];
+  /** Notes on the task, oldest first. */
   log?: { by?: string; note?: string }[];
 }
 
@@ -53,6 +60,11 @@ const sameName = (a: string | undefined | null, b: string) =>
 export function asWaiting(task: Full, operator: string): Waiting | null {
   if (!task.blocked || !sameName(task.blockedOn?.waitingFor, operator))
     return null;
+  return asItem(task);
+}
+
+/** A full task as a waiting item, whether or not it still waits. */
+function asItem(task: Full): Waiting {
   const full = IN_FULL.exec(task.summary ?? "")?.[1];
   return {
     id: task.id,
@@ -139,6 +151,56 @@ export function readWaiting(
   return [...out.values()];
 }
 
+/**
+ * The tasks behind the Decide table on a day: each open task that waits on
+ * the operator, and each task in `known` whatever its state, so one that was
+ * done, dropped or moved since is still read.
+ */
+export function readTracked(
+  operator: string,
+  day: string,
+  known: readonly string[],
+  clientIds: readonly (string | undefined)[],
+  db: Database = database,
+  warnings: string[] = [],
+  unread: string[] = [],
+): Tracked[] {
+  const out = new Map<string, Tracked>();
+  const read = (id: string, always: boolean) => {
+    if (out.has(id)) return;
+    const task = db.show(id);
+    const waits = asWaiting(task, operator) !== null;
+    if (!waits && !always) return;
+    const status = statusOf(task, day, waits);
+    const comment = commentOf(task.log ?? []);
+    out.set(id, {
+      ...asItem(task),
+      status,
+      ...(status === "moved" ? { movedTo: task.scheduledFor! } : {}),
+      ...(comment ? { comment } : {}),
+    });
+  };
+  for (const id of known) {
+    try {
+      read(id, true);
+    } catch (error) {
+      unread.push(id);
+      warnings.push(
+        `An ask from earlier today could not be read, so its row is as it was: ${(error as Error).message}`,
+      );
+    }
+  }
+  for (const clientId of clientIds) {
+    const found = db.search(clientId);
+    if (found.cut)
+      warnings.push(
+        `More open items exist for ${clientId ?? "all clients"} than one search returns, so some that wait on ${operator} may be missing.`,
+      );
+    for (const item of found.items) if (item.blocked) read(item.id, false);
+  }
+  return [...out.values()];
+}
+
 /** What happened to one to-do of a reply. */
 export interface Recorded {
   item: string;
@@ -206,5 +268,65 @@ export function waitingClusters(
       `What waits on ${operator} could not be read: ${(error as Error).message}`,
     );
     return [];
+  }
+}
+
+/**
+ * The Decide table's rows on a day. `atBrief` is the list the day's brief
+ * started with, and `earlier` the rows of the last refresh, so an ask added
+ * and decided during the day stays on the page. A row with a task that
+ * cannot be read stays as it was, so the next refresh reads it again. Gives
+ * nothing, with a warning, when the database cannot be read.
+ */
+export function trackedAsks(
+  operator: string,
+  day: string,
+  atBrief: readonly Cluster[],
+  earlier: readonly Ask[],
+  warnings: string[],
+  db: Database = database,
+  clientIds?: readonly string[],
+): Ask[] | undefined {
+  try {
+    const clients =
+      clientIds ?? tasks<{ id: string }[]>(["clients"]).map((c) => c.id);
+    const groups = atBrief.map((row) => row.ids);
+    const added = earlier.filter((row) => row.added).map((row) => row.ids);
+    const unread: string[] = [];
+    let rows = asks(
+      readTracked(
+        operator,
+        day,
+        [...new Set([...groups, ...added].flat())],
+        clients,
+        db,
+        warnings,
+        unread,
+      ),
+      groups,
+      added,
+    );
+    const before: Ask[] = [
+      ...earlier,
+      ...atBrief.map((row) => ({ ...row, status: "open" as const })),
+    ];
+    for (const id of unread) {
+      if (rows.some((row) => row.ids.includes(id))) continue;
+      const kept = before.find((row) => row.ids.includes(id));
+      if (!kept) continue;
+      rows = [
+        ...rows.filter((row) => !row.ids.some((i) => kept.ids.includes(i))),
+        kept,
+      ];
+    }
+    return [
+      ...rows.filter((row) => row.status === "open"),
+      ...rows.filter((row) => row.status !== "open"),
+    ];
+  } catch (error) {
+    warnings.push(
+      `What waits on ${operator} could not be read again: ${(error as Error).message}`,
+    );
+    return undefined;
   }
 }

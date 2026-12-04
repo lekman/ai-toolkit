@@ -79,6 +79,10 @@ The script does these in order:
 It prints one JSON object with the verdict, the order, the warnings and the
 page's link and the index's link. Exit code 1 means the task database could not be read.
 
+`latestUrl` in the output is a fixed link, `<archive site>/brief/`, that
+always leads to the newest brief, so a bookmark stays current after each
+refresh. The wrap has the same at `<archive site>/wrap/`.
+
 The Decide tab opens with **Waiting on you**: every open task that waits
 on the `operator` named in `day.json`, over all clients, one row per ask.
 What blocks a worker comes first, then the oldest. Read it out before the

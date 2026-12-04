@@ -98,12 +98,28 @@ for the day structure, day notes and calendar lines.
 1. **Today** is `TZ=Europe/London date`, never the session's idea of the date.
    Format it the way the dashboard does: `Tuesday 29 September`.
 2. **Guard** per [the write protocol](../../../obsidian/rules/dashboard-write.md).
-   A non-zero exit stops the run.
-3. **Snapshot for the check.** Copy the dashboard and this month's and last
+   A non-zero exit stops the run. In the installed plugin cache that link does
+   not resolve, because each plugin sits under a version folder. Use
+   `<cache>/ai-toolkit/obsidian/<highest version>/rules/dashboard-write.md` and
+   `…/scripts/dashboard-guard.sh` instead.
+3. **Repair the markdown** in the dashboard and this month's and last month's
+   work logs, so Obsidian renders them. It escapes a bare `<name>` and a lone
+   `*` inside a word, and unquotes a stray `> - [ ]` in a work log list. It
+   changes markup only, never words. List each repaired line in the log under
+   **Repairs**.
+
+   ```bash
+   bun "<skill-base-dir>/../../scripts/repair-markdown.ts" "$VAULT/Dashboard.md" \
+     "$VAULT/Archive/Work Logs/<year>/<Month>.md" …
+   ```
+
+   It runs before the snapshot, so `check-moves.ts` compares repaired text
+   with repaired text.
+4. **Snapshot for the check.** Copy the dashboard and this month's and last
    month's work logs into `~/.claude/dashboard-snapshots/morning-<timestamp>/`,
    keeping their vault-relative paths. Call that `$BEFORE`. A work log that
    does not exist yet is simply not copied.
-4. If the vault is a git repo, commit `planner: pre-run <date>`. If it is not,
+5. If the vault is a git repo, commit `planner: pre-run <date>`. If it is not,
    skip both commits and do not log it as friction.
 
 ## Step 1: Roll
@@ -192,6 +208,7 @@ Write `Planner/Log — <YYYY-MM-DD>.md` in the vault:
 - **Decide**: items moved on 3 or more of the previous logs, and `🚧` items
   with what unblocks them.
 - **Capacity shortfall** per client and day, if any.
+- **Repairs**: each line `repair-markdown.ts` changed, or "none".
 - **Friction**: anything slow, ambiguous or repeated this run, one line each,
   or "none".
 

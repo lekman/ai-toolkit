@@ -3,6 +3,7 @@ import type { DayFile } from "../io.ts";
 
 import {
   calendarColours,
+  clientsOf,
   DAY,
   meetings,
   NEXT_DAY,
@@ -35,11 +36,7 @@ export const briefDay: DayFile = {
       meetingHours: 2,
     },
     planned,
-    clients: [
-      { clientId: "acme", name: "Acme", items: 3, effort: 5, hours: 4 },
-      { clientId: "globex", name: "Globex", items: 2, effort: 6, hours: 3 },
-      { clientId: "initech", name: "Initech", items: 1, effort: 2, hours: 1 },
-    ],
+    clients: clientsOf(planned),
     meetings,
     meetingHours: 3.5,
     calendarColours,

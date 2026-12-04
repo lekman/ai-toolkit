@@ -276,3 +276,42 @@ export const standup: Standup = {
   ],
   confirmed: true,
 };
+
+const CLIENT_NAMES: Record<string, string> = {
+  acme: "Acme",
+  globex: "Globex",
+  initech: "Initech",
+};
+const CLIENT_HOURS: Record<string, number> = { acme: 4, globex: 3, initech: 1 };
+
+/**
+ * The per-client totals of the tasks kept today, as the brief stores them.
+ * A task proposed for another day does not count.
+ * @param tasks The day's order.
+ * @returns One row per client that keeps a task, in first-seen order.
+ */
+export function clientsOf(tasks: Planned[]) {
+  const rows = new Map<
+    string,
+    {
+      clientId: string;
+      name: string;
+      items: number;
+      effort: number;
+      hours: number | null;
+    }
+  >();
+  for (const t of tasks.filter((t) => !t.moveTo)) {
+    const row = rows.get(t.clientId) ?? {
+      clientId: t.clientId,
+      name: CLIENT_NAMES[t.clientId] ?? t.clientId,
+      items: 0,
+      effort: 0,
+      hours: CLIENT_HOURS[t.clientId] ?? null,
+    };
+    row.items += 1;
+    row.effort += t.effortSize;
+    rows.set(t.clientId, row);
+  }
+  return [...rows.values()];
+}

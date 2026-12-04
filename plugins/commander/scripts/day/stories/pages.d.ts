@@ -1,4 +1,4 @@
-/** The pages that packages/day-report-storybook/scripts/pages.ts renders. */
+/** The pages that packages/day-report-storybook/scripts/pages.system.ts renders. */
 declare module "day-report-pages" {
   const pages: {
     brief: string;

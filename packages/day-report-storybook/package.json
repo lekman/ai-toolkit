@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Storybook for the commander plugin's day report: the morning brief and the evening report, from made-up data.",
   "scripts": {
-    "pages": "bun scripts/pages.ts",
+    "pages": "bun scripts/pages.system.ts",
     "dev": "bun run pages && storybook dev -p 6016 --no-open",
     "build": "bun run pages && storybook build -o storybook-static --quiet",
     "typecheck": "bun run pages && bun --bun tsc --noEmit",

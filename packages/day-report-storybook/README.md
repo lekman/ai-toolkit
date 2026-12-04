@@ -22,10 +22,11 @@ bun run build    # a static site in storybook-static/
 | ------------ | ----------------------------------------- |
 | Made-up days | `plugins/commander/scripts/day/fixtures/` |
 | Stories      | `plugins/commander/scripts/day/stories/`  |
-| Renderer     | `scripts/pages.ts`                        |
+| Days shown   | `scripts/variants.ts`                     |
+| Renderer     | `scripts/pages.system.ts`                 |
 | Storybook    | `.storybook/`                             |
 
-`scripts/pages.ts` renders the fixtures with the functions the plugin runs,
+`scripts/pages.system.ts` renders the fixtures with the functions the plugin runs,
 `renderBrief` and `renderEvening`, and writes the pages to
 `.generated/pages.json`. The `dev`, `build` and `typecheck` scripts run it
 first. Those functions read `page.css` from disk, so they run under Bun and
@@ -37,7 +38,7 @@ render code of its own. A story therefore shows what the plugin serves.
 
 ## Add a Story
 
-1. Add the variant to `pages` in `scripts/pages.ts` and to
+1. Add the variant to `days` in `scripts/variants.ts` and to
    `stories/pages.d.ts` when it needs different data.
 2. Add a `*.stories.ts` file beside the others that calls
    `frame("<page>", "<selector>")`.

@@ -207,9 +207,10 @@ export function readPrs(
         "number,repository,title,url,isDraft,createdAt",
       ]);
       const state = states(run, token, mine);
-      if (mine.length && !state.size)
+      const unread = mine.filter((f) => !state.has(f.url)).length;
+      if (unread)
         warnings.push(
-          "The review and check state of the pull requests could not be read.",
+          `The review and check state of ${unread} of ${mine.length} pull requests could not be read, so they show as "no reviewer".`,
         );
       for (const f of mine) {
         const s = state.get(f.url) ?? {};

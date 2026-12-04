@@ -158,13 +158,16 @@ export const fault = (pr: Pr) =>
 export interface Actions {
   /** Bottoms of stacks, with the approved pull requests each one holds up. Most first. */
   unblock: { pr: Pr; unblocks: number }[];
-  /** Pull requests that can merge now. */
+  /** Pull requests that can merge now. One that GitHub blocks, or whose state is unknown, is left out. */
   merge: Pr[];
   /** Pull requests with a failed check or a merge conflict. */
   fix: Pr[];
   /** Approved pull requests that wait on one below them. */
   stuck: Pr[];
 }
+
+/** Merge states in which an approved pull request can merge, after a branch update when it is behind. */
+const MERGEABLE = new Set(["CLEAN", "BEHIND", "UNSTABLE", "HAS_HOOKS"]);
 
 /** Sorts the open pull requests into what the operator can do about them. */
 export function actions(open: readonly Pr[]): Actions {
@@ -186,7 +189,7 @@ export function actions(open: readonly Pr[]): Actions {
     merge: open.filter(
       (pr) =>
         !below.has(pr) &&
-        (stage(pr) === "approved" ||
+        ((stage(pr) === "approved" && MERGEABLE.has(pr.merge)) ||
           (stage(pr) === "none" && pr.merge === "CLEAN")),
     ),
     fix: open.filter((pr) => stage(pr) === "fix"),

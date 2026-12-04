@@ -111,6 +111,14 @@ describe("actions", () => {
     expect(todo.merge.map((p) => p.number).sort()).toEqual([7, 9]);
   });
 
+  test("an approved pull request that GitHub blocks is not offered for merge", () => {
+    for (const merge of ["BLOCKED", "UNKNOWN"])
+      expect(actions([pr(1, { review: "APPROVED", merge })]).merge).toEqual([]);
+    expect(
+      actions([pr(1, { review: "APPROVED", merge: "BEHIND" })]).merge,
+    ).toHaveLength(1);
+  });
+
   test("fix lists failed checks and conflicts", () => {
     expect(todo.fix.map((p) => p.number)).toEqual([8]);
   });
@@ -284,7 +292,9 @@ describe("readPrs", () => {
   test("reads each account with its token and maps repositories to clients", () => {
     const warnings: string[] = [];
     const got = readPrs("2026-03-03", config, warnings, run, ghEvents)!;
-    expect(warnings).toEqual([]);
+    expect(warnings).toEqual([
+      'The review and check state of 1 of 2 pull requests could not be read, so they show as "no reviewer".',
+    ]);
     expect(
       got.open.map((p) => [p.number, p.client, p.failing, p.head]),
     ).toEqual([

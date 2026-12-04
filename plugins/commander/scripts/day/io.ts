@@ -52,7 +52,7 @@ export interface Config extends DayConfig {
   skipClients?: string[];
   /** The operator's name, as tasks that wait on them are marked. Without it the waiting list is off. */
   operator?: string;
-  /** A client id for a repository ("owner/name") or an owner, where the gh-events config has none. */
+  /** A client id for a repository ("owner/name") or an owner. An entry here wins over the gh-events config. */
   repoClients?: Record<string, string>;
   /** The client the operator's own work belongs to. */
   homeClientId?: string;

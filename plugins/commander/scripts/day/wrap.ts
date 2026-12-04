@@ -83,6 +83,9 @@ function agendaOf(
   const text = calendarText(next);
   if (text === null)
     warnings.push("The next working day's calendars could not be read.");
+  warnings.push(
+    ...calendarWarnings(text).map((line) => `${line} (next working day)`),
+  );
   const ahead = parseMeetings(text ?? "");
   return {
     ...(text === null ? {} : { nextDay: { date: next, meetings: ahead } }),

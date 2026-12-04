@@ -36,6 +36,17 @@ A story shows one of these pages in a frame, or one part of it picked by a CSS
 selector. The page keeps its own styles and its tab script, and no story has
 render code of its own. A story therefore shows what the plugin serves.
 
+## Published Copy
+
+The workflow `.github/workflows/storybook-pages.yml` builds the Storybook and
+publishes it to GitHub Pages on each push to `main` that changes the package
+or the day report code. The site is public, like the repository.
+
+`tests/sources.test.ts` runs first. It fails when a story, a fixture or a
+script could read a file outside the fixtures, the home folder, the
+environment or the network. A real day file can therefore not reach the site
+through these sources.
+
 ## Pictures
 
 `pictures/` holds one picture of every story. A later change to the format is

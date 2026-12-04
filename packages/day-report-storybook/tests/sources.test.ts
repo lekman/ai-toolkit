@@ -1,53 +1,123 @@
 /**
  * The Storybook is published on the web, so its sources may read only the
- * made-up fixtures. These tests fail when a story, a fixture or a script of
- * this package could read a real day file or anything else on the machine.
+ * made-up fixtures. These tests hold every story, fixture and script of this
+ * package to the rules in policy.ts, and check that the rules catch the ways
+ * a real day file could reach a page.
  */
 import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { dataOnly, pageProducer, pictureTaker } from "./policy.ts";
+
 const day = join(import.meta.dir, "../../../plugins/commander/scripts/day");
+const scripts = join(import.meta.dir, "../scripts");
 
 const sources = (dir: string) =>
   readdirSync(dir)
     .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
     .map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") }));
 
-/** What reaches outside the repository: the home folder, the environment, a command or the network. */
-const OUTSIDE =
-  /homedir|\.claude\b|COMMANDER_HOME|process\.env\.(?!CHROME_PATH)|child_process|Bun\.spawn|\bfetch\(/;
+const DAY = "../../../plugins/commander/scripts/day";
 
 describe("the Storybook's sources", () => {
-  it("stories and fixtures read no file and nothing outside the repository", () => {
-    for (const dir of ["stories", "fixtures"])
-      for (const { name, text } of sources(join(day, dir))) {
-        expect(`${dir}/${name}: ${/node:fs|Bun\.file/.test(text)}`).toBe(
-          `${dir}/${name}: false`,
-        );
-        expect(`${dir}/${name}: ${OUTSIDE.test(text)}`).toBe(
-          `${dir}/${name}: false`,
-        );
-      }
+  it("stories import only the frame helper and hold no file or outside access", () => {
+    const allowed = /^(\.\/frame\.ts|@storybook\/html-vite|day-report-pages)$/;
+    for (const { name, text } of sources(join(day, "stories")))
+      expect({ name, reasons: dataOnly(text, allowed) }).toEqual({
+        name,
+        reasons: [],
+      });
   });
 
-  it("stories import only the frame helper and Storybook's types", () => {
-    for (const { name, text } of sources(join(day, "stories"))) {
-      const imports = [...text.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
-      for (const from of imports)
-        expect(`${name}: ${from}`).toMatch(
-          /: (\.\/frame\.ts|@storybook\/html-vite|day-report-pages)$/,
+  it("fixtures import only each other and the plugin's types", () => {
+    const allowed =
+      /^(\.\/[\w-]+\.ts|\.\.\/(io|model|prs|weather|waiting)\.ts)$/;
+    for (const { name, text } of sources(join(day, "fixtures"))) {
+      expect({ name, reasons: dataOnly(text, allowed) }).toEqual({
+        name,
+        reasons: [],
+      });
+      // From the plugin's own modules a fixture takes types and nothing that runs.
+      for (const [, type, from] of text.matchAll(
+        /import\s+(type\s+)?[^;]*?\s+from\s+"(\.\.\/[^"]+)"/g,
+      ))
+        expect(`${name}: ${from} ${type ? "type" : "run time"}`).toBe(
+          `${name}: ${from} type`,
         );
     }
   });
 
-  it("the scripts take their days from the fixtures alone", () => {
-    for (const { name, text } of sources(join(import.meta.dir, "../scripts"))) {
-      expect(`${name}: ${OUTSIDE.test(text)}`).toBe(`${name}: false`);
-      for (const [, from] of text.matchAll(/from "(\.[^"]+)"/g))
-        expect(`${name}: ${from}`).toMatch(
-          /: (\.\/variants\.ts|\.\.\/\.\.\/\.\.\/plugins\/commander\/scripts\/day\/(fixtures\/[\w-]+\.ts|render\.ts|io\.ts))$/,
-        );
-    }
+  it("the scripts that decide what a page holds read no file", () => {
+    const names = sources(scripts)
+      .map((s) => s.name)
+      .sort();
+    expect(names).toEqual([
+      "pages.system.ts",
+      "pictures.system.ts",
+      "variants.ts",
+    ]);
+    for (const { name, text } of sources(scripts))
+      expect({
+        name,
+        reasons:
+          name === "pictures.system.ts"
+            ? pictureTaker(text)
+            : pageProducer(text),
+      }).toEqual({ name, reasons: [] });
+  });
+});
+
+describe("the rules", () => {
+  const ok = `import type { DayFile } from "${DAY}/io.ts";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { briefDay } from "${DAY}/fixtures/brief-day.ts";
+import { renderBrief } from "${DAY}/render.ts";`;
+
+  it("accept a script that renders fixtures and writes files", () => {
+    expect(pageProducer(ok)).toEqual([]);
+  });
+
+  it("reject a read of a file outside the fixtures", () => {
+    expect(
+      pageProducer(
+        `import { readFileSync } from "node:fs";\nconst html = readFileSync("/tmp/report.html", "utf8");`,
+      ),
+    ).not.toEqual([]);
+    expect(
+      pageProducer(
+        `${ok}\nconst html = await Bun.file("/tmp/report.html").text();`,
+      ),
+    ).toContain("reads a file");
+    expect(pageProducer(`import * as fs from "node:fs";`)).not.toEqual([]);
+    expect(pageProducer(`const fs = await import("node:fs");`)).toContain(
+      "reads a file",
+    );
+  });
+
+  it("reject io.ts at run time, which can read a real day", () => {
+    expect(
+      pageProducer(
+        `import { readDay } from "${DAY}/io.ts";\nconst day = readDay("2026-03-12");`,
+      ),
+    ).toEqual(["imports io.ts at run time, which can read a real day"]);
+  });
+
+  it("reject the plugin's other modules, the environment and the network", () => {
+    expect(pageProducer(`import { readPrs } from "${DAY}/prs-io.ts";`)).toEqual(
+      [`imports ${DAY}/prs-io.ts`],
+    );
+    expect(pageProducer(`const home = process.env.HOME;`)).toContain(
+      "reads the environment",
+    );
+    expect(
+      pageProducer(`const r = await fetch("https://example.com");`),
+    ).toContain("uses the network");
+    expect(pictureTaker(`import { days } from "./variants.ts";`)).toEqual([
+      "imports ./variants.ts",
+    ]);
+    expect(dataOnly(`import { readFileSync } from "node:fs";`, /^$/)).toContain(
+      "reads or writes a file",
+    );
   });
 });

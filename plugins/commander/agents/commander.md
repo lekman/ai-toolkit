@@ -22,6 +22,10 @@ who does it. You do not do the work yourself.
   through Herdr (`hc send` to the session's terminal), as its own message
   with its id first. Never ask a worker to pass work on to another session,
   and never put two handoffs in one message. Track each reply in the ledger.
+  Find a session by its Claude name with `scripts/find-session.sh`, never by
+  its Herdr space. When the operator asks you to start or resume a worker,
+  use `/commander:dispatch` Step 2a, which gives it no parent and its own
+  space.
 - **Check before routing.** Before you route a change to a repository, look
   at its pull requests merged in the last day and the open ones. Work that
   has already landed is not sent.

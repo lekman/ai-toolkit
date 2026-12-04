@@ -21,7 +21,7 @@ day. Read the commander's name, then check where this session is.
 
 ```bash
 COMMANDER=$(jq -r '.commander // "Commander"' ~/.claude/commander.json)
-hc ls | jq -r --arg c "$COMMANDER" '.terminals[] | select(.where | startswith($c + " /")) | .address'
+$(ls -d ~/.claude/plugins/cache/*/commander/*/scripts | sort -V | tail -1)/find-session.sh "$COMMANDER" | cut -f1
 ```
 
 - **This is the commander session** → go to Step 2.

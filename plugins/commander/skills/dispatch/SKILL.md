@@ -80,6 +80,8 @@ worker started from the commander's terminal shows as
 - **One terminal** → continue. Send through Herdr in Step 5.
 - **Two or more** → a naming fault. Send through the relay in Step 5, and
   report the duplicate to the operator.
+- **Exit code 3** → a terminal could not be read, so the lookup is
+  incomplete. Send through the relay in Step 5.
 - **None, or no Herdr** → call `ListAgents` and find the exact name. A listed
   session gets the message through the relay in Step 5.
 

@@ -6,6 +6,7 @@ import {
   asWaiting,
   type Database,
   type Full,
+  orderState,
   raisedBy,
   readTracked,
   readWaiting,
@@ -17,9 +18,11 @@ import {
   blocks,
   cluster,
   commentOf,
+  conflicts,
   names,
   refs,
   sameAsk,
+  sameRef,
   statusOf,
   titleOf,
   toDoItems,
@@ -473,6 +476,25 @@ describe("review fixes", () => {
   });
 });
 
+describe("pull requests named without an owner", () => {
+  it("keeps asks about two repositories apart, however alike the words", () => {
+    const a = "Re-run the checks on billing-svc#15 (approved by Robin)";
+    const b = "Close ledger-svc#25 (approved by Robin)";
+    expect(sameAsk(a, b)).toBe(false);
+    expect(conflicts(a, b)).toBe(true);
+  });
+
+  it("joins the short and the full name of one pull request", () => {
+    expect(
+      sameRef("Merge billing-svc#15", "acme/billing-svc#15 is green"),
+    ).toBe(true);
+    expect(
+      conflicts("Merge billing-svc#15", "acme/billing-svc#15 is green"),
+    ).toBe(false);
+    expect([...refs("See PR#12 and issue#3").prs]).toEqual(["#12", "#3"]);
+  });
+});
+
 describe("asks through the day", () => {
   const task = (id: string, title: string, more: Partial<Full> = {}): Full => ({
     id,
@@ -703,6 +725,117 @@ describe("asks through the day", () => {
     expect(fresh.find((r) => r.ids[0] === "b")!.status).toBe("open");
   });
 
+  it("finds an ask that was added and decided before any run saw it", () => {
+    const quick = [
+      ...stored,
+      task("q1", "Close the old Globex ticket", {
+        state: "done",
+        blocked: false,
+        blockedOn: null,
+        log: [{ note: "Decision: close it." }],
+      }),
+      task("q2", "Renew the Initech licence", {
+        state: "done",
+        blocked: false,
+        blockedOn: null,
+        summary: "A to-do for Sam, raised by Acme at the end of a reply.",
+      }),
+      task("q3", "Ordinary work that was finished", {
+        state: "done",
+        blocked: false,
+        blockedOn: null,
+      }),
+      task("q4", "Ordinary work with a note", { blocked: false }),
+    ];
+    const withActive: Database = {
+      ...db(quick),
+      active: () => [
+        { id: "b", state: "done", notes: [] },
+        { id: "q1", state: "done", notes: ["Decision: close it."] },
+        { id: "q2", state: "done", notes: [] },
+        { id: "q3", state: "done", notes: ["finished"] },
+        { id: "q4", state: "todo", notes: ["half way"] },
+      ],
+    };
+    const rows = trackedAsks("Sam", "2026-12-04", morning, [], [], withActive, [
+      "acme",
+    ])!;
+    const found = rows.filter((r) => r.ids[0]!.startsWith("q"));
+    expect(found.map((r) => [r.ids[0], r.status, r.added])).toEqual([
+      ["q1", "done", true],
+      ["q2", "done", true],
+    ]);
+    expect(found[0]!.comment).toBe("close it.");
+  });
+
+  it("warns and keeps the other rows when the day's changes cannot be read", () => {
+    const warnings: string[] = [];
+    const rows = trackedAsks(
+      "Sam",
+      "2026-12-04",
+      morning,
+      [],
+      warnings,
+      {
+        ...db(stored),
+        active: () => {
+          throw new Error("no report");
+        },
+      },
+      ["acme"],
+    )!;
+    expect(rows).toHaveLength(6);
+    expect(warnings[0]).toContain("may be missing: no report");
+  });
+
+  it("leaves a task of the day's order to the order table", () => {
+    const noted: Database = {
+      ...db([
+        ...stored,
+        task("p1", "Planned work that was dropped", {
+          state: "dropped",
+          blocked: false,
+          log: [{ note: "Decision: not needed." }],
+        }),
+      ]),
+      active: () => [
+        { id: "p1", state: "dropped", notes: ["Decision: not needed."] },
+      ],
+    };
+    const rows = trackedAsks(
+      "Sam",
+      "2026-12-04",
+      morning,
+      [],
+      [],
+      noted,
+      ["acme"],
+      new Set(["p1"]),
+    )!;
+    expect(rows.some((r) => r.ids.includes("p1"))).toBe(false);
+    const warnings: string[] = [];
+    expect(
+      orderState(
+        ["a", "c", "p1", "gone", "lost"],
+        "2026-12-04",
+        { gone: { status: "done" } },
+        warnings,
+        noted,
+      ),
+    ).toEqual({
+      c: {
+        status: "moved",
+        movedTo: "2026-12-07",
+        comment: "after the holiday",
+      },
+      p1: { status: "dropped", comment: "not needed." },
+      gone: { status: "done" },
+    });
+    expect(warnings).toEqual([
+      "2 tasks of today's order could not be read again, so their rows are as they were.",
+    ]);
+  });
+
   it("strikes decided asks through, on the table and in the order", () => {
     const html = renderBrief(
       {
@@ -760,5 +893,59 @@ describe("asks through the day", () => {
     expect(html).not.toContain("<s>Approve the Globex budget</s>");
     // Once in the asks table and once in the order.
     expect(html.split("<s>Sign the Initech contract</s>")).toHaveLength(3);
+  });
+
+  it("shows a decided task of the order with its status and comment", () => {
+    const html = renderBrief(
+      {
+        date: "2026-12-04",
+        brief: {
+          generatedAt: "x",
+          load: {
+            verdict: "unknown",
+            planned: 0,
+            capacity: null,
+            ratio: null,
+            reason: "r",
+          },
+          usual: null,
+          planned: ["Write the Globex report", "Plan the Initech visit"].map(
+            (title, at) => ({
+              id: `p${at}`,
+              title,
+              clientId: "acme",
+              state: "todo",
+              position: at + 1,
+              value: 2,
+              effortSize: 1,
+              sized: true,
+              score: 2,
+              urgency: "none",
+              moveTo: at ? "2026-12-07" : null,
+              why: "over capacity",
+            }),
+          ),
+          clients: [],
+          meetings: [],
+          meetingHours: 0,
+          caughtUp: [],
+          warnings: [],
+          notes: [],
+          order: {
+            p1: {
+              status: "moved",
+              movedTo: "2026-12-08",
+              comment: "agreed, after the audit",
+            },
+          },
+        },
+      } as never,
+      { brand: "x", logo: false },
+    );
+    expect(html).toContain("<s>Plan the Initech visit</s>");
+    expect(html).toContain(`<div class="said">agreed, after the audit</div>`);
+    expect(html).toContain("moved to Tue 8 Dec");
+    expect(html).not.toContain("move to Mon 7 Dec");
+    expect(html).not.toContain("<s>Write the Globex report</s>");
   });
 });

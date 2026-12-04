@@ -53,12 +53,14 @@ export function names(title: string): Set<string> {
 
 /** What a text names that identifies one piece of work. */
 export interface Refs {
-  /** Pull requests, as "owner/repo#12" or "#12" when no repository is named. */
+  /** Pull requests, as "owner/repo#12", "repo#12", or "#12" when no repository is named. */
   prs: Set<string>;
   /** Tracker keys, such as "PROJ-12". */
   keys: Set<string>;
   urls: Set<string>;
 }
+
+const NOT_A_REPO = new Set(["pr", "prs", "issue", "pull", "ticket"]);
 
 /** The pull requests, ticket keys and addresses a text names. */
 export function refs(text: string): Refs {
@@ -71,8 +73,11 @@ export function refs(text: string): Refs {
     else urls.add(clean.toLowerCase());
   }
   const rest = text.replace(/https?:\/\/\S+/g, " ");
-  for (const m of rest.matchAll(/(?:([\w.-]+\/[\w.-]+))?#(\d+)\b/g))
-    prs.add(`${(m[1] ?? "").toLowerCase()}#${m[2]}`);
+  for (const m of rest.matchAll(/((?:[\w.-]+\/)?[\w.-]+)?#(\d+)\b/g)) {
+    const named = (m[1] ?? "").toLowerCase();
+    // "PR#12" names a pull request and no repository.
+    prs.add(`${NOT_A_REPO.has(named) ? "" : named}#${m[2]}`);
+  }
   for (const m of rest.matchAll(/\b(?:PR|pull request)\s+(\d+)\b/gi))
     prs.add(`#${m[1]}`);
   const keys = new Set(
@@ -84,9 +89,19 @@ export function refs(text: string): Refs {
 const number = (pr: string) => pr.slice(pr.indexOf("#"));
 const repo = (pr: string) => pr.slice(0, pr.indexOf("#"));
 
+/**
+ * Whether two repository names can be one repository. Many texts leave the
+ * owner out, so owners are compared only when both names have one.
+ */
+const sameRepo = (a: string, b: string) =>
+  a.includes("/") && b.includes("/")
+    ? a === b
+    : a.split("/").at(-1) === b.split("/").at(-1);
+
 /** Two pull request names are one when the numbers match and the repositories do not differ. */
 const samePr = (a: string, b: string) =>
-  number(a) === number(b) && (!repo(a) || !repo(b) || repo(a) === repo(b));
+  number(a) === number(b) &&
+  (!repo(a) || !repo(b) || sameRepo(repo(a), repo(b)));
 
 const overlap = (a: Set<string>, b: Set<string>) =>
   [...a].some((x) => b.has(x));
@@ -138,7 +153,9 @@ export function conflicts(a: string, b: string): boolean {
   const qa = [...ra.prs].filter(repo);
   const qb = [...rb.prs].filter(repo);
   return (
-    (qa.length > 0 && qb.length > 0 && !qa.some((x) => qb.includes(x))) ||
+    (qa.length > 0 &&
+      qb.length > 0 &&
+      !qa.some((x) => qb.some((y) => samePr(x, y)))) ||
     (ra.keys.size > 0 && rb.keys.size > 0 && !overlap(ra.keys, rb.keys))
   );
 }
@@ -152,7 +169,9 @@ export function sameRef(a: string, b: string): boolean {
   const ra = refs(a);
   const rb = refs(b);
   return (
-    [...ra.prs].some((x) => repo(x) && [...rb.prs].some((y) => x === y)) ||
+    [...ra.prs].some(
+      (x) => repo(x) && [...rb.prs].some((y) => repo(y) && samePr(x, y)),
+    ) ||
     overlap(ra.keys, rb.keys) ||
     overlap(ra.urls, rb.urls)
   );
@@ -236,6 +255,13 @@ export interface Tracked extends Waiting {
   comment?: string;
 }
 
+/** Where a task of the day's order stands once it is done, dropped or moved. */
+export interface Decided {
+  status: Exclude<AskStatus, "open">;
+  movedTo?: string;
+  comment?: string;
+}
+
 /** One row of the Decide table: an ask, where it stands and what was said about it. */
 export interface Ask extends Cluster {
   status: AskStatus;
@@ -262,6 +288,9 @@ export function statusOf(
 }
 
 const DECISION = /^Decision:\s*/i;
+
+/** Whether a log note records a decision of the operator. */
+export const isDecision = (note: string) => DECISION.test(note.trim());
 
 /**
  * The comment for an ask, from its task's log, oldest note first. The newest

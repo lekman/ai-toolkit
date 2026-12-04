@@ -129,8 +129,9 @@ write future days into it). Day headings as `## <Weekday> <d> <Month>` or
 
 `scripts/ics-today.ts` fetches every feed in `~/.claude/calendars.json` on
 each run: live query, never cached, so it is always fresh. It handles the
-two things naive ICS grepping gets wrong: recurring events (DAILY/WEEKLY
-rules expanded; anything else surfaced as an explicit warning) and
+two things naive ICS grepping gets wrong: recurring events (DAILY and WEEKLY
+rules, MONTHLY rules on an nth weekday, and YEARLY rules on a day of a month
+are expanded; anything else is surfaced as an explicit warning) and
 multi-day events (a trip that started yesterday still shapes today).
 Calendars marked `"kind": "travel"` render in a Travel section that leads
 the day view. Copy [calendars.example.json](calendars.example.json) to

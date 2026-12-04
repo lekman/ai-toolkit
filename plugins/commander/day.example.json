@@ -11,8 +11,10 @@
   "archivePort": 8790,
   "shareTtl": "7d",
   "adminPack": "~/Vault/Admin/Finance/{date}.json",
+  "repoClients": { "acme-labs": "acme", "example/globex-site": "globex" },
   "clients": {
     "acme": {
+      "colour": "#5b9cff",
       "name": "Acme",
       "hoursPerDay": 4,
       "rank": 1

@@ -322,8 +322,13 @@ describe("the tabs", () => {
     look,
   );
 
-  it("gives the brief four tabs that start on Decide, and no finance", () => {
-    for (const tab of ["decide", "today", "standup", "admin"]) {
+  it("gives the brief five tabs that start on Decide, and no finance", () => {
+    expect(
+      [...html.matchAll(/<a href="#(\w+)" data-t=/g)].map((m) => m[1]),
+    ).toEqual(["decide", "today", "prs", "standup", "admin"]);
+    expect(html).toContain("could not be read from GitHub");
+    expect(html).toContain('class="agenda single"');
+    for (const tab of ["decide", "today", "prs", "standup", "admin"]) {
       expect(html).toContain(`href="#${tab}"`);
       expect(html).toContain(`<section data-tab="${tab}"`);
     }

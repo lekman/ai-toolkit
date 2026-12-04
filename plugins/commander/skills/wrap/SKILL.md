@@ -367,10 +367,13 @@ there before plus what was new.
 
 ## Step 8: The Evening Page
 
-The page has five tabs: Tasks (done, moved and held per client), Outcome
-(value closed and whether the morning's promise was kept), Finance,
-Meetings and travel, and Preparation. The script filled the first two from
-the task database. Add the rest to the day's file,
+The page has six tabs: Tasks (done, moved and held per client), Pull
+requests (where every open pull request stands, per client, with stacks
+drawn bottom first), Outcome (value closed and whether the morning's
+promise was kept), Finance, Meetings and travel (today and the next working
+day side by side, then trips), and Preparation. The script filled Tasks and
+Outcome from the task database, Pull requests from `gh`, and the agenda
+from the calendar feeds. Add the rest to the day's file,
 `~/.claude/commander/days/<date>.json`:
 
 - `wrap.summary`: one paragraph for the top of the page that sums up the

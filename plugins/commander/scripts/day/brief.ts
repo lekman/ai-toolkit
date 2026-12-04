@@ -29,6 +29,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { calendarColours } from "./agenda.ts";
 import {
   type BriefData,
   calendarText,
@@ -70,6 +71,7 @@ import {
   weekday,
   workingDaysBetween,
 } from "./model.ts";
+import { readPrs } from "./prs-io.ts";
 import { publishPage } from "./publish.ts";
 import { renderBrief } from "./render.ts";
 import { operatorOf, waitingClusters } from "./waiting-io.ts";
@@ -100,6 +102,9 @@ const AMOUNT =
 
 /** A text with its money amounts replaced, because the brief shows no financial figure. */
 export const noAmounts = (text: string) => text.replace(AMOUNT, "an amount");
+
+/** The pull requests as a field of the day's data, or no field when they could not be read. */
+const prsOf = (prs: ReturnType<typeof readPrs>) => (prs ? { prs } : {});
 
 /** The working day before a day. */
 function previousWorkingDay(date: string): string {
@@ -233,6 +238,11 @@ export function brief(
     clients: clientLoad(planned, config, date),
     meetings,
     meetingHours: hours,
+    calendarColours: calendarColours(
+      meetings.map((m) => m.calendar),
+      config.clients,
+    ),
+    ...prsOf(readPrs(date, config, warnings)),
     travel: travel(config.trips, date),
     adminActions: [],
     ...(operatorOf(config)

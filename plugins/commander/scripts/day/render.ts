@@ -10,15 +10,14 @@ import type { BriefData, DayFile, WrapData } from "./io.ts";
 import type { Cluster } from "./waiting.ts";
 import type { TripWeather } from "./weather.ts";
 
+import { clashes } from "./agenda.ts";
 import { money, stackedBars, waterfall } from "./charts.ts";
-import { longDate, shortDate, type Standup } from "./model.ts";
+import { esc } from "./html.ts";
+import { addDays, longDate, shortDate, type Standup } from "./model.ts";
+import { agenda } from "./render-agenda.ts";
+import { briefPrs, eveningPrs, prPointer } from "./render-prs.ts";
 
-export const esc = (value: unknown) =>
-  String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+export { esc };
 
 const CSS = readFileSync(join(import.meta.dir, "page.css"), "utf8");
 
@@ -41,6 +40,7 @@ const tile = (t: Tile) =>
 
 export type Tab =
   | "tasks"
+  | "prs"
   | "outcome"
   | "finance"
   | "travel"
@@ -58,6 +58,7 @@ interface TabDef {
 /** The evening page's tabs. */
 const EVENING_TABS: readonly TabDef[] = [
   { id: "tasks", label: "Tasks" },
+  { id: "prs", label: "Pull requests" },
   { id: "outcome", label: "Outcome" },
   { id: "finance", label: "Finance" },
   { id: "travel", label: "Meetings and travel" },
@@ -68,6 +69,7 @@ const EVENING_TABS: readonly TabDef[] = [
 const BRIEF_TABS: readonly TabDef[] = [
   { id: "decide", label: "Decide" },
   { id: "today", label: "Today" },
+  { id: "prs", label: "Pull requests" },
   { id: "standup", label: "Stand-up" },
   { id: "admin", label: "Admin actions" },
 ];
@@ -168,19 +170,8 @@ ${input.tabs.map((tab) => sections.filter((html) => html.startsWith(`<section da
 `;
 }
 
-function meetingsTable(meetings: BriefData["meetings"]): string {
-  if (!meetings.length)
-    return `<p class="muted">No meetings in the calendars.</p>`;
-  return `<table>
-    <thead><tr><th>Time</th><th>What</th><th>Calendar</th></tr></thead>
-    <tbody>${meetings
-      .map(
-        (m) =>
-          `<tr><td class="mono">${m.start ? `${esc(m.start)}–${esc(m.end)}` : "all day"}</td><td>${esc(m.title)}</td><td>${esc(m.calendar)}</td></tr>`,
-      )
-      .join("")}</tbody>
-  </table>`;
-}
+/** Shown on the Pull requests tab when GitHub could not be read. */
+const NO_PRS = `<p class="pending">The pull requests could not be read from GitHub for this page.</p>`;
 
 function standupBlock(standup: Standup | undefined): string {
   if (!standup)
@@ -283,6 +274,7 @@ export function renderBrief(day: DayFile, look: Look): string {
   const moves = brief.planned.filter((p) => p.moveTo);
   const keyDates = brief.planned.filter((p) => p.urgency === "now");
   const maxEffort = Math.max(1, ...brief.clients.map((c) => c.effort));
+  const clash = clashes(brief.meetings);
 
   const ordered = `<table>
     <thead><tr><th class="num">#</th><th>Task</th><th>Client</th><th>Value</th><th>Effort</th><th>Plan</th></tr></thead>
@@ -339,7 +331,11 @@ export function renderBrief(day: DayFile, look: Look): string {
       },
     ],
     sections: [
-      brief.warnings.length || brief.caughtUp.length || brief.notes.length
+      brief.warnings.length ||
+      brief.caughtUp.length ||
+      brief.notes.length ||
+      clash.length ||
+      brief.prs
         ? section(
             "decide",
             "Notes",
@@ -352,7 +348,11 @@ export function renderBrief(day: DayFile, look: Look): string {
                     `A catch-up wrap closed ${longDate(d)} before this brief.`,
                 ),
               ) +
-              notes(brief.warnings, "note warn"),
+              notes(clash, "note warn") +
+              notes(brief.warnings, "note warn") +
+              (brief.prs
+                ? `<p class="note">Pull requests: ${esc(prPointer(brief.prs))}. <a href="#prs">Open the Pull requests tab</a>.</p>`
+                : ""),
           )
         : "",
       waitingSection("decide", day.date, brief.waiting, (id) =>
@@ -410,11 +410,28 @@ export function renderBrief(day: DayFile, look: Look): string {
       section(
         "today",
         "Calendar",
-        "Today's meetings",
-        "",
-        meetingsTable(brief.meetings),
+        "The day ahead",
+        "Free blocks are stretches of an hour or more between 08:00 and 17:00.",
+        agenda(
+          [
+            {
+              date: day.date,
+              label: "the day ahead",
+              meetings: brief.meetings,
+              free: true,
+            },
+          ],
+          brief.calendarColours,
+        ),
       ),
       travelSection("today", brief.travel),
+      section(
+        "prs",
+        "Pull requests",
+        "What to do today",
+        "Only rows that need an act from you. The pull request that unblocks the most comes first.",
+        brief.prs ? briefPrs(brief.prs, day.date) : NO_PRS,
+      ),
       brief.adminActions?.length
         ? section(
             "admin",
@@ -852,11 +869,35 @@ export function renderEvening(day: DayFile, look: Look): string {
       ),
       ...adminSections(wrap.admin),
       section(
+        "prs",
+        "Pull requests",
+        "Where every open pull request stands",
+        "Stacks are drawn bottom first, with the reason a pull request cannot move.",
+        wrap.prs ? eveningPrs(wrap.prs, day.date) : NO_PRS,
+      ),
+      section(
         "travel",
         "Calendar",
-        "Today's meetings",
+        wrap.nextDay ? "Today and the next working day" : "Today's meetings",
         "",
-        meetingsTable(wrap.meetings),
+        agenda(
+          [
+            { date: day.date, label: "today", meetings: wrap.meetings },
+            ...(wrap.nextDay
+              ? [
+                  {
+                    date: wrap.nextDay.date,
+                    label:
+                      wrap.nextDay.date === addDays(day.date, 1)
+                        ? "tomorrow"
+                        : "next working day",
+                    meetings: wrap.nextDay.meetings,
+                  },
+                ]
+              : []),
+          ],
+          wrap.calendarColours,
+        ),
       ),
       travelSection("travel", wrap.travel),
       wrap.tomorrow.length

@@ -9,10 +9,14 @@ small enough to live for days.
 
 ## How It Works
 
-Claude Code sessions on one account can message each other. `ListAgents`
-lists the live sessions by name; `SendMessage` delivers to a name. A session's
-name is its address, so the roster, the session names and the handoff
-messages must all use the same exact names.
+The commander reaches a worker through Herdr first. `hc send` pastes the
+handoff into the worker's terminal, where it arrives as a turn of its own,
+and the worker answers the same way. When a session has no Herdr terminal,
+Claude Code's own messaging is the fallback: `ListAgents` lists the live
+sessions by name and `SendMessage` delivers to a name, and the tasks server
+relays to other machines and accounts. A session's name is its address, and
+its Herdr tab carries the same name, so the roster, the session names, the
+tab names and the handoff messages must all use the same exact names.
 
 | Where the worker runs                | Reachable     | Commander learns it finished                            |
 | ------------------------------------ | ------------- | ------------------------------------------------------- |
@@ -202,11 +206,50 @@ the agreed changes to the dashboard itself, then sends the tasks in id order.
 The ledger is the only record of whether today's check happened, so a fresh
 commander asks once, not twice.
 
+## Handoff Format
+
+Each handoff is one message, to one session, with its id first:
+
+```text
+H-0929-1 from Commander: <task in one line>
+
+Goal: <the outcome>
+Context: <what is already done, and related pull requests>
+Links:
+  - Read first: <where the work starts>
+  - For reference: <look up only when needed>
+Data: <each file as a path where the worker runs, or the command that reads it>
+Constraints: <what not to touch>
+Done when: <an observable check>
+
+Reply with: hc send <commander terminal> "H-0929-1 DONE | BLOCKED | DECISION: <one line>"
+Start now. | Wait for <operator>.
+```
+
+- **One per message.** Claude Code joins messages that arrive during a turn
+  into one, so the commander sends a handoff only to a session that is idle.
+  For a busy one, the handoff waits in the ledger as `queued`, its brief is
+  saved in `~/.claude/commander/briefs/<id>.md`, and `/commander:nudge`
+  sends it later.
+- **No relays.** The commander sends to every session itself and keeps one
+  ledger row per handoff. It never asks a worker to pass work on.
+- **Not done already.** Before it routes a change to a repository, the
+  commander checks that repository's pull requests merged in the last day,
+  and the open ones.
+- **Data where the worker is.** A file on another machine is given as the
+  command that reads it there (`hc exec --on <machine> cat <path>`). For
+  private data, the brief gives only its shape:
+  [scripts/shape.sh](scripts/shape.sh) prints a JSON file's keys and types,
+  with no values.
+- **Start or wait.** The last line says whether the worker starts now or
+  waits for the operator.
+
 ## Reply Contract
 
-Each handoff has an id such as `H-0929-1`. The worker replies to `Commander`
-with a first line of `H-0929-1 DONE | BLOCKED | DECISION: <one line>`, then
-links. No transcripts, because every reply lands in the commander's context.
+The worker replies to the terminal the brief names, with a first line of
+`H-0929-1 DONE | BLOCKED | DECISION: <one line>`, then links. Without Herdr
+it replies with `message_send` to `Commander`. No transcripts, because every
+reply lands in the commander's context.
 
 ### To-dos Become Tasks That Wait on the Operator
 
@@ -254,6 +297,8 @@ task whose `blockedOn.waitingFor` is the operator's name.
   they own, and which work is serial.
 - `~/.claude/commander/ledger.md`: open handoffs. The commander reads it
   instead of its own memory, so a fresh commander can pick up from it.
+- `~/.claude/commander/briefs/<id>.md`: the brief of a handoff that waits as
+  `queued` for a busy worker. `/commander:nudge` sends it and deletes it.
 - `~/.claude/commander/notify.json`, `pending.json` and `notify.log`: when each
   push key last sent, the questions waiting on the operator, and a log of
   pushes. No credentials.

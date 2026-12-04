@@ -88,19 +88,28 @@ each claimer:
 
 ### How to Reach a Session
 
-Send with `SendMessage` when `ListAgents` lists the session. Otherwise send
-through the tasks server, which reaches any machine and account:
+Send through Herdr when the session has one terminal, as
+`/commander:dispatch` Steps 2 and 5 describe. That covers a session busy at
+the time: its handoff waits in the ledger as `queued` until it is idle.
+Without a terminal, send with `SendMessage` when `ListAgents` lists the
+session. Otherwise send through the tasks server, which reaches any machine
+and account:
 
 ```bash
 ASK="bun <skill-base-dir>/../../scripts/ask.ts"
 $ASK message --to "<session name>" --text "<the same brief>" --client <client id>
 ```
 
-The `message_send` tool does the same when the tasks tools are loaded. Ask
-for the reply the same way, with `message_send` to the commander's name, in
-place of the `SendMessage` line in the brief. The ledger row is the same
-either way; write `via tasks` in its `Result` so a late reply is looked for
-in the inbox (`$ASK inbox`).
+The `message_send` tool does the same when the tasks tools are loaded.
+
+The reply line in each brief below depends on the commander, not on the
+route. When the commander runs in a Herdr terminal, the brief names that
+terminal. When it does not, replace the `hc send` line with `Reply with
+message_send to "<commander name>"`, on any route.
+
+The ledger row is the same on every route. When the reply comes through the
+tasks server, write `via tasks` in its `Result`, so a late reply is looked
+for in the inbox (`$ASK inbox`).
 
 ## Step 2: Collect the Evidence
 
@@ -238,17 +247,17 @@ Step 1 (How to Reach a Session): take
 the next ledger id, send, and record the row.
 
 ```text
-Handoff H-0929-7 from Commander: timesheet line for today
+H-0929-7 from Commander: timesheet line for today
 
 Goal: today's timesheet entry for <client>, from what you did, not an estimate of mine.
 Context: end-of-day wrap. Use your own record of today: commits, pull requests, task log.
 Constraints: read only. Do not log time yourself.
 Done when: you have replied.
 
-Report back with SendMessage to "Commander". First line:
-  H-0929-7 DONE: <client> | <hours, in quarters> | <entry text, one line>
+Reply with: hc send <commander terminal> "H-0929-7 DONE: <client> | <hours, in quarters> | <entry text, one line>"
 Send one line per client if you worked for more than one.
 Send H-0929-7 DECISION: <why> when you cannot give the hours.
+Start now.
 ```
 
 Set `Task` to `Timesheet line for <date>`. A worker that is not running gets
@@ -274,19 +283,21 @@ The commander never runs `git` in a client repository. Send each active,
 running worker one handoff, and record it in the ledger:
 
 ```text
-Handoff H-0929-8 from Commander: prune merged branches and stale worktrees
+H-0929-8 from Commander: prune merged branches and stale worktrees
 
 Goal: your repositories hold no merged branches and no worktrees for work that is finished.
 Context: end-of-day wrap. Use /git:purge where the plugin is installed.
 Constraints: only your own repositories. Skip anything with uncommitted or unpushed work, and report it.
 Done when: each repository is pruned or its skipped items are listed.
 
-Report back with SendMessage to "Commander". First line:
-  H-0929-8 DONE | BLOCKED: <one line>
+Reply with: hc send <commander terminal> "H-0929-8 DONE | BLOCKED: <one line>"
+Start now.
 ```
 
-The timesheet request and this one may go to a worker as two messages in a
-row. Keep them as two handoffs, because they are answered at different times.
+The timesheet request and this one are two handoffs, because they are
+answered at different times. Send each as its own message. When the worker
+is still busy with the first, the second waits as `queued` and
+`/commander:nudge` sends it, so the two never arrive in one turn.
 
 ## Step 6: Close the Ledger and Write the Handover
 

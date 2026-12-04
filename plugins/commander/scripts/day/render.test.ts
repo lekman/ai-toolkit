@@ -25,7 +25,7 @@ import {
   renderEvening,
   renderIndex,
 } from "./render.ts";
-import { fileFor } from "./serve.ts";
+import { fileFor, latestFor } from "./serve.ts";
 import { summarise, upcoming } from "./weather.ts";
 
 const look = { brand: "Example Ltd", logo: false };
@@ -458,6 +458,33 @@ describe("the archive", () => {
     expect(fileFor(dir, "/../outside")).toBeNull();
     expect(fileFor(dir, "/%2e%2e/%2e%2e/etc/passwd")).toBeNull();
     expect(fileFor(dir, "/nothing")).toBeNull();
+  });
+
+  it("leads a fixed address to the newest page of its kind", () => {
+    const archive = mkdtempSync(join(tmpdir(), "archive-latest-"));
+    expect(latestFor(archive, "/brief/")).toBeNull();
+    const entry = (name: string, date: string, type: "brief" | "wrap") => ({
+      name,
+      date,
+      type,
+      summary: "",
+    });
+    writeFileSync(
+      join(archive, "index.json"),
+      JSON.stringify([
+        // A catch-up wrap for an older day, made last.
+        entry("2026-12-04-0930-wrap", "2026-12-02", "wrap"),
+        entry("2026-12-04-0915-brief", "2026-12-04", "brief"),
+        entry("2026-12-04-0715-brief", "2026-12-04", "brief"),
+        entry("2026-12-03-1800-wrap", "2026-12-03", "wrap"),
+        entry("../outside", "2026-12-09", "brief"),
+      ]),
+    );
+    expect(latestFor(archive, "/brief")).toBe("/2026-12-04-0915-brief/");
+    expect(latestFor(archive, "/brief/")).toBe("/2026-12-04-0915-brief/");
+    expect(latestFor(archive, "/wrap/")).toBe("/2026-12-03-1800-wrap/");
+    expect(latestFor(archive, "/brief/index.html")).toBeNull();
+    expect(latestFor(archive, "/2026-12-04-0915-brief/")).toBeNull();
   });
 });
 

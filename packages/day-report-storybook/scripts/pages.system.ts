@@ -20,19 +20,33 @@ import { look } from "../../../plugins/commander/scripts/day/fixtures/shared.ts"
 import {
   renderBrief,
   renderEvening,
+  renderIndex,
 } from "../../../plugins/commander/scripts/day/render.ts";
-import { days } from "./variants.ts";
+import { archive, days } from "./variants.ts";
 
 const out = join(import.meta.dir, "..", ".generated");
 const files = join(out, "static", "pages");
 mkdirSync(files, { recursive: true });
 
-const pages: Record<string, string> = {};
-for (const [name, { day, kind }] of Object.entries(days)) {
-  const html =
+const pages: Record<string, string> = {
+  index: renderIndex(archive, look),
+  indexEmpty: renderIndex([], look),
+};
+for (const [name, { day, kind }] of Object.entries(days))
+  pages[name] =
     kind === "brief" ? renderBrief(day, look) : renderEvening(day, look);
-  pages[name] = html;
+for (const [name, html] of Object.entries(pages))
   writeFileSync(join(files, `${name}.html`), html);
+
+// The index links to each archived page as "<name>/". The one made-up brief
+// and the one made-up wrap stand in for every entry of their kind, so a link
+// in the index story opens a page.
+for (const entry of archive) {
+  mkdirSync(join(files, entry.name), { recursive: true });
+  writeFileSync(
+    join(files, entry.name, "index.html"),
+    entry.type === "brief" ? pages.brief! : pages.wrap!,
+  );
 }
 writeFileSync(join(out, "pages.json"), JSON.stringify(pages));
 console.log(

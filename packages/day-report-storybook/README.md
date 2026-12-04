@@ -36,11 +36,29 @@ A story shows one of these pages in a frame, or one part of it picked by a CSS
 selector. The page keeps its own styles and its tab script, and no story has
 render code of its own. A story therefore shows what the plugin serves.
 
+## Pictures
+
+`pictures/` holds one picture of every story. A later change to the format is
+compared with them, so a change that should not alter the look can be shown
+not to.
+
+```sh
+bun run build && bun run pictures
+```
+
+The script drives a Chrome that is already installed (set `CHROME_PATH` when
+it is somewhere unusual) and fails when a story shows nothing. Run it and
+commit the pictures whenever a story or a fixture changes. The pictures in
+the repository were made on macOS. Text is drawn a little differently on
+other systems, so a comparison needs a tolerance.
+
 ## Add a Story
 
 1. Add the variant to `days` in `scripts/variants.ts` and to
    `stories/pages.d.ts` when it needs different data.
 2. Add a `*.stories.ts` file beside the others that calls
-   `frame("<page>", "<selector>")`.
+   `frame("<page>", "<selector>")`, or `frame("<page>", { heading: "<words>" })`
+   for a section, which is named by the start of its heading.
+3. Run `bun run build && bun run pictures` and commit the new picture.
 
 Telemetry is off in `.storybook/main.ts`.

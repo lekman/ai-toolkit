@@ -35,6 +35,8 @@ export interface Published {
   url: string | null;
   /** The link of the list of every archived page. */
   indexUrl: string | null;
+  /** A fixed link that always leads to the newest page of this kind. */
+  latestUrl: string | null;
   shareError: string | null;
   openError: string | null;
 }
@@ -60,6 +62,7 @@ export function publishPage(input: {
     folder,
     url: null,
     indexUrl: null,
+    latestUrl: null,
     shareError: null,
     openError: null,
   };
@@ -94,6 +97,7 @@ export function publishPage(input: {
     if (served.url) {
       out.indexUrl = `${served.url}/`;
       out.url = `${served.url}/${name}/`;
+      out.latestUrl = `${served.url}/${input.type}/`;
       const day = readDay(date, input.root);
       writeDay(
         {

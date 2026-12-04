@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { BriefData, DayFile, WrapData } from "./io.ts";
-import type { Ask, Cluster } from "./waiting.ts";
+import type { Ask, Cluster, Decided } from "./waiting.ts";
 import type { TripWeather } from "./weather.ts";
 
 import { clashes } from "./agenda.ts";
@@ -267,7 +267,7 @@ function waitingSection(
 }
 
 /** The chip for where an ask stands. */
-function askChip(ask: Ask): string {
+function askChip(ask: Pick<Ask, "status" | "movedTo">): string {
   if (ask.status === "open") return `<span class="tag">open</span>`;
   if (ask.status === "done") return `<span class="tag done">done</span>`;
   if (ask.status === "moved")
@@ -319,23 +319,27 @@ export function renderBrief(day: DayFile, look: Look): string {
   const asks: Ask[] =
     brief.asks ??
     (brief.waiting ?? []).map((w) => ({ ...w, status: "open" as const }));
-  const decided = new Set(
-    asks.filter((a) => a.status !== "open").flatMap((a) => a.ids),
-  );
+  // A row of the order is decided when its task is, or when it is a decided ask.
+  const stands = new Map<string, Decided>(Object.entries(brief.order ?? {}));
+  for (const ask of asks)
+    if (ask.status !== "open")
+      for (const id of ask.ids)
+        if (!stands.has(id)) stands.set(id, { ...ask, status: ask.status });
 
   const ordered = `<table>
     <thead><tr><th class="num">#</th><th>Task</th><th>Client</th><th>Value</th><th>Effort</th><th>Plan</th></tr></thead>
     <tbody>${brief.planned
-      .map(
-        (p) => `<tr${decided.has(p.id) ? ` class="decided"` : ""}>
+      .map((p) => {
+        const now = stands.get(p.id);
+        return `<tr${now ? ` class="decided"` : ""}>
         <td class="num">${p.position}</td>
-        <td>${decided.has(p.id) ? `<s>${esc(p.title)}</s>` : esc(p.title)}${p.trackerKey ? ` <span class="muted mono">${esc(p.trackerKey)}</span>` : ""}${p.claimedBy ? ` <span class="muted">· held by ${esc(p.claimedBy)}</span>` : ""}</td>
+        <td>${now ? `<s>${esc(p.title)}</s>` : esc(p.title)}${p.trackerKey ? ` <span class="muted mono">${esc(p.trackerKey)}</span>` : ""}${p.claimedBy ? ` <span class="muted">· held by ${esc(p.claimedBy)}</span>` : ""}${now?.comment ? `<div class="said">${esc(now.comment)}</div>` : ""}</td>
         <td>${esc(clientName(brief, p.clientId))}</td>
         <td class="mono">${esc(p.businessValue ?? "not set")}</td>
         <td class="mono">${esc(p.effort ?? "not set")}</td>
-        <td>${p.moveTo ? `<span class="tag moved">move to ${esc(shortDate(p.moveTo))}</span>` : `<span class="tag done">today</span>`}</td>
-      </tr>`,
-      )
+        <td>${now ? askChip(now) : p.moveTo ? `<span class="tag moved">move to ${esc(shortDate(p.moveTo))}</span>` : `<span class="tag done">today</span>`}</td>
+      </tr>`;
+      })
       .join("")}</tbody>
   </table>`;
 
@@ -423,11 +427,14 @@ export function renderBrief(day: DayFile, look: Look): string {
             "decide",
             "Move",
             `Proposed for later: ${moves.length}`,
-            "These are proposals. Nothing has been moved in the task database.",
+            brief.order
+              ? "These are proposals. A row that is struck through has been decided in the task database."
+              : "These are proposals. Nothing has been moved in the task database.",
             `<ul class="items">${moves
-              .map(
-                (p) =>
-                  `<li><span class="tag moved">${esc(shortDate(p.moveTo!))}</span>${esc(p.title)} <span class="muted">· ${esc(clientName(brief, p.clientId))} · ${esc(p.why)}</span></li>`,
+              .map((p) =>
+                stands.has(p.id)
+                  ? `<li class="decided">${askChip(stands.get(p.id)!)}<s>${esc(p.title)}</s> <span class="muted">· ${esc(clientName(brief, p.clientId))}</span></li>`
+                  : `<li><span class="tag moved">${esc(shortDate(p.moveTo!))}</span>${esc(p.title)} <span class="muted">· ${esc(clientName(brief, p.clientId))} · ${esc(p.why)}</span></li>`,
               )
               .join("")}</ul>`,
           )

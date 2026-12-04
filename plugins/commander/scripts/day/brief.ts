@@ -19,7 +19,8 @@
  * wrap. It writes the day's file and page under a temporary folder.
  *
  * `refresh` reads again which asks are open and which were decided since
- * the brief ran, keeps the rest of the day's file as it is, and renders and
+ * the brief ran, and which tasks of the order are done, dropped or moved.
+ * It keeps the rest of the day's file as it is, and renders and
  * archives the page. A decision is a note on the task's log that starts
  * with "Decision:".
  *
@@ -80,7 +81,12 @@ import {
 import { readPrs } from "./prs-io.ts";
 import { publishPage } from "./publish.ts";
 import { renderBrief } from "./render.ts";
-import { operatorOf, trackedAsks, waitingClusters } from "./waiting-io.ts";
+import {
+  operatorOf,
+  orderState,
+  trackedAsks,
+  waitingClusters,
+} from "./waiting-io.ts";
 import { travel } from "./weather.ts";
 import { wrapDay } from "./wrap.ts";
 
@@ -410,17 +416,22 @@ if (import.meta.main) {
         process.exit(2);
       }
       const warnings: string[] = [];
+      const planned = day.brief.planned.map((p) => p.id);
       const asks = trackedAsks(
         operator,
         date,
         day.brief.waiting ?? [],
         day.brief.asks ?? [],
         warnings,
+        undefined,
+        undefined,
+        new Set(planned),
       );
       if (!asks) {
         console.error(warnings.join("\n"));
         process.exit(1);
       }
+      const order = orderState(planned, date, day.brief.order, warnings);
       // The day's file is read again, so a stand-up confirmed meanwhile is kept.
       const now = readDay(date);
       const stored = now.brief ?? day.brief;
@@ -430,6 +441,7 @@ if (import.meta.main) {
           ...stored,
           waiting: stored.waiting ?? [],
           asks,
+          order,
           asksAt: clock(),
           warnings: [...new Set([...stored.warnings, ...warnings])],
         },
@@ -442,6 +454,7 @@ if (import.meta.main) {
             open: stillOpen,
             decided: asks.length - stillOpen,
             added: asks.filter((a) => a.added).length,
+            orderDecided: Object.keys(order).length,
             warnings,
             ...publish(date, config, {
               how: wantShare ? "archive" : "none",

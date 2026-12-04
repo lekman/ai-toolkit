@@ -93,8 +93,12 @@ write the decision on the task's log as a note that starts with
 copy of the page and prints its link. Open asks stay on top. A decided ask
 moves below them with its words struck through, a status (done, dropped,
 moved to a day, or unblocked) and the decision as its comment. An ask added
-after the brief ran is marked new. The same rows are struck through in the
-order.
+after the brief ran is marked new, also when it was decided before any
+refresh saw it.
+
+The refresh also reads each task of the order again. A task that is done,
+dropped or moved to a later day is struck through there, with its status
+and its decision note, so an agreed move no longer shows as a proposal.
 
 ## Step 3: Add What the Numbers Do Not Show
 

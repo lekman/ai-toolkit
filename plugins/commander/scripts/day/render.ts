@@ -38,6 +38,10 @@ interface Tile {
 const tile = (t: Tile) =>
   `<div class="tile"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}</div><div class="s">${esc(t.s ?? "")}</div></div>`;
 
+/** One row of tiles under its own rule. Every tile in it has the same width. */
+const tileRow = (row: Tile[]) =>
+  `<div class="tiles" style="--cols:${row.length}">${row.map(tile).join("")}</div>`;
+
 export type Tab =
   | "tasks"
   | "prs"
@@ -97,7 +101,8 @@ function page(input: {
   eyebrow: string;
   heading: string;
   lede: string;
-  tiles: Tile[];
+  /** The rows of tiles, top to bottom. A row with no tiles is left out. */
+  tiles: Tile[][];
   sections: string[];
   footer: string;
   look: Look;
@@ -140,7 +145,10 @@ function page(input: {
     <span class="eyebrow">${esc(input.eyebrow)}</span>
     <h1>${esc(input.heading)}</h1>
     <p class="lead">${esc(input.lede)}</p>
-    <div class="tiles">${input.tiles.map(tile).join("")}</div>
+    ${input.tiles
+      .filter((row) => row.length)
+      .map(tileRow)
+      .join("\n    ")}
   </div>
 </header>
 <nav class="tabbar" aria-label="Sections"><div class="wrap">${input.tabs
@@ -349,37 +357,39 @@ export function renderBrief(day: DayFile, look: Look): string {
     heading: longDate(day.date),
     lede: brief.summary || brief.load.reason,
     tiles: [
-      {
-        k: "Today is",
-        v: verdict.word,
-        s:
-          brief.load.ratio === null
-            ? "no usual day yet"
-            : `${Math.round(brief.load.ratio * 100)}% of a usual day`,
-      },
-      {
-        k: "Planned effort",
-        v: String(brief.load.planned),
-        s:
-          brief.load.capacity === null
-            ? "capacity unknown"
-            : `usual capacity ${brief.load.capacity}`,
-      },
-      {
-        k: "Keep today",
-        v: String(keep.length),
-        s: `${moves.length} proposed for later`,
-      },
-      {
-        k: "Meetings",
-        v: `${brief.meetingHours} h`,
-        s: `${brief.meetings.length} in the calendars`,
-      },
-      {
-        k: "Key dates",
-        v: String(keyDates.length),
-        s: "due within two working days",
-      },
+      [
+        {
+          k: "Today is",
+          v: verdict.word,
+          s:
+            brief.load.ratio === null
+              ? "no usual day yet"
+              : `${Math.round(brief.load.ratio * 100)}% of a usual day`,
+        },
+        {
+          k: "Planned effort",
+          v: String(brief.load.planned),
+          s:
+            brief.load.capacity === null
+              ? "capacity unknown"
+              : `usual capacity ${brief.load.capacity}`,
+        },
+        {
+          k: "Keep today",
+          v: String(keep.length),
+          s: `${moves.length} proposed for later`,
+        },
+        {
+          k: "Meetings",
+          v: `${brief.meetingHours} h`,
+          s: `${brief.meetings.length} in the calendars`,
+        },
+        {
+          k: "Key dates",
+          v: String(keyDates.length),
+          s: "due within two working days",
+        },
+      ],
     ],
     sections: [
       brief.warnings.length ||
@@ -839,27 +849,29 @@ export function renderEvening(day: DayFile, look: Look): string {
       wrap.summary ||
       `${wrap.done.length} tasks done over ${new Set(wrap.done.map((d) => d.clientId)).size} clients, worth ${wrap.row.valuePoints} value points.`,
     tiles: [
-      {
-        k: "Tasks done",
-        v: String(wrap.done.length),
-        s: `effort ${wrap.row.effortSum}`,
-      },
-      {
-        k: movedTo ? `Moved to ${shortDate(movedTo)}` : "Moved",
-        v: String(wrap.moved.length),
-        s: `${wrap.held.length} held by other sessions`,
-      },
-      {
-        k: "Value closed",
-        v: String(wrap.row.valuePoints),
-        s: "points, low 1 to very high 4",
-      },
-      {
-        k: "Hours",
-        v: `${wrap.row.hours} h`,
-        s: `${wrap.row.meetingHours} h in meetings`,
-      },
-      ...adminTiles,
+      [
+        {
+          k: "Tasks done",
+          v: String(wrap.done.length),
+          s: `effort ${wrap.row.effortSum}`,
+        },
+        {
+          k: movedTo ? `Moved to ${shortDate(movedTo)}` : "Moved",
+          v: String(wrap.moved.length),
+          s: `${wrap.held.length} held by other sessions`,
+        },
+        {
+          k: "Value closed",
+          v: String(wrap.row.valuePoints),
+          s: "points, low 1 to very high 4",
+        },
+        {
+          k: "Hours",
+          v: `${wrap.row.hours} h`,
+          s: `${wrap.row.meetingHours} h in meetings`,
+        },
+      ],
+      adminTiles,
     ],
     sections: [
       wrap.notes.length || wrap.warnings.length

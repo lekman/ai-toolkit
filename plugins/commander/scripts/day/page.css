@@ -152,16 +152,25 @@ section .lede {
   max-width: 68ch;
   font-size: 17px;
 }
+/* A row of tiles. --cols is the number of tiles in the row, so the row fills
+   the width. The label, number and note of every tile share three grid rows,
+   so the numbers stay level when one label takes two lines. */
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(var(--cols, auto-fit), minmax(140px, 1fr));
   gap: 0;
   margin-top: 48px;
   border-top: 1px solid var(--line-strong);
 }
+.tiles + .tiles {
+  margin-top: 30px;
+}
 .tile {
   padding: 22px 20px 6px 0;
   position: relative;
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
 }
 .tile::before {
   content: "";
@@ -359,6 +368,18 @@ a {
   color: var(--ink);
   text-decoration-color: var(--accent);
   text-underline-offset: 3px;
+}
+/* On a narrow screen a row wraps inside itself. */
+@media (max-width: 900px) {
+  .tiles {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    row-gap: 14px;
+  }
+}
+@media (max-width: 560px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 560px) {
   .bar {

@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "bun"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "paths": {
+      "day-report-pages": ["./.generated/pages.json"],
+      "@storybook/html-vite": [
+        "./node_modules/@storybook/html-vite/dist/index.d.ts"
+      ]
+    }
+  },
+  "include": [
+    ".storybook/*.ts",
+    "scripts/*.ts",
+    "../../plugins/commander/scripts/day/stories/*.ts",
+    "../../plugins/commander/scripts/day/fixtures/*.ts"
+  ]
+}

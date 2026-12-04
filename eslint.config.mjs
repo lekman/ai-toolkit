@@ -13,6 +13,8 @@ export default [
       "**/dist/",
       "**/node_modules/",
       "**/.ua/",
+      "**/storybook-static/",
+      "**/.generated/",
       "plugins/plugins-offload/scripts/offload.mjs",
     ],
   },

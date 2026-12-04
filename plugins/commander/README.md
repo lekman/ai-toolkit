@@ -228,10 +228,11 @@ Start now. | Wait for <operator>.
 
 - **One per message.** Claude Code joins messages that arrive during a turn
   into one, so the commander sends a handoff only to a session that is idle.
-  For a busy one, the handoff waits in the ledger as `queued` and
-  `/commander:nudge` sends it later.
+  For a busy one, the handoff waits in the ledger as `queued`, its brief is
+  saved in `~/.claude/commander/briefs/<id>.md`, and `/commander:nudge`
+  sends it later.
 - **No relays.** The commander sends to every session itself and keeps one
-  ledger row per session. It never asks a worker to pass work on.
+  ledger row per handoff. It never asks a worker to pass work on.
 - **Not done already.** Before it routes a change to a repository, the
   commander checks that repository's pull requests merged in the last day,
   and the open ones.
@@ -296,6 +297,8 @@ task whose `blockedOn.waitingFor` is the operator's name.
   they own, and which work is serial.
 - `~/.claude/commander/ledger.md`: open handoffs. The commander reads it
   instead of its own memory, so a fresh commander can pick up from it.
+- `~/.claude/commander/briefs/<id>.md`: the brief of a handoff that waits as
+  `queued` for a busy worker. `/commander:nudge` sends it and deletes it.
 - `~/.claude/commander/notify.json`, `pending.json` and `notify.log`: when each
   push key last sent, the questions waiting on the operator, and a log of
   pushes. No credentials.

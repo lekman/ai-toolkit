@@ -97,8 +97,11 @@ Otherwise pick the first nudge that applies:
 
 0. **Send a waiting handoff.** The agent has a row in `queued` with
    `Result` set to `worker busy`, and its Herdr status is now `idle` or
-   `done`. Send that brief, the one with the lowest id, as
-   `/commander:dispatch` Step 5 does, and set the row to `sent`. Send one
+   `done`. Send its saved brief, `~/.claude/commander/briefs/<id>.md`, for
+   the row with the lowest id, as `/commander:dispatch` Step 5 does. Then
+   set the row to `sent` and delete the file. When the file is missing, send
+   nothing and report the row under **Faults**: the brief was lost, and the
+   operator decides whether to dispatch it again. Send one
    handoff per run, so each arrives as its own turn. This is a send, not a
    nudge, so leave `last_nudge` and `nudges` as they are.
 
@@ -193,4 +196,6 @@ a day in the commander's context, so it stays this small.
 
 - Nudge only roster agents, at most once per agent every 30 minutes.
 - Never nudge an agent in `requires_action`.
-- Do not change the ledger or the roster. This skill writes only `idle.json`.
+- Do not change the roster. This skill writes `idle.json`, and changes the
+  ledger only to mark a waiting handoff `sent` (its `Sent`, `Status` and
+  `Updated`) after it sends it.

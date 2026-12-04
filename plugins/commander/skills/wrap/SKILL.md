@@ -100,11 +100,16 @@ ASK="bun <skill-base-dir>/../../scripts/ask.ts"
 $ASK message --to "<session name>" --text "<the same brief>" --client <client id>
 ```
 
-The `message_send` tool does the same when the tasks tools are loaded. Ask
-for the reply the same way, with `message_send` to the commander's name, in
-place of the `hc send` line in the brief. The ledger row is the same
-either way; write `via tasks` in its `Result` so a late reply is looked for
-in the inbox (`$ASK inbox`).
+The `message_send` tool does the same when the tasks tools are loaded.
+
+The reply line in each brief below depends on the commander, not on the
+route. When the commander runs in a Herdr terminal, the brief names that
+terminal. When it does not, replace the `hc send` line with `Reply with
+message_send to "<commander name>"`, on any route.
+
+The ledger row is the same on every route. When the reply comes through the
+tasks server, write `via tasks` in its `Result`, so a late reply is looked
+for in the inbox (`$ASK inbox`).
 
 ## Step 2: Collect the Evidence
 

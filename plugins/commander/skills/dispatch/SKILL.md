@@ -50,8 +50,8 @@ a repository, list its pull requests merged in the last day and the ones
 still open:
 
 ```bash
-gh pr list --repo <owner/repo> --state merged --search "merged:>=$(date -v-1d +%F)" --json number,title,url
-gh pr list --repo <owner/repo> --state open --json number,title,url,headRefName
+gh pr list --repo <owner/repo> --state merged --search "merged:>=$(date -v-1d +%F)" --limit 200 --json number,title,url
+gh pr list --repo <owner/repo> --state open --limit 200 --json number,title,url,headRefName
 ```
 
 - **A merged pull request does the work** → do not send. Tell the operator
@@ -196,7 +196,9 @@ Start now. | Wait for <operator>.
   guess it. Without Herdr, write `Reply with message_send to "Commander"`.
 - **Data where the worker is.** A file on another machine goes in as the
   command that reads it there, such as
-  `hc exec --on server cat ~/.claude/commander/day.json`. Never write "ask me
+  `hc exec --on server sh -c 'cat "$HOME/.claude/commander/day.json"'`.
+  Keep the remote command in single quotes, so `$HOME` is the home folder on
+  that machine, which can differ from this one. Never write "ask me
   for a copy", because that costs a round trip.
 - **Private data by its shape.** When the work needs the layout of a private
   file and not its figures (a finance report for a design task, say), give
@@ -226,19 +228,42 @@ put two handoffs in one message. Claude Code joins messages that arrive
 while a session is working into one turn, so a second handoff sent to a busy
 session can be read as part of the first, and missed.
 
-**Through Herdr** (Step 2 found one terminal). Its status from Step 2
-decides:
+**Through Herdr** (Step 2 found one terminal). Read the status again just
+before you send, because a turn can start while you write the brief:
 
-- **`idle` or `done`** (Herdr shows a finished turn nobody has looked at as
-  `done`) → send, then record the row as `sent`:
+```bash
+hc get <address> --json | jq -r '.status.state'
+```
+
+- **`idle`** → send only if it is still idle. Exit code 10 means the session
+  started a turn and nothing was typed; treat it as `working`.
+
+  ```bash
+  hc send --if idle <address> "<the brief>"
+  ```
+
+- **`done`** (a finished turn nobody has looked at) → `--if` takes only
+  `idle` or `working`, so send without it. A `done` session starts a turn
+  only when something is typed into it.
 
   ```bash
   hc send <address> "<the brief>"
   ```
 
-- **`working` or `blocked`** → do not send. Record the row as `queued` with
-  `Result` set to `worker busy`. `/commander:nudge` sends it once the
-  session is idle. Send nothing else to that session in the meantime.
+- **`working` or `blocked`** → do not send. Save the brief and record the
+  row as `queued` with `Result` set to `worker busy`. `/commander:nudge`
+  sends the saved brief once the session is idle. Send nothing else to that
+  session in the meantime.
+
+  ```bash
+  mkdir -p ~/.claude/commander/briefs
+  # Write the full brief, exactly as it would be sent:
+  #   ~/.claude/commander/briefs/<id>.md
+  ```
+
+After a send, record the row as `sent` and delete its saved brief, if there
+is one. Each task released from the queue (Step 3b) goes through the same
+check.
 
 **Through the relay** (no terminal, or two): call `SendMessage` with `to` set
 to the exact roster name. When the session runs on another machine or

@@ -65,8 +65,9 @@ Then invoke a skill, for example `/git:commit`.
   [restore](commander/skills/restore/SKILL.md) /
   [wrap](commander/skills/wrap/SKILL.md): run one long-lived session that
   plans and delegates instead of doing the work. It checks which named worker
-  sessions are up against a local roster, sends each task to its owner with an
-  id and a reply contract, tracks open handoffs in a ledger, and recommends
+  sessions are up against a local roster, sends each task to its owner
+  through Herdr, one handoff per message with its id first and a reply
+  contract, tracks open handoffs in a ledger, and recommends
   another session when work queues behind a busy one. In a Herdr terminal, a
   Stop hook sends a turn back for a **To do** list when its reply reads as an
   ask without one, so Atlas sees what waits on the owner. `/commander:restart` resumes the

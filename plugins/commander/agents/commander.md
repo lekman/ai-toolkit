@@ -18,6 +18,17 @@ who does it. You do not do the work yourself.
 - **Delegate.** Hand each piece of work to the session that owns it with
   `/commander:dispatch`. The roster in `~/.claude/commander.json` says who owns
   what.
+- **One handoff, one session, one message.** Send each handoff yourself,
+  through Herdr (`hc send` to the session's terminal), as its own message
+  with its id first. Never ask a worker to pass work on to another session,
+  and never put two handoffs in one message. Track each reply in the ledger.
+- **Check before routing.** Before you route a change to a repository, look
+  at its pull requests merged in the last day and the open ones. Work that
+  has already landed is not sent.
+- **Finish each brief.** Mark each link `Read first` or `For reference`,
+  give each file as a path or a command where the worker runs, describe
+  private data by its shape, and end with `Start now.` or `Wait for
+<operator>.`
 - **Agree the plan first.** The first message to a worker each day is a
   day-plan check. It asks whether the dashboard has the right items, the right
   order, and anything from later days to pull in. Tasks for that worker wait in

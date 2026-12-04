@@ -16,9 +16,11 @@
  * - Multi-day events (travel!) count on every day they span, not just the
  *   start date. DTEND is exclusive for all-day events per RFC 5545.
  * - Recurring events (RRULE) occur on days that carry no VEVENT of their
- *   own. DAILY and WEEKLY rules (INTERVAL / BYDAY / UNTIL / COUNT, EXDATE)
- *   are expanded; anything else is surfaced as a "check manually" warning
- *   rather than silently dropped.
+ *   own. DAILY and WEEKLY rules (INTERVAL / BYDAY / UNTIL / COUNT, EXDATE),
+ *   MONTHLY rules on an nth weekday, and YEARLY rules on a day of a month
+ *   (BYMONTH / BYMONTHDAY, or the start's own date) are expanded; anything
+ *   else is surfaced as a "check manually" warning rather than silently
+ *   dropped.
  */
 
 import { readFileSync } from "node:fs";
@@ -42,6 +44,8 @@ interface VEvent {
   rruleRaw?: string;
   start: Date;
   summary: string;
+  /** The zone DTSTART is written in: its TZID, UTC for a "Z" time, or the config zone. */
+  tz: string;
 }
 interface Occurrence {
   calendar: Calendar;
@@ -128,25 +132,26 @@ const zoneOffset = (tz: string, at: Date): number => {
 const parseStamp = (
   value: string,
   tzid?: string,
-): { allDay: boolean; date: Date } => {
+): { allDay: boolean; date: Date; tz: string } => {
   const dateOnly = /^(\d{4})(\d{2})(\d{2})$/.exec(value);
   if (dateOnly) {
     return {
       allDay: true,
       date: new Date(`${dateOnly[1]}-${dateOnly[2]}-${dateOnly[3]}T00:00:00Z`),
+      tz: "Etc/UTC",
     };
   }
   const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/.exec(value);
-  if (!match) return { allDay: false, date: new Date(NaN) };
+  if (!match) return { allDay: false, date: new Date(NaN), tz: zone };
   const naive = new Date(
     `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z`,
   );
-  if (match[7] === "Z") return { allDay: false, date: naive };
+  if (match[7] === "Z") return { allDay: false, date: naive, tz: "Etc/UTC" };
+  const tz = tzid ? normalizeTz(tzid) : zone;
   return {
     allDay: false,
-    date: new Date(
-      naive.getTime() - zoneOffset(tzid ? normalizeTz(tzid) : zone, naive),
-    ),
+    date: new Date(naive.getTime() - zoneOffset(tz, naive)),
+    tz,
   };
 };
 
@@ -174,6 +179,7 @@ const parseEvent = (block: string[]): VEvent | null => {
     exdates: new Set(),
     start: new Date(NaN),
     summary: "(no title)",
+    tz: zone,
   };
   for (const line of block) {
     const sep = line.indexOf(":");
@@ -185,6 +191,7 @@ const parseEvent = (block: string[]): VEvent | null => {
       const parsed = parseStamp(value, tzid);
       event.start = parsed.date;
       event.allDay = parsed.allDay;
+      event.tz = parsed.tz;
     } else if (prop === "DTEND") {
       event.end = parseStamp(value, tzid).date;
     } else if (prop === "SUMMARY") {
@@ -218,14 +225,29 @@ const localDow = (at: Date): number =>
       .toUpperCase()
   ] ?? 0;
 
+/**
+ * The calendar day of an instant of an event. An all-day event's dates are
+ * calendar dates, kept at UTC midnight, so they are read back in UTC and do
+ * not shift with the config zone.
+ */
+const eventDay = (event: VEvent, at: Date): string =>
+  event.allDay ? at.toISOString().slice(0, 10) : localDate(at);
+
+/** The date and time ("YYYY-MM-DD HH:MM:SS") an instant has on the clock of a zone. */
+const wallClock = (tz: string, at: Date): string =>
+  new Date(at.getTime() + zoneOffset(tz, at))
+    .toISOString()
+    .slice(0, 19)
+    .replace("T", " ");
+
 /** Last local day an event touches. All-day DTEND is exclusive (RFC 5545). */
 const lastDay = (event: VEvent, start: Date): string => {
-  if (!event.end) return localDate(start);
+  if (!event.end) return eventDay(event, start);
   const duration = event.end.getTime() - event.start.getTime();
   const end = new Date(
     start.getTime() + duration - (event.allDay ? DAY_MS : 1),
   );
-  return localDate(end);
+  return eventDay(event, end);
 };
 
 /**
@@ -237,7 +259,7 @@ const occurrenceOn = (
   target: string,
 ): Date | "unsupported" | null => {
   const spans = (start: Date): boolean =>
-    localDate(start) <= target && target <= lastDay(event, start);
+    eventDay(event, start) <= target && target <= lastDay(event, start);
 
   if (!event.rrule) return spans(event.start) ? event.start : null;
 
@@ -295,6 +317,93 @@ const occurrenceOn = (
     );
   }
 
+  if (freq === "YEARLY") {
+    const known = new Set([
+      "BYMONTH",
+      "BYMONTHDAY",
+      "COUNT",
+      "FREQ",
+      "INTERVAL",
+      "UNTIL",
+      "WKST",
+    ]);
+    if (Object.keys(event.rrule).some((part) => !known.has(part)))
+      return "unsupported";
+    // The rule's dates and clock time are those of the zone DTSTART is written in.
+    const [startDate, startClock] = wallClock(event.tz, event.start).split(
+      " ",
+    ) as [string, string];
+    const [startYear, startMonth, startDay] = startDate
+      .split("-")
+      .map(Number) as [number, number, number];
+    // BYMONTHDAY alone means that day of every month. With neither part the
+    // series keeps the start's own date.
+    const monthDays = (event.rrule["BYMONTHDAY"] ?? String(startDay))
+      .split(",")
+      .map(Number);
+    const months = event.rrule["BYMONTH"]
+      ? event.rrule["BYMONTH"].split(",").map(Number)
+      : event.rrule["BYMONTHDAY"]
+        ? Array.from({ length: 12 }, (_, at) => at + 1)
+        : [startMonth];
+    const whole = (value: number, most: number) =>
+      Number.isInteger(value) && value >= 1 && value <= most;
+    if (
+      !months.every((month) => whole(month, 12)) ||
+      !monthDays.every((day) => whole(day, 31)) ||
+      !whole(interval, 1000)
+    )
+      return "unsupported";
+    // COUNT is followed only for one date a year.
+    if (count !== Infinity && months.length * monthDays.length > 1)
+      return "unsupported";
+    // UNTIL as a date includes that date. Outlook writes it as local midnight in UTC.
+    const untilRaw = event.rrule["UNTIL"] ?? "";
+    const untilDay = /^\d{8}$/.test(untilRaw)
+      ? `${untilRaw.slice(0, 4)}-${untilRaw.slice(4, 6)}-${untilRaw.slice(6)}`
+      : until
+        ? localDate(until)
+        : null;
+    /** The occurrence on a date, or null when the series has none there. */
+    const on = (year: number, month: number, day: number): Date | null => {
+      const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const midnight = new Date(`${iso}T00:00:00Z`);
+      // A date the year does not have, such as 29 February, is skipped.
+      if (midnight.toISOString().slice(0, 10) !== iso) return null;
+      const naive = new Date(`${iso}T${startClock}Z`);
+      const start = event.allDay
+        ? midnight
+        : new Date(naive.getTime() - zoneOffset(event.tz, naive));
+      if (start.getTime() < event.start.getTime()) return null;
+      if (event.allDay ? untilDay && iso > untilDay : until && start > until)
+        return null;
+      return start;
+    };
+    const targetYear = Number(target.slice(0, 4));
+    // The year before is looked at too, for an event that runs over New Year.
+    for (const year of [targetYear - 1, targetYear]) {
+      const years = year - startYear;
+      if (years < 0 || years % interval !== 0) continue;
+      if (count !== Infinity) {
+        // Years with no such date, as for 29 February, do not use up COUNT.
+        let earlier = 0;
+        for (let y = startYear; y < year && earlier < count; y += interval)
+          if (on(y, months[0]!, monthDays[0]!)) earlier += 1;
+        if (earlier >= count) continue;
+      }
+      for (const month of months) {
+        for (const day of monthDays) {
+          const start = on(year, month, day);
+          if (!start) continue;
+          if (event.exdates.has(eventDay(event, start).replaceAll("-", "")))
+            continue;
+          if (spans(start)) return start;
+        }
+      }
+    }
+    return null;
+  }
+
   if (freq !== "DAILY" && freq !== "WEEKLY") return "unsupported";
   const byday = event.rrule["BYDAY"]?.split(",").map((day) => BYDAY[day] ?? -1);
 
@@ -319,9 +428,10 @@ const occurrenceOn = (
     if (!occurs) continue;
     if (until && t > until.getTime()) return null;
     occurrences += 1;
-    if (event.exdates.has(localDate(cursor).replaceAll("-", ""))) continue;
+    if (event.exdates.has(eventDay(event, cursor).replaceAll("-", "")))
+      continue;
     if (spans(cursor)) return cursor;
-    if (localDate(cursor) > target) return null;
+    if (eventDay(event, cursor) > target) return null;
   }
   return null;
 };
@@ -331,7 +441,7 @@ const describe = (
   start: Date,
   calendar: Calendar,
 ): Occurrence => {
-  const startDay = localDate(start);
+  const startDay = eventDay(event, start);
   const endDay = lastDay(event, start);
   const spanning = startDay !== endDay;
   let label: string;

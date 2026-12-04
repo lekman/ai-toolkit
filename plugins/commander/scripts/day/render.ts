@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { BriefData, DayFile, WrapData } from "./io.ts";
-import type { Cluster } from "./waiting.ts";
+import type { Ask, Cluster } from "./waiting.ts";
 import type { TripWeather } from "./weather.ts";
 
 import { clashes } from "./agenda.ts";
@@ -266,6 +266,46 @@ function waitingSection(
   );
 }
 
+/** The chip for where an ask stands. */
+function askChip(ask: Ask): string {
+  if (ask.status === "open") return `<span class="tag">open</span>`;
+  if (ask.status === "done") return `<span class="tag done">done</span>`;
+  if (ask.status === "moved")
+    return `<span class="tag moved">moved to ${esc(ask.movedTo ? shortDate(ask.movedTo) : "later")}</span>`;
+  return `<span class="tag">${ask.status}</span>`;
+}
+
+/** The brief's asks: open ones first, decided ones struck through below them. */
+function asksSection(
+  tab: Tab,
+  day: string,
+  asks: readonly Ask[],
+  nameOf: (clientId: string) => string,
+  readAt?: string,
+): string {
+  if (!asks.length) return "";
+  const open = asks.filter((a) => a.status === "open").length;
+  const age = (since: string) => {
+    const days = Math.round(
+      (Date.parse(`${day}T12:00:00Z`) - Date.parse(`${since}T12:00:00Z`)) /
+        86_400_000,
+    );
+    return Number.isFinite(days) ? `${Math.max(0, days)} d` : "";
+  };
+  return section(
+    tab,
+    "Waiting on you",
+    `Waiting on you: ${open} open, ${asks.length - open} decided`,
+    readAt ? `Read again at ${readAt}.` : "",
+    `<table class="asks"><thead><tr><th>Status</th><th>Client</th><th>Ask</th><th>Comment</th><th class="num">Age</th><th>Raised by</th></tr></thead><tbody>${asks
+      .map((a) => {
+        const decided = a.status !== "open";
+        return `<tr${decided ? ` class="decided"` : ""}><td>${askChip(a)}${a.added ? ` <span class="tag new">new</span>` : ""}</td><td>${esc(a.clientIds.map(nameOf).join(", "))}</td><td>${a.blocking && !decided ? `<span class="tag held">blocks</span> ` : ""}${decided ? `<s>${esc(a.title)}</s>` : esc(a.title)}</td><td>${esc(a.comment ?? "")}</td><td class="num">${esc(age(a.since))}</td><td>${esc(a.raisedBy.join(", "))}</td></tr>`;
+      })
+      .join("")}</tbody></table>`,
+  );
+}
+
 /** The morning page for a day that has a brief. */
 export function renderBrief(day: DayFile, look: Look): string {
   const brief = day.brief!;
@@ -275,14 +315,21 @@ export function renderBrief(day: DayFile, look: Look): string {
   const keyDates = brief.planned.filter((p) => p.urgency === "now");
   const maxEffort = Math.max(1, ...brief.clients.map((c) => c.effort));
   const clash = clashes(brief.meetings);
+  // A brief that was not read again shows every ask it started with as open.
+  const asks: Ask[] =
+    brief.asks ??
+    (brief.waiting ?? []).map((w) => ({ ...w, status: "open" as const }));
+  const decided = new Set(
+    asks.filter((a) => a.status !== "open").flatMap((a) => a.ids),
+  );
 
   const ordered = `<table>
     <thead><tr><th class="num">#</th><th>Task</th><th>Client</th><th>Value</th><th>Effort</th><th>Plan</th></tr></thead>
     <tbody>${brief.planned
       .map(
-        (p) => `<tr>
+        (p) => `<tr${decided.has(p.id) ? ` class="decided"` : ""}>
         <td class="num">${p.position}</td>
-        <td>${esc(p.title)}${p.trackerKey ? ` <span class="muted mono">${esc(p.trackerKey)}</span>` : ""}${p.claimedBy ? ` <span class="muted">· held by ${esc(p.claimedBy)}</span>` : ""}</td>
+        <td>${decided.has(p.id) ? `<s>${esc(p.title)}</s>` : esc(p.title)}${p.trackerKey ? ` <span class="muted mono">${esc(p.trackerKey)}</span>` : ""}${p.claimedBy ? ` <span class="muted">· held by ${esc(p.claimedBy)}</span>` : ""}</td>
         <td>${esc(clientName(brief, p.clientId))}</td>
         <td class="mono">${esc(p.businessValue ?? "not set")}</td>
         <td class="mono">${esc(p.effort ?? "not set")}</td>
@@ -355,8 +402,12 @@ export function renderBrief(day: DayFile, look: Look): string {
                 : ""),
           )
         : "",
-      waitingSection("decide", day.date, brief.waiting, (id) =>
-        clientName(brief, id),
+      asksSection(
+        "decide",
+        day.date,
+        asks,
+        (id) => clientName(brief, id),
+        brief.asksAt,
       ),
       section(
         "decide",

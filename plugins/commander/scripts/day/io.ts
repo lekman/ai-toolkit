@@ -38,7 +38,7 @@ import type {
   Usual,
 } from "./model.ts";
 import type { PrData } from "./prs.ts";
-import type { Ask, Cluster } from "./waiting.ts";
+import type { Ask, Cluster, Decided } from "./waiting.ts";
 import type { Trip, TripWeather } from "./weather.ts";
 
 export const home = () =>
@@ -365,7 +365,9 @@ export interface BriefData {
   waiting?: Cluster[];
   /** The same asks and those added since, each open or decided, as last read. */
   asks?: Ask[];
-  /** When `asks` was last read, as "HH:MM UTC". */
+  /** The tasks of the order that are done, dropped or moved, by id, as last read. */
+  order?: Record<string, Decided>;
+  /** When `asks` and `order` were last read, as "HH:MM UTC". */
   asksAt?: string;
   load: Load;
   usual: Usual | null;

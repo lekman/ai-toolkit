@@ -5,7 +5,7 @@ import type { Item } from "./model.ts";
  * database. A task waits on someone when it is blocked and its blockedOn
  * names them, which is what `tasks add --waiting-on` writes.
  */
-import { type Config, tasks } from "./io.ts";
+import { type Config, report, tasks } from "./io.ts";
 import {
   type Ask,
   askOf,
@@ -14,6 +14,8 @@ import {
   type Cluster,
   cluster,
   commentOf,
+  type Decided,
+  isDecision,
   sameAsk,
   statusOf,
   titleOf,
@@ -82,6 +84,8 @@ export interface Database {
   /** The open items of a client, and whether the server gave only part of them. */
   search(clientId?: string): { items: Item[]; cut: boolean };
   show(id: string): Full;
+  /** The tasks with a state change or a log note on a day, with that day's notes. */
+  active?(day: string): { id: string; state: string; notes: string[] }[];
   add(input: {
     by: string;
     clientId: string;
@@ -106,6 +110,14 @@ export const database: Database = {
     };
   },
   show: (id) => tasks<Full>(["show", id]),
+  active: (day) =>
+    report(day).clients.flatMap((client) =>
+      client.tasks.map((task) => ({
+        id: task.id,
+        state: task.state,
+        notes: task.log.map((entry) => entry.note ?? ""),
+      })),
+    ),
   add: (input) => {
     tasks([
       "--by",
@@ -155,6 +167,12 @@ export function readWaiting(
  * The tasks behind the Decide table on a day: each open task that waits on
  * the operator, and each task in `known` whatever its state, so one that was
  * done, dropped or moved since is still read.
+ *
+ * An ask that was added and decided before any run saw it is in neither.
+ * It is found among the tasks that changed on the day: one with a note that
+ * starts with "Decision:", or one that is done or dropped and was written
+ * as a to-do for the operator. A task in `order`, the day's order of work,
+ * is left to that table.
  */
 export function readTracked(
   operator: string,
@@ -164,13 +182,14 @@ export function readTracked(
   db: Database = database,
   warnings: string[] = [],
   unread: string[] = [],
+  order: ReadonlySet<string> = new Set(),
 ): Tracked[] {
   const out = new Map<string, Tracked>();
-  const read = (id: string, always: boolean) => {
+  const read = (id: string, wanted: (task: Full) => boolean) => {
     if (out.has(id)) return;
     const task = db.show(id);
     const waits = asWaiting(task, operator) !== null;
-    if (!waits && !always) return;
+    if (!waits && !wanted(task)) return;
     const status = statusOf(task, day, waits);
     const comment = commentOf(task.log ?? []);
     out.set(id, {
@@ -182,7 +201,7 @@ export function readTracked(
   };
   for (const id of known) {
     try {
-      read(id, true);
+      read(id, () => true);
     } catch (error) {
       unread.push(id);
       warnings.push(
@@ -196,7 +215,26 @@ export function readTracked(
       warnings.push(
         `More open items exist for ${clientId ?? "all clients"} than one search returns, so some that wait on ${operator} may be missing.`,
       );
-    for (const item of found.items) if (item.blocked) read(item.id, false);
+    for (const item of found.items)
+      if (item.blocked) read(item.id, () => false);
+  }
+  const toDo = `a to-do for ${operator.trim().toLowerCase()},`;
+  try {
+    for (const task of db.active?.(day) ?? []) {
+      if (order.has(task.id)) continue;
+      const decided = task.notes.some(isDecision);
+      if (!decided && task.state !== "done" && task.state !== "dropped")
+        continue;
+      read(
+        task.id,
+        (full) =>
+          decided || (full.summary ?? "").toLowerCase().startsWith(toDo),
+      );
+    }
+  } catch (error) {
+    warnings.push(
+      `Asks that were added and decided today may be missing: ${(error as Error).message}`,
+    );
   }
   return [...out.values()];
 }
@@ -286,6 +324,7 @@ export function trackedAsks(
   warnings: string[],
   db: Database = database,
   clientIds?: readonly string[],
+  order: ReadonlySet<string> = new Set(),
 ): Ask[] | undefined {
   try {
     const clients =
@@ -302,6 +341,7 @@ export function trackedAsks(
         db,
         warnings,
         unread,
+        order,
       ),
       groups,
       added,
@@ -329,4 +369,41 @@ export function trackedAsks(
     );
     return undefined;
   }
+}
+
+/**
+ * Where each task of the day's order stands, for those that are done,
+ * dropped or moved to a later day. A task that cannot be read keeps what
+ * `earlier` says about it.
+ */
+export function orderState(
+  ids: readonly string[],
+  day: string,
+  earlier: Readonly<Record<string, Decided>> = {},
+  warnings: string[] = [],
+  db: Database = database,
+): Record<string, Decided> {
+  const out: Record<string, Decided> = {};
+  let failed = 0;
+  for (const id of ids) {
+    try {
+      const task = db.show(id);
+      const status = statusOf(task, day, true);
+      if (status === "open") continue;
+      const comment = commentOf(task.log ?? []);
+      out[id] = {
+        status,
+        ...(status === "moved" ? { movedTo: task.scheduledFor! } : {}),
+        ...(comment ? { comment } : {}),
+      };
+    } catch {
+      failed += 1;
+      if (earlier[id]) out[id] = earlier[id];
+    }
+  }
+  if (failed)
+    warnings.push(
+      `${failed} tasks of today's order could not be read again, so their rows are as they were.`,
+    );
+  return out;
 }

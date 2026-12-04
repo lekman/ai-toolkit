@@ -769,3 +769,10 @@ table.asks td:nth-child(4) {
 table.asks td.num {
   white-space: nowrap;
 }
+tr.decided .said {
+  margin-top: 4px;
+  font-size: 13px;
+}
+li.decided s {
+  color: var(--ink-3);
+}

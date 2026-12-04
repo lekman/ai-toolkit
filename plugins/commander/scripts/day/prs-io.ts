@@ -15,7 +15,7 @@ import type { Config } from "./io.ts";
 import type { Asked, Merged, Pr, PrData } from "./prs.ts";
 
 import { checkedDay, onPath } from "./io.ts";
-import { clientIdOf, repoClients } from "./prs.ts";
+import { clientIdOf, repoClients, teamReviewOwners } from "./prs.ts";
 
 /** Runs `gh` with arguments and gives what it printed, or null when it failed with nothing usable. */
 export type Gh = (args: string[], token?: string) => string | null;
@@ -182,19 +182,19 @@ export function readPrs(
   };
 
   // Each account is read with its own token, which stays in this process.
-  const tokens: (string | undefined)[] = [];
+  const accounts: { token?: string; login?: string }[] = [];
   for (const login of logins(ghEvents)) {
     const token = run(["auth", "token", "--user", login])?.trim();
-    if (token) tokens.push(token);
+    if (token) accounts.push({ token, login });
     else warnings.push("gh has no login for one of the accounts in gh-events.");
   }
-  if (!tokens.length) tokens.push(undefined);
+  if (!accounts.length) accounts.push({});
 
   const open = new Map<string, Pr>();
   const asked = new Map<string, Asked>();
   const merged = new Map<string, Merged>();
   let read = 0;
-  for (const token of tokens) {
+  for (const { token, login } of accounts) {
     try {
       const mine = search(run, token, [
         "--author",
@@ -236,16 +236,28 @@ export function readPrs(
           head: s.headRefName ?? "",
         });
       }
-      for (const f of search(run, token, [
-        "--review-requested",
-        "@me",
+      // A review asked of the operator by name counts everywhere. One asked
+      // of a team they are in counts only in the owners listed for the account.
+      const reviews = [
         "--state",
         "open",
         "--limit",
         "100",
         "--json",
         "number,repository,title,url,author",
-      ]))
+      ];
+      const teamOwners = teamReviewOwners(ghEvents, login);
+      const byName = teamOwners
+        ? search(run, token, ["user-review-requested:@me", ...reviews])
+        : [];
+      const named = new Set(byName.map((f) => f.url));
+      const anyWay =
+        !teamOwners || teamOwners.size
+          ? search(run, token, ["--review-requested", "@me", ...reviews])
+          : [];
+      for (const f of [...byName, ...anyWay]) {
+        const owner = f.repository.nameWithOwner.split("/")[0]!.toLowerCase();
+        if (teamOwners && !named.has(f.url) && !teamOwners.has(owner)) continue;
         asked.set(f.url, {
           repo: f.repository.nameWithOwner,
           number: f.number,
@@ -254,6 +266,7 @@ export function readPrs(
           client: nameOf(f.repository.nameWithOwner),
           author: f.author?.login ?? "",
         });
+      }
       for (const f of search(run, token, [
         "--author",
         "@me",

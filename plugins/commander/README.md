@@ -317,6 +317,12 @@ client whose id or name equals the owner's name, or is shown under its own
 name. When the gh-events config names several GitHub accounts, each is read
 with its own `gh` login. `COMMANDER_PRS=off` skips the reading.
 
+A review asked of the operator by name counts in every repository. A review
+asked of a team they are in counts only in the owners the gh-events config
+lists for that account. Add `"reviews": "named"` to an owner there to leave
+its team requests out as well. With no gh-events config, every review
+request counts.
+
 The meetings are drawn as a calendar column from 07:00 to 18:00. Meetings
 that overlap sit side by side, with a clash line above the day. The wrap
 shows today and the next working day. The brief shows the day ahead and its

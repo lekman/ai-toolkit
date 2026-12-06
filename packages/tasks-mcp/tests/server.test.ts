@@ -130,6 +130,36 @@ describe("tools", () => {
     });
     expect(result.isError).toBe(true);
   });
+
+  test("task_add takes kind research, and task_search filters by kinds", async () => {
+    const client = await inMemoryClient();
+    const call = async (name: string, args: Record<string, unknown>) =>
+      payload(await client.callTool({ name, arguments: args }));
+    const added = JSON.parse(
+      (
+        await call("task_add", {
+          by: "builder",
+          clientId: "acme",
+          title: "Compare embedding models",
+          kind: "research",
+        })
+      ).text,
+    );
+    expect(added.kind).toBe("research");
+    expect(added.scheduledFor).toBeUndefined();
+    await call("task_add", { by: "builder", clientId: "acme", title: "Ship" });
+
+    const work = JSON.parse(
+      (await call("task_search", { kinds: ["work", "admin"] })).text,
+    );
+    expect(work.items.map((i: { title: string }) => i.title)).toEqual(["Ship"]);
+    const research = JSON.parse(
+      (await call("task_search", { kinds: ["research"] })).text,
+    );
+    expect(research.items.map((i: { id: string }) => i.id)).toEqual([added.id]);
+    const unknown = await call("task_search", { kinds: ["chore"] });
+    expect(unknown.isError).toBe(true);
+  });
 });
 
 describe("http", () => {

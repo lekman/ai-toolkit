@@ -34,6 +34,19 @@ it did yesterday, so an untagged item is simply available work. `/obsidian:add`
 writes both tags; `/planner:next` only reads them, and writes nothing but the
 `🔄` claim it clears through `/obsidian:tick` and `/wrap:day`.
 
+## Research Waits for the Owner
+
+Items in the task database have a `kind`: `work`, `admin` or `research`.
+Research is open-ended, so no planner gives it a day. Every planning search
+passes `kinds: ["work", "admin"]`, which keeps research out:
+
+- `/planner:morning` and `/planner:triage` never schedule, move or unschedule
+  a research item. One the owner scheduled stays on its day, and its hours
+  count.
+- `/planner:pull` never pulls one into today.
+- `/planner:today` lists research apart from the day's work.
+- `/planner:next` skips research, and `/planner:next research` picks from it.
+
 ## Why a Separate Skill
 
 Sessions asked "what's my plan" tend to reach for calendars or a knowledge
@@ -51,6 +64,8 @@ first, retrieval and calendars as supplements only.
   `[Details]` plan ahead of it, and skipping anything tagged `🚧` as blocked. Claims the item before working, because several
   agents share one dashboard. Pass `confirm`, `ask` or `dry-run` — all the same
   thing — to be told the choice and the reasoning instead of it starting.
+  Pass `research` to pick an open research item instead; without it, research
+  is never picked.
 - `/planner:pull`: when today's list is done and there is still working time,
   take the next task out of the Tomorrow band, move it into today, and start
   it. Same selection rules and argument contract as `/planner:next`, which it

@@ -1,0 +1,17 @@
+{
+  "id": "01jb90d1e2f3g4h5j6k7m8n9pq",
+  "classification": "internal",
+  "boundary": "acme",
+  "clientId": "acme",
+  "title": "Find out which local embedding model suits note search",
+  "summary": "Open question. The findings go in the Research note; each client that uses them gets its own work item.",
+  "state": "todo",
+  "priority": "normal",
+  "effort": "M",
+  "businessValue": "medium",
+  "kind": "research",
+  "detailsId": "local-embedding-models",
+  "revision": 1,
+  "createdAt": "2026-10-24T09:10:00Z",
+  "updatedAt": "2026-10-24T09:10:00Z"
+}

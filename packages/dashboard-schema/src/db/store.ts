@@ -23,7 +23,13 @@ import {
   sql,
 } from "drizzle-orm";
 
-import type { DashboardItem, HistoryEntry, LogEntry, State } from "../types.ts";
+import type {
+  DashboardItem,
+  HistoryEntry,
+  ItemKind,
+  LogEntry,
+  State,
+} from "../types.ts";
 
 import * as schema from "./schema.ts";
 
@@ -217,6 +223,11 @@ export interface ItemFilter {
   /** Any of these clients. Combines with clientId by AND. */
   clientIds?: string[];
   states?: State[];
+  /**
+   * Any of these kinds. An item with no kind counts as `work`, so
+   * `["work", "admin"]` finds everything except research.
+   */
+  kinds?: ItemKind[];
   workstreamId?: string;
   /** Claimed by this agent. `null` means not claimed by anyone. */
   claimedBy?: string | null;
@@ -249,6 +260,7 @@ export async function searchItems(
     filter.clientId ? eq(t.clientId, filter.clientId) : undefined,
     filter.clientIds ? inArray(t.clientId, filter.clientIds) : undefined,
     filter.states?.length ? inArray(t.state, filter.states) : undefined,
+    filter.kinds?.length ? kindIn(filter.kinds) : undefined,
     filter.workstreamId ? eq(t.workstreamId, filter.workstreamId) : undefined,
     filter.claimedBy === null ? isNull(t.claimBy) : undefined,
     filter.claimedBy ? eq(t.claimBy, filter.claimedBy) : undefined,
@@ -281,6 +293,14 @@ export async function searchItems(
     .where(and(...where))
     .limit(filter.limit ?? 500);
   return rows.map((row) => fromRows(row, [], []));
+}
+
+/** Kind is one of these, with an item that has no kind counted as work. */
+function kindIn(kinds: ItemKind[]) {
+  const t = schema.dashboardItem;
+  return kinds.includes("work")
+    ? or(isNull(t.kind), inArray(t.kind, kinds))
+    : inArray(t.kind, kinds);
 }
 
 function likeEscape(text: string): string {

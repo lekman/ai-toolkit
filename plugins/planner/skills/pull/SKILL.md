@@ -37,8 +37,9 @@ For a moved client, Steps 3 to 6 use the database:
 - **Today is done** when `task_search` (`clientId`, `scheduledTo` today)
   returns nothing open, apart from blocked items.
 - **Choose from tomorrow** with the same rules as `/planner:next`: unclaimed
-  items scheduled for the next working day, blocked skipped, admin first, then
-  the search order.
+  items scheduled for the next working day, with `kinds: ["work", "admin"]`,
+  blocked skipped, admin first, then the search order. A research item is
+  never pulled. Only the owner gives research a day.
 - **Move it**: `task_update` with only `scheduledFor` today, then `task_claim`.
   No dashboard write is needed.
 

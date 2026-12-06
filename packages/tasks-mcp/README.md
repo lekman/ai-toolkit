@@ -35,6 +35,10 @@ through the [tasks plugin](../../plugins/tasks).
   `todo`, `doing`, `review`, `approved` and `merged`. `pullRequest` finds the
   items that link one PR, without regard to case; gh-events uses it to move
   items as their PRs are approved, merged and released.
+- **Kinds filter the search.** `kinds` keeps items of those kinds, and an
+  item with no kind counts as `work`. Planning skills pass
+  `["work", "admin"]`, so `research` items stay out of the day, because
+  only the owner gives research a day. A search without `kinds` returns every kind.
 - **Search order is computed**: priority from business value against effort,
   then urgency from the due date, as in
   [priority.ts](../dashboard-schema/src/priority.ts). "Today" is the day in

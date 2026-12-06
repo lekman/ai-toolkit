@@ -110,6 +110,56 @@ describe("search", () => {
     });
   });
 
+  test("a planner's search for work and admin leaves research out, even when the owner scheduled it", async () => {
+    const ctx = await fixture();
+    const plain = await tasks.add(ctx, "a", "acme", {
+      title: "Plain",
+      scheduledFor: "2026-10-24",
+    });
+    const admin = await tasks.add(ctx, "a", "acme", {
+      title: "Admin",
+      kind: "admin",
+      scheduledFor: "2026-10-24",
+    });
+    const scheduled = await tasks.add(ctx, "a", "acme", {
+      title: "Research the owner scheduled",
+      kind: "research",
+      scheduledFor: "2026-10-24",
+    });
+    const open = await tasks.add(ctx, "a", "acme", {
+      title: "Research with no day",
+      kind: "research",
+    });
+    const day = await tasks.search(ctx, {
+      clientId: "acme",
+      kinds: ["work", "admin"],
+      scheduledTo: "2026-10-31",
+    });
+    expect(day.items.map((i) => i.id).sort()).toEqual(
+      [plain.id, admin.id].sort(),
+    );
+    const backlog = await tasks.search(ctx, {
+      clientId: "acme",
+      kinds: ["work", "admin"],
+    });
+    expect(backlog.items.map((i) => i.kind ?? "work").sort()).toEqual([
+      "admin",
+      "work",
+    ]);
+    const research = await tasks.search(ctx, { kinds: ["research"] });
+    expect(research.items.map((i) => i.id).sort()).toEqual(
+      [scheduled.id, open.id].sort(),
+    );
+    expect(research.items.every((i) => i.kind === "research")).toBe(true);
+  });
+
+  test("a search with no kinds still returns every kind", async () => {
+    const ctx = await fixture();
+    await tasks.add(ctx, "a", "acme", { title: "Plain" });
+    await tasks.add(ctx, "a", "acme", { title: "Look", kind: "research" });
+    expect((await tasks.search(ctx, {})).count).toBe(2);
+  });
+
   test("unclaimed leaves out claimed items", async () => {
     const ctx = await fixture();
     const a = await tasks.add(ctx, "a", "acme", { title: "One" });

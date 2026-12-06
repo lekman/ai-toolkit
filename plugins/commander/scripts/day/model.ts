@@ -26,6 +26,8 @@ export interface Item {
   claimedBy?: string | null;
   blocked?: boolean | null;
   trackerKey?: string | null;
+  /** No kind means work. Research keeps the day the owner gave it. */
+  kind?: "work" | "admin" | "research" | null;
 }
 
 /** One client's place in the day, from the config file and never from code. */
@@ -352,7 +354,9 @@ export interface Planned extends Scored {
  * An item due within two working days stays whatever the load, and its
  * effort counts before anything else is kept. Each moved
  * item goes to the lightest of the next three working days, counting what
- * is already planned there and what this plan has just put there.
+ * is already planned there and what this plan has just put there. A
+ * research item is never moved, because only the owner gives research a
+ * day. It keeps that day, and its effort counts.
  */
 export function plan(
   ordered: readonly Scored[],
@@ -377,6 +381,15 @@ export function plan(
     if (item.urgency === "now") {
       return { ...base, moveTo: null, why: "Due within two working days." };
     }
+    if (item.kind === "research") {
+      used += item.effortSize;
+      kept = true;
+      return {
+        ...base,
+        moveTo: null,
+        why: "Research keeps the day the owner gave it.",
+      };
+    }
     if (used + item.effortSize <= capacity || !kept) {
       used += item.effortSize;
       kept = true;
@@ -391,6 +404,14 @@ export function plan(
     };
   });
 }
+
+/**
+ * Whether the evening wrap moves an open item on to the next working day.
+ * Research stays on the day the owner gave it, because only the owner
+ * schedules research.
+ */
+export const rollsForward = (item: Pick<Item, "kind">) =>
+  item.kind !== "research";
 
 /** Planned effort for each client today, against its contracted hours. */
 export function clientLoad(

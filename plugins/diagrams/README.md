@@ -1,0 +1,195 @@
+# Diagrams
+
+[ai-toolkit](../../README.md) / [Plugins](../README.md)
+
+Diagrams in one house style, on every machine and in every repository that
+has the plugin. A diagram of an idea, a process or a set of values is an SVG
+laid out by hand to fixed values, with a light and a dark theme. A diagram of
+a system drawn from code goes to [archify](https://github.com/tt-a1i/archify)
+when it is installed, else to Mermaid.
+
+```text
+/plugin install diagrams@ai-toolkit
+```
+
+## Skills
+
+- **[draw](skills/draw/SKILL.md)** chooses the form and the type, then draws
+  the SVG with the plugin's script, checks it and places it on the page. It
+  holds every value needed: eleven types, their layout, the three colours and
+  their dark set, and the sizes. Each type has its own rules in
+  [references/types.md](skills/draw/references/types.md) and an example in
+  [examples/](skills/draw/examples/).
+- **[check](skills/check/SKILL.md)** lints SVGs against the rules and renders
+  each in both themes to read every label. Run it before committing an SVG,
+  or across a repository.
+
+## The Script
+
+[scripts/diagram.py](scripts/diagram.py) needs Python 3.8 or later and
+nothing else.
+
+| Use                                    | What it does                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `from diagram import svg, box, arrow`  | The shared styles, the dark theme, an arrow head, boxes and text, for a short generator script                                                         |
+| `diagram.py check <file.svg>...`       | Lints each file: a 900 wide viewBox, a title and description, a dark block, no text under 12px, no scripts, images or external files, the system fonts |
+| `diagram.py render <file.svg> --out D` | Writes a light and a dark PNG, with Quick Look on macOS, else Chrome or Chromium, else `rsvg-convert`                                                  |
+
+## Gallery
+
+### Hand-Drawn SVG
+
+Each type has its own rules in
+[references/types.md](skills/draw/references/types.md). The images below are
+the examples the draw skill copies. They follow the reader's light or dark
+theme.
+
+| Type         | Shows                                                                     |
+| ------------ | ------------------------------------------------------------------------- |
+| Workflow     | Steps in order, with or without a loop                                    |
+| Groups       | Separate questions, each with its own options                             |
+| Routes       | Inputs that take different paths to one result                            |
+| Comparison   | The same stages set side by side for two subjects                         |
+| Budget       | Parts of a whole, drawn to scale                                          |
+| Layers       | Controls or scopes that sit one inside another                            |
+| Matrix       | Items placed on two scales, in four named quadrants                       |
+| Grid of four | Four short lists that belong together, such as a SWOT                     |
+| Map          | Places, and what is at each                                               |
+| Tree         | A hierarchy with relations in several directions                          |
+| Heatmap      | A share or a count for each pair from two lists, such as a score per team |
+
+#### Workflow
+
+![Workflow](skills/draw/examples/workflow.svg)
+
+#### Groups
+
+![Groups](skills/draw/examples/groups.svg)
+
+#### Routes
+
+![Routes](skills/draw/examples/routes.svg)
+
+#### Comparison
+
+![Comparison](skills/draw/examples/comparison.svg)
+
+#### Budget
+
+![Budget](skills/draw/examples/budget.svg)
+
+#### Layers
+
+![Layers](skills/draw/examples/layers.svg)
+
+#### Matrix
+
+![Matrix](skills/draw/examples/matrix.svg)
+
+#### Grid of Four
+
+![Grid of four](skills/draw/examples/grid-of-four.svg)
+
+#### Map
+
+![Map](skills/draw/examples/map.svg)
+
+#### Tree
+
+![Tree](skills/draw/examples/tree.svg)
+
+#### Heatmap
+
+![Heatmap](skills/draw/examples/heatmap.svg)
+
+### Mermaid With mmd
+
+When archify is not installed, the draw skill draws a system in Mermaid with
+[`@lekman/mmd`](https://www.npmjs.com/package/@lekman/mmd), and prefers C4
+and sequence diagrams. The rules are in
+[references/mermaid.md](skills/draw/references/mermaid.md). Each example
+below links to its source.
+
+#### C4 Context
+
+[c4-context.mmd](examples/mermaid/c4-context.mmd)
+
+![C4 context](examples/mermaid/c4-context.png)
+
+#### C4 Container
+
+[c4-container.mmd](examples/mermaid/c4-container.mmd)
+
+![C4 container](examples/mermaid/c4-container.png)
+
+#### Mermaid Sequence
+
+[sequence.mmd](examples/mermaid/sequence.mmd)
+
+![Sequence](examples/mermaid/sequence.png)
+
+The repository's `.mermaid.json` points mmd at `examples/mermaid/`. To
+render them again after an edit, run this from the repository root, then
+make the PNGs from the SVGs:
+
+```sh
+bunx @lekman/mmd render --force
+```
+
+### Archify
+
+The same booking system drawn by archify from a JSON description. Each
+example links to its source. Archify writes an interactive HTML page; these
+PNGs come from its static SVG export.
+
+#### Archify Architecture
+
+[architecture.json](examples/archify/architecture.json)
+
+![Archify architecture](examples/archify/architecture.png)
+
+#### Archify Sequence
+
+[sequence.json](examples/archify/sequence.json)
+
+![Archify sequence](examples/archify/sequence.png)
+
+To draw one again, with archify installed:
+
+```sh
+export ARCHIFY_UPDATE_CHECK_DISABLED=1
+A=~/.claude/skills/archify
+node "$A/bin/archify.mjs" finalize architecture examples/archify/architecture.json out.html --quality showcase --json
+node "$A/bin/export-svg.mjs" out.html out.svg light
+```
+
+## Archify for System Diagrams
+
+[Archify](https://github.com/tt-a1i/archify) is a third-party skill
+(Apache-2.0) that draws architecture, sequence, data flow, lifecycle, ERD,
+class, tree, timeline and waterfall diagrams from a JSON description or a
+repository. It validates each diagram in a real browser and writes an
+interactive HTML page, and exports a static SVG for a README. The draw skill
+uses it for system diagrams when it is installed, and leaves the rest to the
+hand-drawn types. This plugin does not bundle or install it.
+
+It needs Node.js 18 or later, and Chrome or Chromium for its browser check.
+Two of its defaults change what a session does, so set them when you install
+it:
+
+- Each delivery checks `archify.si` for a newer release. Set
+  `ARCHIFY_UPDATE_CHECK_DISABLED=1` in the `env` of `~/.claude/settings.json`
+  to stop the call.
+- It offers an "Explainer" page at the end of long answers. Add the line
+  `[archify explainer: on-demand]` to `~/.claude/CLAUDE.md` so it makes a
+  page only when asked.
+
+To install a pinned release into the personal skills folder:
+
+```sh
+git clone --depth 1 --branch v3.3.5 https://github.com/tt-a1i/archify "${TMPDIR:-/tmp}/archify-src"
+cp -R "${TMPDIR:-/tmp}/archify-src/archify" ~/.claude/skills/archify
+```
+
+Update by repeating the two commands with a newer tag, after reading its
+release notes.

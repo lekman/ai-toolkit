@@ -207,8 +207,9 @@ around it. They are an event inbox, timers, memory, permissions and an outbox.
 
 ## Diagrams
 
-Diagrams on these pages follow [rules/diagrams.md](../rules/diagrams.md), which
-holds the types and every value needed to draw one.
+Diagrams on these pages are drawn with the
+[diagrams plugin](../plugins/diagrams/README.md), which holds the types,
+every value needed to draw one and a script that checks the result.
 
 - [diagrams/README.md](diagrams/README.md): worked examples of the types that
   no page here uses yet: a matrix, a grid of four, a map, a tree and a heatmap.

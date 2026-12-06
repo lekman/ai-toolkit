@@ -28,9 +28,12 @@ tune in isolation.
   its work unfinished. A turn that an event started reports only a result, a
   decision or a blocker.
 
-[CLAUDE.md](CLAUDE.md) is the entry point: it does nothing but `@`-import the
-files above, and the [sharing rule](../rules/sharing.md) (share documents, sites
-and files with the `share` plugin and give its links, never a local path alone).
+[CLAUDE.md](CLAUDE.md) is the entry point. It `@`-imports the files above and
+the [sharing rule](../rules/sharing.md) (share documents, sites and files with
+the `share` plugin and give its links, never a local path alone). It also holds
+one setting for the archify skill, which the
+[diagrams plugin](../plugins/diagrams/README.md) uses: archify makes an
+Explainer page only when asked.
 
 ## How to Reuse
 

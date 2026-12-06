@@ -1,0 +1,23 @@
+sequenceDiagram
+    autonumber
+    actor Guest
+    participant Web as Web App
+    participant API as Booking API
+    participant Pay as Payment Provider
+    participant DB as Bookings
+
+    Guest->>Web: Choose room and dates
+    Web->>API: POST /bookings
+    API->>DB: Hold the room
+    API->>Pay: Charge the card
+    alt Card accepted
+        Pay-->>API: Approved
+        API->>DB: Confirm the booking
+        API-->>Web: 201 Created
+        Web-->>Guest: Booking confirmed
+    else Card declined
+        Pay-->>API: Declined
+        API->>DB: Release the room
+        API-->>Web: 402 Payment Required
+        Web-->>Guest: Try another card
+    end

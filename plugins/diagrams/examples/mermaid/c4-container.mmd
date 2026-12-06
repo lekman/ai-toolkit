@@ -1,0 +1,19 @@
+C4Container
+    title Acme Booking - Containers
+
+    Person(guest, "Guest", "Books and pays for a stay")
+    System_Ext(payments, "Payment Provider", "Charges cards")
+
+    System_Boundary(acme, "Acme Booking") {
+        Container(web, "Web App", "React", "Search, book and pay")
+        Container(api, "Booking API", "TypeScript, Bun", "Holds the booking rules")
+        ContainerDb(db, "Bookings", "PostgreSQL", "Bookings and payments")
+    }
+
+    Rel(guest, web, "Uses", "HTTPS")
+    Rel(web, api, "Calls", "JSON/HTTPS")
+    Rel(api, payments, "Charges the card", "REST")
+    Rel(api, db, "Reads and writes", "SQL")
+
+    UpdateRelStyle(web, api, $offsetY="-40")
+    UpdateRelStyle(guest, web, $offsetX="10", $offsetY="-50")

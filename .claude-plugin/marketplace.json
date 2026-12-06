@@ -139,6 +139,13 @@
       "description": "Source security review with a second opinion: one agent hunts for places where a trust boundary fails, a fresh agent tries to disprove each candidate, and the run leaves records under three verdicts that a script validates and a release gate can read",
       "category": "development",
       "tags": ["security", "audit", "code-review", "release", "verification"]
+    },
+    {
+      "name": "diagrams",
+      "source": "./plugins/diagrams",
+      "description": "Hand-laid SVG diagrams in one house style on any machine: eleven types with layout values and examples, light and dark themes, and a script that draws, lints and renders them; system diagrams from code go to archify when installed, else Mermaid",
+      "category": "writing",
+      "tags": ["diagrams", "svg", "documentation", "mermaid", "archify"]
     }
   ]
 }

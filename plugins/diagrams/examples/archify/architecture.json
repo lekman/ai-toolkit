@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Acme Booking",
+    "output": "architecture.html",
+    "quality_profile": "showcase"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    {
+      "id": "guest",
+      "type": "external",
+      "label": "Guest",
+      "sublabel": "browser"
+    },
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "Web App",
+      "sublabel": "React"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Booking API",
+      "sublabel": "TypeScript, Bun"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Bookings",
+      "sublabel": "PostgreSQL"
+    },
+    {
+      "id": "queue",
+      "type": "messagebus",
+      "label": "Queue",
+      "sublabel": "SQS"
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Notifier",
+      "sublabel": "sends mail"
+    },
+    {
+      "id": "payments",
+      "type": "external",
+      "label": "Payment Provider",
+      "sublabel": "charges cards"
+    },
+    {
+      "id": "mail",
+      "type": "external",
+      "label": "Mail Service",
+      "sublabel": "SMTP"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Acme cloud account",
+      "wraps": ["web", "api", "db", "queue", "worker"]
+    }
+  ],
+  "connections": [
+    {
+      "id": "guest-web",
+      "from": "guest",
+      "to": "web",
+      "label": "HTTPS",
+      "variant": "emphasis"
+    },
+    {
+      "id": "web-api",
+      "from": "web",
+      "to": "api",
+      "label": "JSON",
+      "variant": "emphasis"
+    },
+    { "id": "api-db", "from": "api", "to": "db", "label": "SQL" },
+    {
+      "id": "api-payments",
+      "from": "api",
+      "to": "payments",
+      "label": "charge",
+      "variant": "security"
+    },
+    {
+      "id": "api-queue",
+      "from": "api",
+      "to": "queue",
+      "label": "enqueue",
+      "variant": "dashed"
+    },
+    { "id": "queue-worker", "from": "queue", "to": "worker" },
+    { "id": "worker-mail", "from": "worker", "to": "mail", "label": "send" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Booking",
+      "items": [
+        "The API holds the booking rules",
+        "Bookings and payments in PostgreSQL"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Payments",
+      "items": ["Cards are charged by the provider", "No card data is stored"]
+    },
+    {
+      "dot": "orange",
+      "title": "Mail",
+      "items": [
+        "Confirmations go through a queue",
+        "Mail never blocks a booking"
+      ]
+    }
+  ]
+}

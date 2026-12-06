@@ -64,7 +64,7 @@ export const businessValueEnum = pgEnum("business_value", [
 
 export const effortEnum = pgEnum("effort", ["XS", "S", "M", "L", "XL"]);
 
-export const kindEnum = pgEnum("item_kind", ["work", "admin"]);
+export const kindEnum = pgEnum("item_kind", ["work", "admin", "research"]);
 
 export const historyKindEnum = pgEnum("history_kind", [
   "added",

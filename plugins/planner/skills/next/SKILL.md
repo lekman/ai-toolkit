@@ -1,7 +1,7 @@
 ---
 name: next
-description: Pick the next task for the active client and start it, with no discussion. Resolves the client from the working directory or from a partial-name argument, chooses by the dashboard's own ordering, claims the item, and either hands to /planner:execute or refines its plan until it is executable. Pass "confirm", "ask" or "dry-run" to be told the choice and the reasoning instead of it starting. Use when the user says "/planner:next", "what next", or "start the next task".
-argument-hint: [client-filter] [confirm|ask|dry-run]
+description: Pick the next task for the active client and start it, with no discussion. Resolves the client from the working directory or from a partial-name argument, chooses by the dashboard's own ordering, claims the item, and either hands to /planner:execute or refines its plan until it is executable. Pass "confirm", "ask" or "dry-run" to be told the choice and the reasoning instead of it starting. Research items are never picked unless "research" is passed. Use when the user says "/planner:next", "what next", or "start the next task".
+argument-hint: [client-filter] [research] [confirm|ask|dry-run]
 allowed-tools: Bash, Read, Edit, Skill, AskUserQuestion, mcp__plugin_tasks_tasks__client_list, mcp__plugin_tasks_tasks__task_search, mcp__plugin_tasks_tasks__task_get, mcp__plugin_tasks_tasks__task_claim, mcp__plugin_tasks_tasks__task_log, mcp__plugin_tasks_tasks__task_complete
 user-invocable: true
 ---
@@ -31,11 +31,16 @@ not priority**. Most items carry none. Never rank by them.
 
 ## Step 1: Parse the Argument
 
-One optional argument, plus one optional mode word. Both may appear together
-(`/planner:next Glob confirm`).
+One optional argument, plus optional mode words. They may appear together
+(`/planner:next Glob confirm`, `/planner:next research dry-run`).
 
 - **`confirm`, `ask`, `dry-run`** — all three mean the same thing: **explain
   mode**. Report the choice and the reasoning, change nothing, start nothing.
+- **`research`** — pick from research items instead of the day's work.
+  Without it, research is never picked, because it is open-ended and waits
+  until the operator asks for it. With it and no client filter, search every
+  client, because research usually sits under the owner's own company
+  client rather than the client of the working directory.
 - **Anything else** — a **client filter**: a case-insensitive partial match
   against the client names in `~/.claude/obsidian.json#clients`
   (`Glob` → `Globex`). A filter is an explicit statement of intent and
@@ -60,11 +65,16 @@ A client has moved when its group in `Dashboard.md` holds the line `Moved to the
 
 For a moved client, Steps 2 to 6 read and claim from the database instead:
 
-- **Read**: `task_search` with the `clientId`, `unclaimed: true`, and
-  `scheduledTo` the resolved day, so overdue items count too. If that returns
-  nothing, search without `scheduledTo` for unscheduled work. The search
-  returns items in computed priority order (business value against effort,
-  raised by urgency); that order replaces file order.
+- **Read**: `task_search` with the `clientId`, `unclaimed: true`,
+  `kinds: ["work", "admin"]`, and `scheduledTo` the resolved day, so overdue
+  items count too. If that returns nothing, search without `scheduledTo`
+  for unscheduled work, still with the same `kinds`. The search returns
+  items in computed priority order (business value against effort, raised
+  by urgency); that order replaces file order.
+- **Research mode** (`research` given): `task_search` with
+  `kinds: ["research"]`, `unclaimed: true` and `blocked: false`, with the
+  `clientId` only when a client filter was given, and no `scheduledTo`.
+  Take the first item. Nothing found → say `no open research` and stop.
 - **Choose**: skip items with `blocked: true` and report them. Take
   `kind: "admin"` items first, then the rest in search order. Do not reorder by
   your own judgement; if the order looks wrong, the item's value or effort is
@@ -214,6 +224,11 @@ report on the deliberation. Reasoning is what explain mode is for.
 - **Never pick a `🚧` item** to have something to do. Report the block.
 - **Never pick a `📅 HH:MM–HH:MM` calendar entry.** It is a meeting. Report it
   as skipped, like a blocked item.
+- **Never pick a research item unless the operator passed `research`.**
+  Research lives only in the task database. With a client filter that
+  names a client still on `Dashboard.md`, `research` says `research items
+live in the task database` and stops. Without a filter, it searches every
+  client in the database, as Step 1 says, whatever the working directory.
 - **Never add, move or remove a tag.** `🧾` and `🚧` are the operator's;
   `/obsidian:add` writes them. This skill reads them and writes only the `🔄`
   claim.

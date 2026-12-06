@@ -212,7 +212,8 @@ Then, for the items the commander may edit:
   the claim releases, run the day script. It moves each open item whose
   `scheduledFor` is today or earlier to `$NEXT`, unless a session other
   than the commander has claimed it, and leaves unscheduled items and items
-  scheduled later where they are. It also appends the day's row to the
+  scheduled later where they are. It never moves a research item
+  (`kind: "research"`), because only the owner gives research a day. It also appends the day's row to the
   capacity log (tasks done, value points, effort, hours and meeting hours)
   and checks this morning's promise.
 

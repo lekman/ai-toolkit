@@ -82,19 +82,19 @@ and plugin updates keep it current:
 python3 ~/.claude/plugins/cache/ai-toolkit/tasks/*/scripts/tasks install
 ```
 
-| Command                                                                                                                      | Does                                                                                                           |
-| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `tasks clients`                                                                                                              | Clients and their workstreams                                                                                  |
-| `tasks search [--client ID] [--text …] [--unclaimed] [--claimed-by NAME] [--blocked] [--until DAY]`                          | Open items, most important first                                                                               |
-| `tasks show ID`                                                                                                              | One item with its log                                                                                          |
-| `tasks claim ID` / `tasks release ID [--force]`                                                                              | Hold an item, or give it up                                                                                    |
-| `tasks start ID [--note …]` / `tasks state ID STATE [--note …]`                                                              | Set the state, with an optional note                                                                           |
-| `tasks done ID [--note …] [--on DAY]`                                                                                        | Mark it done                                                                                                   |
-| `tasks move ID DAY`                                                                                                          | Schedule it: `YYYY-MM-DD`, `today`, `tomorrow` or `backlog`                                                    |
-| `tasks log ID [--status S] NOTE`                                                                                             | Append a progress note                                                                                         |
-| `tasks add --client ID --title … [--day DAY] [--owner WHO] [--waiting-on WHO] [--pr REF] [--tracker KEY URL] [--details ID]` | Add an item                                                                                                    |
-| `tasks set ID [--pr REF] [--drop-pr REF] [--tracker KEY URL] [--details ID]`                                                 | Link pull requests (`owner/repo#number`, added to the list the item holds), a tracker ticket or a details page |
-| `tasks report [--from DAY] [--to DAY] [--client ID] [--format md\|json]`                                                     | What was done in a time window, per client and task. See [Report](#report)                                     |
+| Command                                                                                                                                              | Does                                                                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `tasks clients`                                                                                                                                      | Clients and their workstreams                                                                                  |
+| `tasks search [--client ID] [--text …] [--kind K] [--unclaimed] [--claimed-by NAME] [--blocked] [--until DAY]`                                       | Open items, most important first. `--kind` (repeatable) keeps `work`, `admin` or `research`                    |
+| `tasks show ID`                                                                                                                                      | One item with its log                                                                                          |
+| `tasks claim ID` / `tasks release ID [--force]`                                                                                                      | Hold an item, or give it up                                                                                    |
+| `tasks start ID [--note …]` / `tasks state ID STATE [--note …]`                                                                                      | Set the state, with an optional note                                                                           |
+| `tasks done ID [--note …] [--on DAY]`                                                                                                                | Mark it done                                                                                                   |
+| `tasks move ID DAY`                                                                                                                                  | Schedule it: `YYYY-MM-DD`, `today`, `tomorrow` or `backlog`                                                    |
+| `tasks log ID [--status S] NOTE`                                                                                                                     | Append a progress note                                                                                         |
+| `tasks add --client ID --title … [--day DAY] [--admin \| --research] [--owner WHO] [--waiting-on WHO] [--pr REF] [--tracker KEY URL] [--details ID]` | Add an item. With `--research` and no `--day` it goes to the backlog                                           |
+| `tasks set ID [--pr REF] [--drop-pr REF] [--tracker KEY URL] [--details ID]`                                                                         | Link pull requests (`owner/repo#number`, added to the list the item holds), a tracker ticket or a details page |
+| `tasks report [--from DAY] [--to DAY] [--client ID] [--format md\|json]`                                                                             | What was done in a time window, per client and task. See [Report](#report)                                     |
 
 Writes need `--by <session name>` or `TASKS_BY`. Add `--json` for the
 server's answer. The address comes from `TASKS_MCP_URL` or the `env` block of
@@ -102,6 +102,29 @@ server's answer. The address comes from `TASKS_MCP_URL` or the `env` block of
 and it is never printed or put on a command line. Exit codes: 1 refused by
 the server, 2 usage, 3 configuration (address or token), 4 server not
 reachable.
+
+## Kinds of Item
+
+An item's `kind` is `work` (the default, also when it has none), `admin` or
+`research`.
+
+| Kind       | For                                 | How planners treat it                                                                      |
+| ---------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
+| `work`     | Project work                        | Scheduled, moved and rolled forward by the planner skills                                  |
+| `admin`    | A quick administrative job          | Taken ahead of project work by `/planner:next` and `/planner:pull`                         |
+| `research` | Open-ended reading or investigation | Never given a day. It is scheduled only when the owner schedules it, and then it stays put |
+
+Planning skills search with `kinds: ["work", "admin"]` (`--kind work --kind
+admin`), so research stays out of the day. `/planner:today` lists research
+on its own, and `/planner:next research` picks from it.
+
+**Research for several clients** is one research item under the owner's own
+company client. Its Details page is a client-neutral note,
+`Research/<topic>.md`, from [templates/research-note.md](templates/research-note.md).
+Each client that uses it gets one small `work` item ("apply it") whose
+Details page sits in that client's folder, holds that client's conclusions,
+and links to the research note. The [work](skills/work/SKILL.md) skill says
+how to add them.
 
 ## Trace Hooks
 

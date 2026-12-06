@@ -45,6 +45,16 @@ describe("rules", () => {
     expect(validate(item)).toBe(false);
   });
 
+  test("kind accepts work, admin and research, and nothing else", () => {
+    const item = load("quick-win.json");
+    for (const kind of ["work", "admin", "research"]) {
+      item.kind = kind;
+      expect(validate(item)).toBe(true);
+    }
+    item.kind = "chore";
+    expect(validate(item)).toBe(false);
+  });
+
   test("a log note over 160 characters is refused", () => {
     const item = load("blocked-integration.json");
     (item.log as { note: string }[])[0]!.note = "x".repeat(161);

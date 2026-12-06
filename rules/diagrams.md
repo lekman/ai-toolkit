@@ -22,19 +22,19 @@ This rule holds every value needed to draw one without them.
 Pick the type from what the diagram has to show. Do not draw an arrow where
 there is no order.
 
-| Type         | Shows                                                                       | Layout                                                              | Numbered | Example in ai-toolkit            |
-| ------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------- | -------------------------------- |
-| Workflow     | Steps in order, with or without a loop                                      | Rows of three, and a cycle reads clockwise                          | Yes      | `engineering/workflow.svg`       |
-| Groups       | Separate questions, each with its own options                               | One band for each group, with cards inside                          | No       | `isolation-questions.svg`        |
-| Routes       | Inputs that take different paths to one result                              | One row for each route, meeting a result on the right               | No       | `retrieval-routes.svg`           |
-| Comparison   | The same stages set side by side for two subjects                           | One row for each subject under shared column heads                  | No       | `prose-and-code.svg`             |
-| Budget       | Parts of a whole, drawn to scale                                            | One bar split in proportion, with a line for a limit                | No       | `local-models/memory-budget.svg` |
-| Layers       | Controls or scopes that sit one inside another                              | Nested bands, the widest outside and the subject in the middle      | No       | `docs/control-layers.svg`        |
-| Matrix       | Items placed on two scales, in four named quadrants                         | A two by two grid of bands, with axis arrows left and below         | No       | `diagrams/matrix.svg`            |
-| Grid of four | Four short lists that belong together, such as a SWOT                       | Two rows of two bands, each with a heading and four lines           | No       | `diagrams/grid-of-four.svg`      |
-| Map          | Places, and what is at each                                                 | A neutral outline with dots, joined to a column of boxes            | No       | `diagrams/map.svg`               |
-| Tree         | A hierarchy with relations in several directions                            | A root at the top centre, then rows of three                        | No       | `diagrams/tree.svg`              |
-| Heatmap      | A value for each pair from two lists, such as a score per team and question | Rows and columns of cells, shaded by value, with notes on the right | No       | `diagrams/heatmap.svg`           |
+| Type         | Shows                                                                     | Layout                                                              | Numbered | Example in ai-toolkit            |
+| ------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------- | -------------------------------- |
+| Workflow     | Steps in order, with or without a loop                                    | Rows of three, and a cycle reads clockwise                          | Yes      | `engineering/workflow.svg`       |
+| Groups       | Separate questions, each with its own options                             | One band for each group, with cards inside                          | No       | `isolation-questions.svg`        |
+| Routes       | Inputs that take different paths to one result                            | One row for each route, meeting a result on the right               | No       | `retrieval-routes.svg`           |
+| Comparison   | The same stages set side by side for two subjects                         | One row for each subject under shared column heads                  | No       | `prose-and-code.svg`             |
+| Budget       | Parts of a whole, drawn to scale                                          | One bar split in proportion, with a line for a limit                | No       | `local-models/memory-budget.svg` |
+| Layers       | Controls or scopes that sit one inside another                            | Nested bands, the widest outside and the subject in the middle      | No       | `docs/control-layers.svg`        |
+| Matrix       | Items placed on two scales, in four named quadrants                       | A two by two grid of bands, with axis arrows left and below         | No       | `diagrams/matrix.svg`            |
+| Grid of four | Four short lists that belong together, such as a SWOT                     | Two rows of two bands, each with a heading and four lines           | No       | `diagrams/grid-of-four.svg`      |
+| Map          | Places, and what is at each                                               | A neutral outline with dots, joined to a column of boxes            | No       | `diagrams/map.svg`               |
+| Tree         | A hierarchy with relations in several directions                          | A root at the top centre, then rows of three                        | No       | `diagrams/tree.svg`              |
+| Heatmap      | A share or a count for each pair from two lists, such as a score per team | Rows and columns of cells, shaded by value, with notes on the right | No       | `diagrams/heatmap.svg`           |
 
 When none of these fits, add a type to this table before drawing it, so
 the next diagram of that kind looks the same.
@@ -115,7 +115,7 @@ Each type adds a few rules of its own.
   so it shows on every step, and a 12px number at the cell's top left.
   Explain each in a note in a column at 650: a 14px bold line that names
   the row, the column and the value, then up to two 14px lines. Put the
-  scale under the table as five swatches with their ranges. A heatmap holds
+  scale under the table as five swatches, each labelled with its range. A heatmap holds
   at most eight rows and five columns. A larger grid is a table in the page.
 
 ## Use These Values
@@ -150,17 +150,21 @@ uses the band fill with a border of `#8c959f`, or `#656d76` on dark.
 | Second | Agent         | `#fff8c5`, `#9a6700`, `#7d4e00` | `#2a2111`, `#d29922`, `#e3b341` |
 | Third  | Machine       | `#dafbe1`, `#1a7f37`, `#116329` | `#12261e`, `#3fb950`, `#56d364` |
 
-The heatmap scale is one hue in five steps, each a fifth of the range. On
-a dark page the strongest step is the lightest, so a higher value always
-stands out more.
+The heatmap scale is one hue in five steps, each a fifth of the range. A
+percentage uses 0 to 100. A count or any other value uses 0 to the largest
+value the scale could show, such as the most incidents a team could have,
+and the scale's labels give that range in its unit. A value on the line
+between two steps takes the higher step, so every value has exactly one.
+On a dark page the strongest step is the lightest, so a higher value
+always stands out more.
 
-| Step | Range   | Light fill, value text | Dark fill, value text |
-| ---- | ------- | ---------------------- | --------------------- |
-| 1    | 0–19%   | `#ddf4ff`, `#1f2328`   | `#121d2f`, `#f0f6fc`  |
-| 2    | 20–39%  | `#b6e3ff`, `#1f2328`   | `#0c2d6b`, `#f0f6fc`  |
-| 3    | 40–59%  | `#80ccff`, `#1f2328`   | `#0d419d`, `#f0f6fc`  |
-| 4    | 60–79%  | `#54aeff`, `#1f2328`   | `#1158c7`, `#f0f6fc`  |
-| 5    | 80–100% | `#0550ae`, `#ffffff`   | `#79c0ff`, `#0d1117`  |
+| Step | Range           | Light fill, value text | Dark fill, value text |
+| ---- | --------------- | ---------------------- | --------------------- |
+| 1    | 0 to under 20%  | `#ddf4ff`, `#1f2328`   | `#121d2f`, `#f0f6fc`  |
+| 2    | 20 to under 40% | `#b6e3ff`, `#1f2328`   | `#0c2d6b`, `#f0f6fc`  |
+| 3    | 40 to under 60% | `#80ccff`, `#1f2328`   | `#0d419d`, `#f0f6fc`  |
+| 4    | 60 to under 80% | `#54aeff`, `#1f2328`   | `#1158c7`, `#f0f6fc`  |
+| 5    | 80 to 100%      | `#0550ae`, `#ffffff`   | `#79c0ff`, `#0d1117`  |
 
 ## Place It on the Page
 

@@ -87,7 +87,8 @@ Acme has 24 people in three offices.
 <summary>What the heatmap shows</summary>
 
 The share of Acme staff in each office who are satisfied with five areas of
-work.
+work. Each cell is shaded in one of five steps: 0 to under 20%, 20 to under
+40%, 40 to under 60%, 60 to under 80%, and 80 to 100%.
 
 | Office  | Workload | Tools | Pay | Growth | Leaders |
 | ------- | -------- | ----- | --- | ------ | ------- |

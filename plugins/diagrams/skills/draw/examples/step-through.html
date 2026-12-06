@@ -562,7 +562,7 @@
                 Math.abs(s[key] - want) > 1e-9
               )
                 failures.push(
-                  `${variant.name}, step ${c.step + 1}: ${key} is ${s && s[key]}, expected ${want}`,
+                  `${variant.name}, step ${c.step + 1}: ${key} is ${s[key]}, expected ${want}`,
                 );
             }
           });

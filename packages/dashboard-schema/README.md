@@ -11,7 +11,7 @@ fields.
 | [src/priority.ts](src/priority.ts)                                     | Priority, urgency and quadrant, computed on read                            |
 | [src/db/schema.ts](src/db/schema.ts)                                   | Drizzle tables for Postgres                                                 |
 | [migrations/](migrations/)                                             | Generated SQL, the append-only trigger and the host_stat retention function |
-| [rollback/](rollback/)                                                 | Back steps, run by hand, for migrations that need one                       |
+| [rollback/0007_research_kind.sql](rollback/0007_research_kind.sql)     | Back steps, run by hand, for migrations that need one                       |
 | [docs/database.md](docs/database.md)                                   | Tables, relationships and normalisation                                     |
 | [deploy/compose.yaml](deploy/compose.yaml)                             | Postgres 17 for the Mac Mini                                                |
 | [examples/](examples/)                                                 | Valid items, including one imported from Atlas                              |
@@ -86,7 +86,8 @@ DATABASE_URL=postgres://... bun src/db/migrate.ts
 ```
 
 Drizzle has no back steps. A migration that needs one has a file of the
-same name in [rollback/](rollback/), which says how to run it and what it
+same name in `rollback/`, such as
+[rollback/0007_research_kind.sql](rollback/0007_research_kind.sql), which says how to run it and what it
 does to the data. `bun test` runs each one against a migrated database and
 then migrates forward again.
 
@@ -120,7 +121,8 @@ DATABASE_URL="postgres://dashboard:<password>@127.0.0.1:5440/dashboard" bun src/
 launchctl kickstart -k "gui/$(id -u)/com.lekman.tasks-mcp"
 ```
 
-To take one back, stop the writers and run its file in [rollback/](rollback/)
+To take one back, stop the writers and run its file in `rollback/`, here
+[rollback/0007_research_kind.sql](rollback/0007_research_kind.sql),
 inside the database container, then deploy the code from before it:
 
 ```bash

@@ -68,7 +68,8 @@ The script does these in order:
 5. **Propose moves.** It keeps the order until the effort reaches capacity
    and proposes the rest for the lightest of the next three working days.
    An item due within two working days always stays, and so does a
-   research item, because only the owner gives research a day.
+   research item, because only the owner gives research a day. Research
+   effort is reserved first, and counts only on the day the owner gave it.
 6. **Draft the stand-up** and store it with `confirmed: false`.
 7. **Render and archive** the page. Each run is kept as
    `<YYYY-MM-DD-HHMM>-brief` in the archive folder with the day's JSON

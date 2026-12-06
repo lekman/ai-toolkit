@@ -34,8 +34,10 @@ A client has moved when its group in `Dashboard.md` holds the line `Moved to the
 
 For a moved client, Steps 3 to 6 use the database:
 
-- **Today is done** when `task_search` (`clientId`, `scheduledTo` today)
-  returns nothing open, apart from blocked items.
+- **Today is done** when `task_search` (`clientId`,
+  `kinds: ["work", "admin"]`, `scheduledTo` today) returns nothing open,
+  apart from blocked items. Research left on today does not hold the pull
+  back.
 - **Choose from tomorrow** with the same rules as `/planner:next`: unclaimed
   items scheduled for the next working day, with `kinds: ["work", "admin"]`,
   blocked skipped, admin first, then the search order. A research item is

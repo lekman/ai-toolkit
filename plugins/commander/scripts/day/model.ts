@@ -341,6 +341,17 @@ export function load(
   };
 }
 
+/**
+ * The effort an item puts on a day. Research counts only on the day the
+ * owner gave it. Research left open from an earlier day is not rolled
+ * forward, so it does not load today.
+ */
+export const effortOn = (
+  item: Pick<Scored, "effortSize" | "kind" | "scheduledFor">,
+  day: string,
+) =>
+  item.kind === "research" && item.scheduledFor !== day ? 0 : item.effortSize;
+
 /** An item that the plan keeps today, or moves to another day. */
 export interface Planned extends Scored {
   position: number;
@@ -369,10 +380,11 @@ export function plan(
     targets.push(d);
   const later: Record<string, number> = {};
   for (const t of targets) later[t] = plannedByDay[t] ?? 0;
-  // What is due stays whatever the load, so its effort is taken first.
+  // What is due, and research, stay whatever the load, so their effort is
+  // taken first.
   let used = ordered
-    .filter((item) => item.urgency === "now")
-    .reduce((sum, item) => sum + item.effortSize, 0);
+    .filter((item) => item.urgency === "now" || item.kind === "research")
+    .reduce((sum, item) => sum + effortOn(item, day), 0);
   let kept = used > 0;
   return ordered.map((item, i) => {
     const base = { ...item, position: i + 1 };
@@ -382,8 +394,6 @@ export function plan(
       return { ...base, moveTo: null, why: "Due within two working days." };
     }
     if (item.kind === "research") {
-      used += item.effortSize;
-      kept = true;
       return {
         ...base,
         moveTo: null,
@@ -441,7 +451,7 @@ export function clientLoad(
         clientId,
         name: rule.name ?? clientId,
         items: mine.length,
-        effort: mine.reduce((sum, i) => sum + i.effortSize, 0),
+        effort: mine.reduce((sum, i) => sum + effortOn(i, day), 0),
         hours: contracted ? rule.hoursPerDay! : null,
       };
     })

@@ -72,9 +72,9 @@ For a moved client, Steps 2 to 6 read and claim from the database instead:
   items in computed priority order (business value against effort, raised
   by urgency); that order replaces file order.
 - **Research mode** (`research` given): `task_search` with
-  `kinds: ["research"]` and `unclaimed: true`, with the `clientId` only when
-  a client filter was given, and no `scheduledTo`. Take the first item that
-  is not blocked. Nothing found → say `no open research` and stop.
+  `kinds: ["research"]`, `unclaimed: true` and `blocked: false`, with the
+  `clientId` only when a client filter was given, and no `scheduledTo`.
+  Take the first item. Nothing found → say `no open research` and stop.
 - **Choose**: skip items with `blocked: true` and report them. Take
   `kind: "admin"` items first, then the rest in search order. Do not reorder by
   your own judgement; if the order looks wrong, the item's value or effort is
@@ -225,9 +225,10 @@ report on the deliberation. Reasoning is what explain mode is for.
 - **Never pick a `📅 HH:MM–HH:MM` calendar entry.** It is a meeting. Report it
   as skipped, like a blocked item.
 - **Never pick a research item unless the operator passed `research`.**
-  Research lives only in the task database, so for a client still on
-  `Dashboard.md`, `research` says `research items live in the task
-database` and stops.
+  Research lives only in the task database. With a client filter that
+  names a client still on `Dashboard.md`, `research` says `research items
+live in the task database` and stops. Without a filter, it searches every
+  client in the database, as Step 1 says, whatever the working directory.
 - **Never add, move or remove a tag.** `🧾` and `🚧` are the operator's;
   `/obsidian:add` writes them. This skill reads them and writes only the `🔄`
   claim.

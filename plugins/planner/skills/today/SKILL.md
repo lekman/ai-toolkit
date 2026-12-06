@@ -45,9 +45,10 @@ MONDAY_ISO=$(date -v+mon +%F)  # next Monday (macOS date)
 ```
 
 1. The target day is today.
-2. **On Saturday or Sunday,** run Step 3's scheduled search for today. If no
-   client has an item in `todo`, `doing`, `review` or `approved` scheduled for
-   today or earlier, use Monday as the target day. Label the output
+2. **On Saturday or Sunday,** run Step 3's scheduled search for today, but
+   without `kinds`, so research the owner scheduled counts. If no client has
+   an item of any kind in `todo`, `doing`, `review` or `approved` scheduled
+   for today or earlier, use Monday as the target day. Label the output
    `Plan for Monday <d> <Month> (weekend: showing the next working day)`.
 3. If no client has anything on the target day either, say so in one line.
    Do not search calendars or RAG as a substitute for a missing plan.

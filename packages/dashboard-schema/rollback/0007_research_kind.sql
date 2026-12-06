@@ -3,6 +3,11 @@
 --
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f rollback/0007_research_kind.sql
 --
+-- or, on the Mac Mini, inside the database container:
+--
+--   docker exec -i dashboard-db psql -U dashboard -d dashboard \
+--     -v ON_ERROR_STOP=1 < rollback/0007_research_kind.sql
+--
 -- Postgres cannot drop one value from an enum, so this builds item_kind again
 -- without 'research'. Each research item becomes a work item tagged
 -- 'research', gets a new revision, and records the change in its history, so

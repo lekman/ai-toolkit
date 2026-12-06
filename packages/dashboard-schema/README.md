@@ -107,3 +107,23 @@ tailscale serve --bg --tcp 5440 tcp://127.0.0.1:5440   # reach it from the tailn
 
 Port 5440 binds to localhost only; Tailscale Serve carries it to the tailnet.
 Atlas uses 7400, 7401 and 7432, and Serve ports 443, 8443 and 10000.
+
+### Apply a New Migration to the Live Database
+
+Migrate first, then restart the server, so no writer sends a value the
+database does not hold yet. From the checkout the server runs from, on
+`main`:
+
+```bash
+cd packages/dashboard-schema
+DATABASE_URL="postgres://dashboard:<password>@127.0.0.1:5440/dashboard" bun src/db/migrate.ts
+launchctl kickstart -k "gui/$(id -u)/com.lekman.tasks-mcp"
+```
+
+To take one back, stop the writers and run its file in [rollback/](rollback/)
+inside the database container, then deploy the code from before it:
+
+```bash
+launchctl bootout "gui/$(id -u)/com.lekman.tasks-mcp"
+docker exec -i dashboard-db psql -U dashboard -d dashboard -v ON_ERROR_STOP=1 < rollback/0007_research_kind.sql
+```

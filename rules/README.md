@@ -10,9 +10,9 @@ there only. The `paths` front matter controls when each rule loads.
   checks for documentation prose, pointing to the `tone` plugin's skill for
   the full guidance. Plugins cannot ship rule files, so this copy step is the
   distribution mechanism.
-- **[Diagrams](diagrams.md)** (`**/*.md`, `**/*.svg`): when a diagram is an
-  SVG laid out by hand and when it stays in Mermaid, the six diagram types
-  and the values to draw each one, and how to place it on the page.
+- **[Diagrams](diagrams.md)** (`**/*.md`, `**/*.svg`): the short checks for
+  a diagram on a page, pointing to the `diagrams` plugin's skills for the
+  types, the values and the script that lints and renders an SVG.
 - **[Sharing work](sharing.md)** (always loaded): share documents, sites and files with the
   `share` plugin and give the links it prints, never a local path alone. Copy it into
   `~/.claude/rules/` and import it from the global CLAUDE.md.

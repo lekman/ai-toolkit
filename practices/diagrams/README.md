@@ -2,15 +2,15 @@
 
 [ai-toolkit](../../README.md) / [Practices](../README.md)
 
-Worked examples of the diagram types in
-[rules/diagrams.md](../../rules/diagrams.md) that no page in this repository
-uses yet. Each is drawn to the rule's values, with Acme as a placeholder
-company. The other types have their examples on the pages that use them, as
-the rule's table shows.
+Worked examples of the diagram types in the
+[diagrams plugin](../../plugins/diagrams/README.md) that no page in this
+repository uses yet. Each is drawn to the plugin's values, with Acme as a
+placeholder company. The files live in the plugin's `draw` skill, which has
+an example of every type.
 
 ## Matrix
 
-![Portfolio matrix](matrix.svg)
+![Portfolio matrix](../../plugins/diagrams/skills/draw/examples/matrix.svg)
 
 <details>
 <summary>What the matrix shows</summary>
@@ -28,7 +28,7 @@ Acme's offers, placed by market growth (up) and market share (left is high).
 
 ## Grid of Four
 
-![SWOT](grid-of-four.svg)
+![SWOT](../../plugins/diagrams/skills/draw/examples/grid-of-four.svg)
 
 <details>
 <summary>What the grid shows</summary>
@@ -48,7 +48,7 @@ Acme's offers, placed by market growth (up) and market share (left is high).
 
 ## Map
 
-![Offices](map.svg)
+![Offices](../../plugins/diagrams/skills/draw/examples/map.svg)
 
 <details>
 <summary>What the map shows</summary>
@@ -65,7 +65,7 @@ Acme has 24 people in three offices.
 
 ## Tree
 
-![Coaching tree](tree.svg)
+![Coaching tree](../../plugins/diagrams/skills/draw/examples/tree.svg)
 
 <details>
 <summary>What the tree shows</summary>
@@ -81,7 +81,7 @@ Acme has 24 people in three offices.
 
 ## Heatmap
 
-![Staff survey](heatmap.svg)
+![Staff survey](../../plugins/diagrams/skills/draw/examples/heatmap.svg)
 
 <details>
 <summary>What the heatmap shows</summary>

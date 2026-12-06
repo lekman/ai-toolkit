@@ -1,0 +1,19 @@
+C4Context
+    title Acme Booking - System Context
+
+    Person(guest, "Guest", "Books and pays for a stay")
+    Person(staff, "Front Desk", "Checks guests in and out")
+
+    System(booking, "Acme Booking", "Takes bookings and payments for Acme's hotels")
+
+    System_Ext(payments, "Payment Provider", "Charges cards")
+    System_Ext(mail, "Mail Service", "Sends confirmations")
+    System_Ext(pms, "Property System", "Holds rooms and stays")
+
+    Rel(guest, booking, "Books a stay", "HTTPS")
+    Rel(staff, booking, "Looks up bookings", "HTTPS")
+    Rel(booking, payments, "Charges the card", "REST")
+    Rel(booking, mail, "Sends confirmation", "SMTP")
+    Rel(booking, pms, "Reserves the room", "REST")
+
+    UpdateRelStyle(booking, payments, $offsetY="-40", $offsetX="-50")

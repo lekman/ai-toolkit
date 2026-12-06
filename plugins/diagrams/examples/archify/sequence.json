@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Acme Booking: Pay for a Stay",
+    "output": "sequence.html",
+    "viewBox": [1000, 560],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "guest",
+      "type": "external",
+      "label": "Guest",
+      "sublabel": "browser"
+    },
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "Web App",
+      "sublabel": "React"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Booking API",
+      "sublabel": "booking rules"
+    },
+    {
+      "id": "pay",
+      "type": "security",
+      "label": "Payment Provider",
+      "sublabel": "charges cards"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Bookings",
+      "sublabel": "PostgreSQL"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 253,
+      "label": "Hold"
+    },
+    {
+      "from": 262,
+      "to": 340,
+      "label": "Charge"
+    },
+    {
+      "from": 350,
+      "to": 450,
+      "label": "Confirm"
+    }
+  ],
+  "messages": [
+    {
+      "id": "choose",
+      "from": "guest",
+      "to": "web",
+      "y": 160,
+      "label": "choose room and dates",
+      "variant": "default"
+    },
+    {
+      "id": "post",
+      "from": "web",
+      "to": "api",
+      "y": 190,
+      "label": "POST /bookings",
+      "variant": "emphasis"
+    },
+    {
+      "id": "hold",
+      "from": "api",
+      "to": "db",
+      "y": 220,
+      "label": "hold the room",
+      "variant": "default"
+    },
+    {
+      "id": "held",
+      "from": "db",
+      "to": "api",
+      "y": 248,
+      "label": "held",
+      "variant": "return"
+    },
+    {
+      "id": "charge",
+      "from": "api",
+      "to": "pay",
+      "y": 280,
+      "label": "charge the card",
+      "variant": "security"
+    },
+    {
+      "id": "approved",
+      "from": "pay",
+      "to": "api",
+      "y": 310,
+      "label": "approved",
+      "variant": "return"
+    },
+    {
+      "id": "confirm",
+      "from": "api",
+      "to": "db",
+      "y": 365,
+      "label": "confirm the booking",
+      "variant": "emphasis"
+    },
+    {
+      "id": "created",
+      "from": "api",
+      "to": "web",
+      "y": 400,
+      "label": "201 Created",
+      "variant": "return"
+    },
+    {
+      "id": "shown",
+      "from": "web",
+      "to": "guest",
+      "y": 430,
+      "label": "booking confirmed",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "web",
+      "from": 185,
+      "to": 436,
+      "type": "frontend"
+    },
+    {
+      "participant": "api",
+      "from": 190,
+      "to": 406,
+      "type": "backend"
+    },
+    {
+      "participant": "db",
+      "from": 215,
+      "to": 254,
+      "type": "database"
+    },
+    {
+      "participant": "pay",
+      "from": 275,
+      "to": 316,
+      "type": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Hold first",
+      "items": [
+        "The room is held before the card is charged",
+        "Two guests cannot pay for one room"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Payment",
+      "items": ["The provider charges the card", "A decline releases the hold"]
+    }
+  ]
+}

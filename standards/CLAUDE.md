@@ -17,3 +17,7 @@
 @SESSIONS.md
 
 @../rules/sharing.md
+
+<!-- The archify skill reads this line and makes an Explainer page only when asked. -->
+
+[archify explainer: on-demand]

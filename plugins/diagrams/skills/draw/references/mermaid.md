@@ -6,8 +6,9 @@ puts the image link in the Markdown page. The page never holds a fenced
 Mermaid block, so the diagram looks the same on GitHub, in an editor and in
 a PDF.
 
-Run it with `bunx @lekman/mmd` or `npx @lekman/mmd`. Rendering starts a
-headless Chromium, so the first run downloads one when the machine has none.
+It needs [Bun](https://bun.sh): the published command runs under Bun, so
+`npx` alone cannot start it. Run it with `bunx @lekman/mmd`. Rendering starts
+a headless Chromium, so the first run downloads one when the machine has none.
 
 ## Workflow
 

@@ -44,7 +44,7 @@ svg{{font-family:{FONT}}}
 .dash{{stroke-dasharray:7 5}}
 .ah{{fill:#6f7780}}
 .band{{fill:#f6f8fa;stroke:#d0d7de;stroke-width:1.5}}
-.nb{{fill:#f6f8fa;stroke:#8c959f;stroke-width:2}} .nl{{fill:#57606a}}
+.nb{{fill:#f6f8fa;stroke:#8c959f;stroke-width:2}} .nl{{fill:#57606a}} .f0{{fill:#57606a}}
 .b1{{fill:#ddf4ff;stroke:#0969da;stroke-width:2}} .l1{{fill:#0550ae}} .f1{{fill:#0969da}}
 .b2{{fill:#fff8c5;stroke:#9a6700;stroke-width:2}} .l2{{fill:#7d4e00}} .f2{{fill:#9a6700}}
 .b3{{fill:#dafbe1;stroke:#1a7f37;stroke-width:2}} .l3{{fill:#116329}} .f3{{fill:#1a7f37}}
@@ -54,7 +54,7 @@ svg{{font-family:{FONT}}}
 .t,.bh{{fill:#f0f6fc}} .d,.s{{fill:#d1d9e0}} .loose,.ql{{fill:#9198a1}}
 .ln{{stroke:#9198a1}} .ah{{fill:#9198a1}}
 .band{{fill:#151b23;stroke:#3d444d}}
-.nb,.land{{fill:#151b23;stroke:#656d76}} .nl{{fill:#9198a1}}
+.nb,.land{{fill:#151b23;stroke:#656d76}} .nl{{fill:#9198a1}} .f0{{fill:#656d76}}
 .b1{{fill:#121d2f;stroke:#4493f8}} .l1{{fill:#79c0ff}} .f1{{fill:#4493f8}}
 .b2{{fill:#2a2111;stroke:#d29922}} .l2{{fill:#e3b341}} .f2{{fill:#d29922}}
 .b3{{fill:#12261e;stroke:#3fb950}} .l3{{fill:#56d364}} .f3{{fill:#3fb950}}
@@ -97,7 +97,7 @@ def svg(path, height, title, desc, body, extra_style=""):
            f'<title id="{key}-title">{e(title)}</title><desc id="{key}-desc">{e(desc)}</desc>'
            f'{STYLE}{extra_style}{DEFS}{body}</svg>\n')
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(doc)
 
 
@@ -159,7 +159,9 @@ def check(path):
         problems.append("a <script> element")
     if re.search(r"<image\b", s, re.I):
         problems.append("an <image> element")
-    if re.search(r'href="(https?:)?//', s) or re.search(r"@import|url\(\s*['\"]?(https?:)?//", s):
+    refs = re.findall(r'\bhref\s*=\s*["\']([^"\']*)["\']', s)
+    refs += re.findall(r"url\(\s*['\"]?([^'\")]*)", s)
+    if "@import" in s or any(r.strip() and not r.strip().startswith("#") for r in refs):
         problems.append("a reference to an external file")
     if "font-family" in s and "-apple-system" not in s and "system-ui" not in s:
         problems.append("a font family other than the system font stack")
@@ -168,12 +170,33 @@ def check(path):
 
 # ---- render ----
 
+def dark_blocks(s):
+    """The (start, end, inner start, inner end) of each dark media block, by balanced braces."""
+    out = []
+    for m in DARK.finditer(s):
+        i = s.find("{", m.end())
+        if i < 0:
+            continue
+        depth, j = 0, i
+        while j < len(s):
+            if s[j] == "{":
+                depth += 1
+            elif s[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        out.append((m.start(), j + 1, i + 1, j))
+    return out
+
+
 def themed(s, theme):
     """The SVG fixed to one theme: dark rules removed, or applied on a dark page."""
-    pattern = r"@media\s*\(prefers-color-scheme:\s*dark\)\s*\{(.*?)\}\s*(?=</style>)"
+    for start, end, inner_start, inner_end in reversed(dark_blocks(s)):
+        keep = "" if theme == "light" else s[inner_start:inner_end]
+        s = s[:start] + keep + s[end:]
     if theme == "light":
-        return re.sub(pattern, "", s, flags=re.S)
-    s = re.sub(pattern, lambda k: k.group(1), s, flags=re.S)
+        return s
     return re.sub(r"(<svg\b[^>]*>)", r'\1<rect x="-5000" y="-5000" width="10000" height="10000" fill="#0d1117"/>', s, count=1)
 
 

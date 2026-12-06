@@ -19,7 +19,8 @@ when it is installed, else to Mermaid.
   holds every value needed: eleven types, their layout, the three colours and
   their dark set, and the sizes. Each type has its own rules in
   [references/types.md](skills/draw/references/types.md) and an example in
-  [examples/](skills/draw/examples/).
+  `skills/draw/examples/`, such as
+  [workflow.svg](skills/draw/examples/workflow.svg).
 - **[check](skills/check/SKILL.md)** lints SVGs against the rules and renders
   each in both themes to read every label. Run it before committing an SVG,
   or across a repository.
@@ -184,12 +185,17 @@ it:
   `[archify explainer: on-demand]` to `~/.claude/CLAUDE.md` so it makes a
   page only when asked.
 
-To install a pinned release into the personal skills folder:
+To install a pinned release into the personal skills folder, or to update
+to a newer tag after reading its release notes, set the tag and run:
 
 ```sh
-git clone --depth 1 --branch v3.3.5 https://github.com/tt-a1i/archify "${TMPDIR:-/tmp}/archify-src"
-cp -R "${TMPDIR:-/tmp}/archify-src/archify" ~/.claude/skills/archify
+TAG=v3.3.5
+SRC="$(mktemp -d)"
+git clone --depth 1 --branch "$TAG" https://github.com/tt-a1i/archify "$SRC"
+rm -rf ~/.claude/skills/archify
+cp -R "$SRC/archify" ~/.claude/skills/archify
+rm -rf "$SRC"
 ```
 
-Update by repeating the two commands with a newer tag, after reading its
-release notes.
+Each run clones into a new folder and replaces the installed skill, so an
+update leaves no files from the old release.

@@ -43,8 +43,9 @@ Explainer page only when asked.
    relative to `CLAUDE.md`, so they only work when the files sit alongside it.
 3. Start a new Claude Code session. The instructions now apply to every project.
 
-If you already have a `~/.claude/CLAUDE.md`, merge rather than overwrite: append
-the `@`-imports to your existing file instead of replacing it.
+If you already have a `~/.claude/CLAUDE.md`, merge rather than overwrite. Append
+the `@`-imports and the `[archify explainer: on-demand]` line to your existing
+file instead of replacing it.
 
 The sharing rule is imported as `@../rules/sharing.md`, which resolves when
 `CLAUDE.md` is imported from a checkout of this repository. When you copy the

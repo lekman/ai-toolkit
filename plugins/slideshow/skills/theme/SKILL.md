@@ -9,7 +9,7 @@ The slideshow skill builds a deck from "the approved brand". A theme is that
 brand, in a fixed form: colours, fonts, logos and a few rules. This skill
 finds the theme, gives it to the deck, and checks the deck kept to it.
 
-The script is `${CLAUDE_PLUGIN_ROOT}/scripts/theme.py`, here `T`. The format
+The script is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/theme.py"`, here `T`. The format
 is in [format.md](references/format.md).
 
 ## Use a Theme for a Deck

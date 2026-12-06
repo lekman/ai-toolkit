@@ -18,6 +18,7 @@ Usage:
   theme.py preview NAME --out DIR          render sample slides in the theme with Chrome
 """
 import base64
+import colorsys
 import json
 import os
 import re
@@ -148,7 +149,7 @@ def check(t):
         r = contrast(c[a], c[b])
         (problems if r < need else notes).append(f"{a} on {b}: {r:.1f}:1 (needs {need:g}:1)")
     d = c.get("dark", {})
-    for a, b, need in (("text", "background", 7.0), ("muted", "background", 4.5), ("accent", "background", 3.0)):
+    for a, b, need in (("text", "background", 7.0), ("muted", "background", 4.5), ("accent", "background", 3.0), ("text", "surface", 7.0)):
         if a in d and b in d:
             r = contrast(d[a], d[b])
             (problems if r < need else notes).append(f"dark {a} on dark {b}: {r:.1f}:1 (needs {need:g}:1)")
@@ -165,7 +166,7 @@ def check(t):
             if k in d and contrast(d[k], d["background"]) < 3.0:
                 problems.append(f"dark {k} {d[k]} on dark background: {contrast(d[k], d['background']):.1f}:1, needs 3:1")
     if t.get("contentSlides") == "dark":
-        for k in ("chart", "positive", "negative"):
+        for k in ("background", "text", "chart", "positive", "negative"):
             if k not in d:
                 problems.append(f"contentSlides is dark, so colors.dark needs {k}")
     for face in t["fonts"].get("embed", []):
@@ -180,8 +181,9 @@ def check(t):
     for k, f in (t.get("logo") or {}).items():
         if k in ("light", "dark") and f and not (t["_dir"] / f).is_file():
             problems.append(f"logo file missing: {f}")
+    remote = re.compile(r"https?://(?!www\.w3\.org)|(?:href\s*=\s*[\"']|url\(\s*[\"']?|@import\s+[\"']?)//")
     for p in t["_dir"].rglob("*"):
-        if p.suffix in (".svg", ".css") and re.search(r"https?://(?!www\.w3\.org)", p.read_text(errors="ignore")):
+        if p.suffix in (".svg", ".css") and remote.search(p.read_text(errors="ignore")):
             problems.append(f"{p.name} refers to a remote address; a deck must play offline")
     return problems, notes
 
@@ -197,17 +199,55 @@ def audit(deck, t):
     allowed |= {v.lower() for v in c.get("dark", {}).get("chart", [])}
     allowed |= {x.lower() for x in t.get("allowExtra", [])} | {"#fff", "#ffffff", "#000", "#000000"}
     used = {}
-    for m in re.finditer(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", s):
-        used.setdefault(m.group(0).lower(), 0)
-        used[m.group(0).lower()] += 1
+    for found in colours_in(s):
+        used[found] = used.get(found, 0) + 1
     extra = {k: n for k, n in used.items() if k not in allowed}
-    stacks = " ".join(f["stack"] for f in t["fonts"].values() if isinstance(f, dict) and "stack" in f).lower()
+    names = {
+        n.strip().strip("'\"").lower()
+        for f in t["fonts"].values()
+        if isinstance(f, dict) and "stack" in f
+        for n in f["stack"].split(",")
+    }
+    names |= {"inherit", "initial", "unset"}
     fams = set()
-    for m in re.finditer(r"font-family\s*:\s*([^;}{]+)", s):
-        first = m.group(1).split(",")[0].strip().strip("'\"").lower()
-        if first and not first.startswith("var(") and first not in stacks and first != "inherit":
+    families = [m.group(1) for m in re.finditer(r"font-family\s*:\s*([^;}{]+)", s)]
+    # The font shorthand ends with the family list, after the size and an optional /line-height.
+    families += [m.group(1) for m in re.finditer(r"(?<![-\w])font\s*:[^;}{]*?\d[\w.%]*(?:\s*/\s*[\w.%]+)?\s+([^;}{]+)", s)]
+    for value in families:
+        first = value.split(",")[0].strip().strip("'\"").lower()
+        if first and not first.startswith("var(") and first not in names:
             fams.add(first)
     return extra, sorted(fams)
+
+
+NAMED = {
+    "red": "#ff0000", "green": "#008000", "blue": "#0000ff", "yellow": "#ffff00", "orange": "#ffa500",
+    "purple": "#800080", "pink": "#ffc0cb", "gray": "#808080", "grey": "#808080", "navy": "#000080",
+    "teal": "#008080", "maroon": "#800000", "olive": "#808000", "lime": "#00ff00", "aqua": "#00ffff",
+    "cyan": "#00ffff", "fuchsia": "#ff00ff", "magenta": "#ff00ff", "silver": "#c0c0c0", "brown": "#a52a2a",
+    "gold": "#ffd700", "white": "#ffffff", "black": "#000000",
+}
+COLOUR_PROPS = r"(?:color|background(?:-color)?|border(?:-[a-z]+)*|outline(?:-color)?|fill|stroke|box-shadow|text-shadow|text-decoration(?:-color)?)"
+
+
+def colours_in(s):
+    """Every colour in CSS text as #rrggbb: hex, rgb(), hsl(), and common named colours in colour properties."""
+    out = []
+    for m in re.finditer(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", s):
+        h = m.group(1).lower()
+        out.append("#" + (h if len(h) == 6 else "".join(ch * 2 for ch in h)))
+    num = r"\s*(-?[\d.]+)(%?)\s*[,\s]\s*"
+    for m in re.finditer(r"rgba?\(" + num + r"(-?[\d.]+)(%?)\s*[,\s]\s*(-?[\d.]+)(%?)", s):
+        vals = [float(m.group(i)) * (2.55 if m.group(i + 1) else 1) for i in (1, 3, 5)]
+        out.append("#" + "".join(f"{max(0, min(255, round(v))):02x}" for v in vals))
+    for m in re.finditer(r"hsla?\(\s*(-?[\d.]+)(?:deg)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%", s):
+        r, g, b = colorsys.hls_to_rgb(float(m.group(1)) % 360 / 360, float(m.group(3)) / 100, float(m.group(2)) / 100)
+        out.append("#" + "".join(f"{round(v * 255):02x}" for v in (r, g, b)))
+    for m in re.finditer(rf"(?<![-\w]){COLOUR_PROPS}\s*:\s*([^;}}{{]+)", s):
+        for word in re.findall(r"(?<![-\w#(])[a-z]+(?![-\w(])", m.group(1).lower()):
+            if word in NAMED:
+                out.append(NAMED[word])
+    return out
 
 
 def read_theme(x):

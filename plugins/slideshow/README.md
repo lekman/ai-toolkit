@@ -53,7 +53,7 @@ A theme is a folder with `theme.json`, the logos, any font files and a short
 
 | Where                                | Holds                                                |
 | ------------------------------------ | ---------------------------------------------------- |
-| [themes/](themes/)                   | Public brands: [Lekman](themes/lekman/notes.md)      |
+| `themes/`                            | Public brands: [Lekman](themes/lekman/notes.md)      |
 | `~/.claude/slideshow/themes/<slug>/` | Client brands, on this machine only and never in git |
 
 A theme's `match` folders choose it by default, so a session in a client's

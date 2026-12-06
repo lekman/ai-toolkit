@@ -195,6 +195,55 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
   expect(out.fonts.heading).toBe("H");
 });
 
+test("audit finds rgb, hsl and named colours, and fonts in the font shorthand", () => {
+  theme(
+    base({
+      fonts: {
+        heading: { stack: '"Geist Mono", monospace' },
+        body: { stack: "Arial, sans-serif" },
+      },
+    }),
+  );
+  const deck = join(dir, "deck.html");
+  writeFileSync(
+    deck,
+    `<style>p{color:rgb(255,0,170)} i{color:hsl(0, 100%, 50%)} b{background:orange}
+     a{color:rgb(0 87 184)} q{font:italic 24px/1.2 "Comic Sans MS", serif} s{font-family:Geist}
+     u{font:400 20px var(--th-font-body)} .x{background-color:var(--th-accent)}</style>`,
+  );
+  const r = run("audit", deck, "acme");
+  expect(r.code).toBe(1);
+  for (const x of ["#ff00aa", "#ff0000", "#ffa500", "comic sans ms", "geist"])
+    expect(r.out).toContain(x);
+  expect(r.out).not.toContain("#0057b8 (");
+});
+
+test("check finds dark text on a dark surface, missing dark roles, and scheme-relative addresses", () => {
+  const dark = {
+    ...base().colors.dark,
+    background: "#000000",
+    surface: "#ffffff",
+  };
+  theme(base({ colors: { ...base().colors, dark } }), {
+    "logo.svg":
+      "<svg xmlns='http://www.w3.org/2000/svg'><image href='//cdn.example/m.png'/></svg>",
+  });
+  const r = run("check", "acme");
+  expect(r.out).toContain("PROBLEM: dark text on dark surface");
+  expect(r.out).toContain("logo.svg refers to a remote address");
+  theme(
+    base({
+      slug: "thin",
+      contentSlides: "dark",
+      colors: {
+        ...base().colors,
+        dark: { chart: ["#4da3ff"], positive: "#6fdc8c", negative: "#ff8a80" },
+      },
+    }),
+  );
+  expect(run("check", "thin").out).toContain("colors.dark needs background");
+});
+
 test("audit passes a deck that keeps to the theme", () => {
   theme(base());
   const deck = join(dir, "deck.html");

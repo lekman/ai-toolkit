@@ -176,7 +176,10 @@ Then invoke a skill, for example `/git:commit`.
   decks as one HTML file that plays offline, with builds a clicker steps
   through, an address for each build, type sized for the farthest seat and a
   still version for reduced motion. A reviewed copy of a third-party skill,
-  pinned to one upstream commit and kept unchanged. See
+  pinned to one upstream commit and kept unchanged. Its
+  [theme](slideshow/skills/theme/SKILL.md) skill puts a brand on the deck:
+  colours, embedded fonts and logos from one theme file, with client themes
+  kept on this machine and out of git. See
   [slideshow/README.md](slideshow/README.md).
 - **video**, [storybook](video/skills/storybook/SKILL.md): record a
   narrated, subtitled tutorial video of a real interface from a YAML script.

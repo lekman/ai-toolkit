@@ -10,15 +10,16 @@
 #   3. plan.sh --keep all --idle-only, then restart.sh: every idle session in a Herdr
 #      terminal restarts; a working session is skipped; nothing is stopped. restart.sh runs
 #      `claude update` first.
-# --use-plan runs the plan already in upgrade-plan.json; --detach passes it on.
+# --use-plan FILE runs a plan already built; --detach passes its own plan on this way.
 # --dry-run changes nothing: it lists the plugins, the apps and the restart plan.
 # --detach runs the whole upgrade in its own session, logging to $TMPDIR/upgrade.log. Use it
 # when the caller is a session this upgrade restarts, such as Commander on its own machine.
-# The plan is written to ~/.claude/commander/upgrade-plan.json.
+# Each run writes its own plan, ~/.claude/commander/upgrade-plan.XXXXXX, so two runs never
+# share one, and removes it when it ends.
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-desktop=0; dry=0; detach=0; use_plan=0; background=skip
+desktop=0; dry=0; detach=0; plan=""; background=skip
 args=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -26,24 +27,26 @@ while [ $# -gt 0 ]; do
     --dry-run) dry=1; shift ;;
     --detach) detach=1; shift ;;
     --background-work) background="$2"; shift 2 ;;
-    --use-plan) use_plan=1; shift ;;
+    --use-plan) plan="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 
-plan="$HOME/.claude/commander/upgrade-plan.json"
-if [ "$use_plan" = 0 ]; then
-  "$here/plan.sh" --keep all --idle-only --background-work "$background" --out "$plan" || { echo "PROBLEM: plan.sh failed" >&2; exit 1; }
+if [ -z "$plan" ]; then
+  mkdir -p "$HOME/.claude/commander"
+  plan=$(mktemp "$HOME/.claude/commander/upgrade-plan.XXXXXX") || { echo "PROBLEM: could not create a plan file" >&2; exit 1; }
+  "$here/plan.sh" --keep all --idle-only --background-work "$background" --out "$plan" || { rm -f "$plan"; echo "PROBLEM: plan.sh failed" >&2; exit 1; }
 fi
 
 if [ "$detach" = 1 ]; then
-  rest=(--use-plan); for a in ${args[@]+"${args[@]}"}; do [ "$a" = --detach ] || rest+=("$a"); done
+  rest=(--use-plan "$plan"); for a in ${args[@]+"${args[@]}"}; do [ "$a" = --detach ] || rest+=("$a"); done
   log="${TMPDIR:-/tmp}/upgrade.log"; : >"$log"
   RESTART_DETACHED=1 nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' "$here/upgrade.sh" ${rest[@]+"${rest[@]}"} >"$log" 2>&1 </dev/null &
   echo "Started the upgrade (pid $!). Log: $log"
   exit 0
 fi
 
+trap 'rm -f "$plan"' EXIT
 log() { printf '%s  %s\n' "$(date '+%H:%M:%S')" "$*"; }
 command -v claude >/dev/null || { log "PROBLEM: claude is not installed on $(hostname -s); nothing to upgrade"; exit 1; }
 fail=0
@@ -75,8 +78,9 @@ if [ "$dry" = 0 ] && [ -n "$self_term" ] && [ "${RESTART_DETACHED:-}" = 1 ]; the
     [ $SECONDS -lt $end ] || { log "PROBLEM: $self_term did not come back within 120 s, so it was not told to read this log"; exit 1; }
     sleep 3
   done
-  env -u HC_SCOPE -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET hc send "$self_term" \
-    "The upgrade on $(hostname -s) has finished. Read ${TMPDIR:-/tmp}/upgrade.log and report it as /commander:restart's Upgrade section says." >/dev/null \
-    && log "told $self_term to read this log"
+  sent=$(env -u HC_SCOPE -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET hc send "$self_term" \
+    "The upgrade on $(hostname -s) has finished. Read ${TMPDIR:-/tmp}/upgrade.log and report it as /commander:restart's Upgrade section says." 2>&1)
+  if jq -e '.started == true' <<<"$sent" >/dev/null 2>&1; then log "told $self_term to read this log"
+  else log "PROBLEM: could not tell $self_term to read this log: ${sent:0:200}"; fail=1; fi
 fi
 exit "$fail"

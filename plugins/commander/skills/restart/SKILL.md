@@ -1,6 +1,6 @@
 ---
 name: restart
-description: Restart the long-running Claude Code sessions in their Herdr terminals after a plugin install or update, or a Claude Code update, and upgrade every machine Herdr links with no hand steps. Any session hands the command to Commander, which runs it on every machine and restarts itself last. Lists open sessions, keeps the ones in this machine's keep list, stops the rest, resumes the kept ones in the same terminal and folder with their name and Remote Control, and checks they are back. "/commander:restart idle" restarts only sessions that are not working. "/commander:restart upgrade" updates every plugin, then restarts the idle sessions, on every machine; "upgrade desktop" also quits and reopens the Claude desktop apps. Use when the user says "/commander:restart", "restart the sessions", "restart the idle sessions", "upgrade all machines" or "update the plugins everywhere".
+description: Restart the long-running Claude Code sessions in their Herdr terminals after a plugin install or update, or a Claude Code update, and upgrade every machine Herdr links with no hand steps. Any session hands the command to Commander, which restarts itself last. For upgrade, Commander runs it on every machine; for the other forms, on its own machine. Lists open sessions, keeps the ones in this machine's keep list, stops the rest, resumes the kept ones in the same terminal and folder with their name and Remote Control, and checks they are back. "/commander:restart idle" restarts only sessions that are not working. "/commander:restart upgrade" updates every plugin, then restarts the idle sessions, on every machine; "upgrade desktop" also quits and reopens the Claude desktop apps. Use when the user says "/commander:restart", "restart the sessions", "restart the idle sessions", "upgrade all machines" or "update the plugins everywhere".
 user-invocable: true
 ---
 
@@ -67,9 +67,9 @@ The keep list is per machine, in `~/.claude/commander/restart.json`:
 
 ## Step 0: Hand the Command to Commander
 
-Commander runs every restart, because it can reach every machine Herdr links
-and it restarts itself last. Find Commander's terminal through Herdr, by its
-Claude name:
+Commander runs every restart on its own machine and restarts itself last.
+Only `upgrade` reaches the other machines Herdr links. Find Commander's
+terminal through Herdr, by its Claude name:
 
 ```bash
 FIND=$(ls -d ~/.claude/plugins/cache/*/commander/*/scripts | sort -V | tail -1)/find-session.sh
@@ -243,15 +243,25 @@ hc machine ls --json | jq -r '.machines[] | [.name, .state] | @tsv'
 A machine whose state is not `connected` is not upgraded. Report it with its
 state; `needs_login` takes `hc machine login <name>` from the operator.
 
-For each connected machine, in turn:
+For each connected machine, in turn, update the commander plugin first. A
+marketplace refresh can take longer than `hc exec`'s 60-second limit, so it
+runs as its own terminal:
 
 ```bash
-hc exec --on <machine> zsh -lc "$BOOT"                                  # commander itself first
+hc run --on <machine> --bg --name upgrade-boot --outlive-parent --no-notify zsh -lc "$BOOT"
+hc wait <machine>/upgrade-boot    # run it again until the run has ended
+hc read <machine>/upgrade-boot --lines 20
+hc rm <machine>/upgrade-boot
+```
+
+A last line without `"outcome":"ok"` means the commander plugin is not
+installed there, or did not update; report the machine and skip it. Only
+then resolve the scripts and run the dry run, which fits in `hc exec`:
+
+```bash
 hc exec --on <machine> zsh -lc "$S; \$S/upgrade.sh --dry-run [--desktop]"
 ```
 
-A result line without `"outcome":"ok"` from the first command means the
-commander plugin is not installed there; report the machine and skip it.
 Read the dry run and stop that machine on any `PROBLEM` line. Then start the
 real run as its own terminal on that machine. `hc exec` cannot run it: a
 plugin update alone can take more than its 60-second limit, and it ends what

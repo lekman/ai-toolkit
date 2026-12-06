@@ -79,8 +79,9 @@ act in without you.
   only the sessions that are not working. A session whose transcript is more
   than a day old is not restarted. A kept Commander restarts after the other
   sessions and before the session that runs the restart. Commander is never
-  stopped. Any session hands the command to Commander, which runs it on
-  every machine Herdr links and on its own machine last.
+  stopped. Any session hands the command to Commander, which restarts the
+  sessions on its own machine and itself last. Only `upgrade` reaches the
+  other machines Herdr links, before Commander's own machine.
   `/commander:restart upgrade` does the whole upgrade with no hand steps:
   it updates every marketplace and every installed plugin in its own scope,
   then restarts the idle sessions. A plugin whose install command changed is

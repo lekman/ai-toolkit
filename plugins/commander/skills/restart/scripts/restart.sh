@@ -153,13 +153,19 @@ while IFS= read -r s; do
   # hc send wraps text in an <hc> tag, so claude would read /exit as a message. hc keys types the keys as they are.
   hc_raw keys "$term" / e x i t enter >/dev/null || { bad "[$label] could not type /exit"; continue; }
   wait_for 60 "$term shell prompt" exited_or_asked "$term" "$pid" || continue
-  if ! at_shell "$term" "$pid" && background_dialog "$term"; then
-    if [ "$background" = stop ]; then
+  if ! at_shell "$term" "$pid"; then
+    if ! background_dialog "$term"; then
+      # The dialog closed without an exit, for example a person pressed Esc. The launch
+      # command must reach a shell, never the old session, so wait briefly and skip.
+      wait_for 10 "$term shell prompt after the background-work prompt closed" at_shell "$term" "$pid" \
+        || { log "skipped: $label is still running after the background-work prompt closed"; continue; }
+    elif [ "$background" = stop ]; then
       log "[$label] /exit asks about background work; choosing \"Exit and stop tasks\""
       hc_raw keys "$term" 1 >/dev/null || { bad "[$label] could not answer the background-work prompt"; continue; }
       wait_for 60 "$term shell prompt" at_shell "$term" "$pid" || continue
     else
-      hc_raw keys "$term" esc >/dev/null
+      hc_raw keys "$term" esc >/dev/null \
+        || { bad "[$label] could not press Esc on the background-work prompt, which is still open in $term"; continue; }
       log "skipped: $label has background work running (a scheduled task or a background command), so /exit asked whether to stop it. Pressed Esc; the session keeps running. Plan with --background-work stop to end that work and restart it."
       continue
     fi

@@ -47,6 +47,8 @@ done
 exec /usr/bin/env python3 "{fallback}" "$@"
 """
 EXIT_REFUSED, EXIT_USAGE, EXIT_CONFIG, EXIT_UNREACHABLE = 1, 2, 3, 4
+# Item kinds. No kind counts as work; planners never give research a day.
+KINDS = ["work", "admin", "research"]
 
 
 class Failure(Exception):
@@ -191,6 +193,8 @@ def links(args) -> dict:
 def line(item: dict) -> str:
     """One item as one readable line."""
     marks = [item.get("priority", ""), item.get("state", "")]
+    if item.get("kind") in ("admin", "research"):
+        marks.append(item["kind"])
     if item.get("blocked"):
         marks.append("blocked")
     if item.get("claimedBy"):
@@ -431,6 +435,7 @@ def run(args) -> tuple[object, str]:
         return res, "\n".join(f"{x['id']}  {x['name']}" + "".join(f"\n  {w['id']}  {w['title']}" for w in x["workstreams"]) for x in res)
     if c == "search":
         q = {k: v for k, v in {"clientId": args.client, "text": args.text, "states": args.state or None,
+                               "kinds": args.kind or None,
                                "claimedBy": args.claimed_by, "unclaimed": args.unclaimed or None,
                                "blocked": True if args.blocked else None, "trackerKey": args.key,
                                "scheduledTo": day(args.until) if args.until else None, "limit": args.limit}.items() if v is not None}
@@ -465,7 +470,9 @@ def run(args) -> tuple[object, str]:
         res = call("task_log", {"by": by(args), "id": args.id, "status": args.status, "note": args.note})
         return res, f"logged on {args.id}"
     if c == "add":
-        fields = {"by": by(args), "clientId": args.client, "title": args.title, "scheduledFor": day(args.day)}
+        # Research gets a day only when one is asked for, because planners never give it one.
+        when = args.day or ("backlog" if args.research else "today")
+        fields = {"by": by(args), "clientId": args.client, "title": args.title, "scheduledFor": day(when)}
         if args.owner:
             fields["summary"] = f"Owner: {args.owner}." + (f" {args.summary}" if args.summary else "")
         elif args.summary:
@@ -479,6 +486,8 @@ def run(args) -> tuple[object, str]:
             fields["businessValue"] = args.value
         if args.admin:
             fields["kind"] = "admin"
+        elif args.research:
+            fields["kind"] = "research"
         fields.update(links(args))
         if args.pr:
             fields["pullRequests"] = pr_refs(args.pr)
@@ -510,6 +519,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--client"); s.add_argument("--text"); s.add_argument("--key", help="tracker key, for example ADX-12")
     s.add_argument("--state", action="append", choices=["todo", "doing", "review", "approved", "merged", "done", "dropped"])
     s.add_argument("--claimed-by"); s.add_argument("--unclaimed", action="store_true")
+    s.add_argument("--kind", action="append", choices=KINDS,
+                   help="only this kind; repeat for more. No kind counts as work. Plan with --kind work --kind admin")
     s.add_argument("--blocked", action="store_true"); s.add_argument("--until", help="scheduled up to this day")
     s.add_argument("--limit", type=int, default=25)
     rp = sub.add_parser("report", help="what was done in a window, per client and task")
@@ -530,11 +541,14 @@ def parser() -> argparse.ArgumentParser:
     lg.add_argument("--status", default="doing", choices=["todo", "doing", "review", "approved", "merged", "done", "dropped", "blocked"]); lg.add_argument("note")
     a = sub.add_parser("add", help="add an item")
     a.add_argument("--client", required=True); a.add_argument("--title", required=True)
-    a.add_argument("--day", default="today", help="YYYY-MM-DD, today, tomorrow or backlog (default today)")
+    a.add_argument("--day", help="YYYY-MM-DD, today, tomorrow or backlog (default today; backlog with --research)")
     a.add_argument("--owner"); a.add_argument("--waiting-on"); a.add_argument("--summary")
     a.add_argument("--priority", choices=["high", "normal", "low"]); a.add_argument("--effort", choices=["XS", "S", "M", "L", "XL"])
     a.add_argument("--value", choices=["negative", "none", "low", "medium", "high", "veryHigh"]); a.add_argument("--due")
-    a.add_argument("--admin", action="store_true")
+    kind = a.add_mutually_exclusive_group()
+    kind.add_argument("--admin", action="store_true", help="a quick administrative job, cleared ahead of project work")
+    kind.add_argument("--research", action="store_true",
+                      help="open-ended research; planners never give it a day, so it stays in the backlog unless --day says otherwise")
     ln = sub.add_parser("set", help="link pull requests, a tracker ticket or a details page")
     ln.add_argument("id")
     ln.add_argument("--drop-pr", action="append", metavar="OWNER/REPO#N", help="remove a pull request link")

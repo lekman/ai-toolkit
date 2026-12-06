@@ -232,6 +232,72 @@ describe("search", () => {
   });
 });
 
+describe("research kind", () => {
+  beforeEach(async () => {
+    for (const name of [
+      "quick-win.json",
+      "low-value-urgent.json",
+      "research-topic.json",
+    ]) {
+      await insertItem(db, example(name));
+    }
+  });
+
+  test("a research item is stored and reads back as written", async () => {
+    const item = example("research-topic.json");
+    expect(await getItem(db, item.id)).toEqual(normalised(item));
+  });
+
+  test("kinds work and admin find everything but research, counting no kind as work", async () => {
+    const found = await searchItems(db, { kinds: ["work", "admin"] });
+    expect(found.map((i) => i.kind ?? "work").sort()).toEqual([
+      "admin",
+      "work",
+    ]);
+  });
+
+  test("kinds research finds only research", async () => {
+    const found = await searchItems(db, { kinds: ["research"] });
+    expect(found.map((i) => i.id)).toEqual([example("research-topic.json").id]);
+  });
+
+  test("a kind the enum does not hold is refused by the database", async () => {
+    const item = { ...example("quick-win.json"), id: "x1", kind: "chore" };
+    await expect(
+      insertItem(db, item as unknown as DashboardItem),
+    ).rejects.toThrow();
+  });
+});
+
+describe("rollback of 0007", () => {
+  const back = readFileSync(
+    join(root, "rollback/0007_research_kind.sql"),
+    "utf8",
+  );
+
+  test("research items become work tagged research, and the forward step applies again", async () => {
+    const item = example("research-topic.json");
+    await insertItem(db, item);
+    await pg.exec(back);
+
+    const after = await getItem(db, item.id);
+    expect(after?.kind).toBe("work");
+    expect(after?.tags).toEqual(["research"]);
+    expect(after?.revision).toBe(item.revision + 1);
+    expect(after?.history?.at(-1)).toMatchObject({
+      kind: "edited",
+      by: "rollback-0007",
+      from: "research",
+      to: "work",
+    });
+    await expect(insertItem(db, { ...item, id: "again" })).rejects.toThrow();
+
+    await migrate(drizzle(pg), { migrationsFolder: join(root, "migrations") });
+    await insertItem(db, { ...item, id: "again" });
+    expect((await getItem(db, "again"))?.kind).toBe("research");
+  });
+});
+
 describe("claims", () => {
   const at = "2026-10-24T12:00:00Z";
 

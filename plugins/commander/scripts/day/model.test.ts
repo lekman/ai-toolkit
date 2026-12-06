@@ -7,6 +7,7 @@ import {
   contractedHours,
   type DayConfig,
   draftStandup,
+  effortOn,
   type Item,
   load,
   meetingHours,
@@ -16,6 +17,7 @@ import {
   plan,
   PRIORITY_MATRIX,
   promiseKept,
+  rollsForward,
   score,
   usual,
   weekday,
@@ -194,6 +196,77 @@ describe("plan", () => {
       c: "2026-12-08",
       d: null,
     });
+  });
+
+  it("never proposes to move research, even past capacity", () => {
+    const planned = plan(
+      order(
+        [
+          item("work", { businessValue: "high", effort: "M" }),
+          item("study", {
+            businessValue: "low",
+            effort: "L",
+            kind: "research",
+          }),
+          item("more", { businessValue: "medium", effort: "M" }),
+        ],
+        config,
+      ),
+      3,
+      "2026-12-04",
+    );
+    const byId = Object.fromEntries(planned.map((p) => [p.id, p.moveTo]));
+    expect(byId.study).toBeNull();
+    expect(byId.more).not.toBeNull();
+    expect(planned.find((p) => p.id === "study")?.why).toContain("Research");
+  });
+
+  it("reserves research effort on its own day before keeping work", () => {
+    const planned = plan(
+      order(
+        [
+          item("work", { businessValue: "high", effort: "M" }),
+          item("study", {
+            businessValue: "low",
+            effort: "L",
+            kind: "research",
+            scheduledFor: "2026-12-04",
+          }),
+        ],
+        config,
+      ),
+      6,
+      "2026-12-04",
+    );
+    const byId = Object.fromEntries(planned.map((p) => [p.id, p.moveTo]));
+    expect(byId).toEqual({ study: null, work: "2026-12-07" });
+  });
+
+  it("research left open from an earlier day keeps its day and loads no other", () => {
+    const old = item("study", {
+      effort: "L",
+      kind: "research",
+      scheduledFor: "2026-12-01",
+    });
+    expect(effortOn(score(old), "2026-12-04")).toBe(0);
+    expect(effortOn(score(old), "2026-12-01")).toBe(5);
+    expect(effortOn(score(item("w", { effort: "L" })), "2026-12-04")).toBe(5);
+    const planned = plan(
+      order(
+        [old, item("work", { businessValue: "high", effort: "M" })],
+        config,
+      ),
+      3,
+      "2026-12-04",
+    );
+    const byId = Object.fromEntries(planned.map((p) => [p.id, p.moveTo]));
+    expect(byId).toEqual({ study: null, work: null });
+  });
+
+  it("the evening wrap rolls work and admin forward, and leaves research", () => {
+    expect(rollsForward(item("w"))).toBe(true);
+    expect(rollsForward(item("a", { kind: "admin" }))).toBe(true);
+    expect(rollsForward(item("r", { kind: "research" }))).toBe(false);
   });
 
   it("moves nothing when capacity is unknown", () => {

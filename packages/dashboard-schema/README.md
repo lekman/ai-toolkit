@@ -11,6 +11,7 @@ fields.
 | [src/priority.ts](src/priority.ts)                                     | Priority, urgency and quadrant, computed on read                            |
 | [src/db/schema.ts](src/db/schema.ts)                                   | Drizzle tables for Postgres                                                 |
 | [migrations/](migrations/)                                             | Generated SQL, the append-only trigger and the host_stat retention function |
+| [rollback/0007_research_kind.sql](rollback/0007_research_kind.sql)     | Back steps, run by hand, for migrations that need one                       |
 | [docs/database.md](docs/database.md)                                   | Tables, relationships and normalisation                                     |
 | [deploy/compose.yaml](deploy/compose.yaml)                             | Postgres 17 for the Mac Mini                                                |
 | [examples/](examples/)                                                 | Valid items, including one imported from Atlas                              |
@@ -40,7 +41,10 @@ The additions:
   not yet released) between `review` and `done`. For work with pull
   requests, `done` means released. gh-events moves items through these from
   their `pullRequests`.
-- **`rank`**, **`kind`**, **`tags`**, and a `dropped` state.
+- **`rank`**, **`kind`**, **`tags`**, and a `dropped` state. `kind` is
+  `work` (also when it is absent), `admin` for a quick administrative job,
+  or `research` for open-ended investigation that planners never schedule.
+  `searchItems` takes `kinds`, and counts an item with no kind as `work`.
 - **`revision`**: every write names the revision it read, and is refused when
   someone else wrote first. The Obsidian file has no such guard; the last
   writer wins.
@@ -81,6 +85,12 @@ bunx drizzle-kit generate     # after changing src/db/schema.ts
 DATABASE_URL=postgres://... bun src/db/migrate.ts
 ```
 
+Drizzle has no back steps. A migration that needs one has a file of the
+same name in `rollback/`, such as
+[rollback/0007_research_kind.sql](rollback/0007_research_kind.sql), which says how to run it and what it
+does to the data. `bun test` runs each one against a migrated database and
+then migrates forward again.
+
 Read a generated migration before committing it. drizzle-kit can emit a
 foreign key before the unique constraint that the key references, which
 Postgres refuses; `0002_workstream_same_client.sql` had its two statements
@@ -98,3 +108,24 @@ tailscale serve --bg --tcp 5440 tcp://127.0.0.1:5440   # reach it from the tailn
 
 Port 5440 binds to localhost only; Tailscale Serve carries it to the tailnet.
 Atlas uses 7400, 7401 and 7432, and Serve ports 443, 8443 and 10000.
+
+### Apply a New Migration to the Live Database
+
+Migrate first, then restart the server, so no writer sends a value the
+database does not hold yet. From the checkout the server runs from, on
+`main`:
+
+```bash
+cd packages/dashboard-schema
+DATABASE_URL="postgres://dashboard:<password>@127.0.0.1:5440/dashboard" bun src/db/migrate.ts
+launchctl kickstart -k "gui/$(id -u)/com.lekman.tasks-mcp"
+```
+
+To take one back, stop the writers and run its file in `rollback/`, here
+[rollback/0007_research_kind.sql](rollback/0007_research_kind.sql),
+inside the database container, then deploy the code from before it:
+
+```bash
+launchctl bootout "gui/$(id -u)/com.lekman.tasks-mcp"
+docker exec -i dashboard-db psql -U dashboard -d dashboard -v ON_ERROR_STOP=1 < rollback/0007_research_kind.sql
+```

@@ -63,7 +63,9 @@ For a moved client, Steps 2 to 4 work on the database:
   `scheduledFor` today and complete it, so the day's record is whole. Never
   reopen a done item silently; ask.
 - **Roll**: for each open item scheduled for today or earlier, `task_update`
-  its `scheduledFor` to the next working day (Monday after a Friday). Release
+  its `scheduledFor` to the next working day (Monday after a Friday). Skip
+  items with `kind: "research"`: only the owner gives research a day, so it
+  stays on the day the owner chose. Release
   claims this session holds with `task_release`; a rolled item is no longer
   held by a session that has ended. The history records each move.
 - **Archive**: nothing to do for the client. The database keeps done items

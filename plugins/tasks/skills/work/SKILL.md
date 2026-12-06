@@ -30,6 +30,7 @@ tasks --by <your session name> log <id> "halfway"
 tasks --by <your session name> state <id> review --note "opened acme/api#12"
 tasks --by <your session name> done <id> --note "set up the runner"
 tasks --by <your session name> add --client <id> --title "…" --day tomorrow --owner <who> --waiting-on <who>
+tasks --by <your session name> add --client <id> --title "…" --research
 ```
 
 `tasks --help` lists every command, and `--json` prints the server's answer.
@@ -41,7 +42,9 @@ If `tasks` is not found, install it once:
 1. `client_list` once per session, for the client and workstream ids.
 2. `task_search` with `clientId`. It returns open items, most important
    first, by computed priority and then urgency from the due date. Add
-   `unclaimed: true` to see only what nobody holds.
+   `unclaimed: true` to see only what nobody holds, and
+   `kinds: ["work", "admin"]` to leave research out when you choose what
+   to do now.
 3. `task_get` the one you choose, to read its summary, log and current
    `revision`.
 
@@ -119,6 +122,35 @@ was done. It records the day and clears your claim and any blocked details.
 `task_add` with the client, a title that states the outcome, and a workstream
 from `client_list` when one fits. Set `businessValue` and `effort` when you
 know them; until both are set, the stored `priority` is used.
+
+Set `kind` when the item is not plain work:
+
+- `admin` for a quick administrative job. Planners take it ahead of project
+  work.
+- `research` for open-ended reading or investigation. Planners never give a
+  research item a day, so leave `scheduledFor` out unless the owner asked
+  for one. From Bash, `tasks add --research` leaves it unscheduled.
+
+### Research for Several Clients
+
+When one piece of research serves more than one client, keep it in one
+place and apply it per client:
+
+1. **One research item** under the owner's own company client, with
+   `kind: "research"`, no `scheduledFor`, and a client-neutral title.
+2. **One research note** as its Details page, `Research/<topic>.md` in the
+   vault, from the tasks plugin's
+   [research note template](../../templates/research-note.md): question, why
+   it matters, sources, findings, status, and the items it applies to. Set
+   the research item's `detailsId` to the note's file name in lower case
+   with hyphens. No client names or client data go in the note.
+3. **One small "apply it" item per client**, `kind` left as work, under that
+   client. Its Details page lives in that client's own folder, links to the
+   research note, and holds that client's conclusions. Add each one to the
+   note's "Applies to" list.
+
+A client's conclusions never go in the research note, and the research
+itself is never copied into a client's folder.
 
 ## Answer a Session You Cannot Reach
 

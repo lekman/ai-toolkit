@@ -129,7 +129,11 @@ These hold even for a writer that skips the JSON Schema validation.
 
 - **Allowed values** are Postgres enums: `classification`, `item_state`,
   `priority`, `business_value`, `effort`, `item_kind`, `history_kind`,
-  `log_status` and `host_stat_resolution`.
+  `log_status` and `host_stat_resolution`. `item_kind` is `work`, `admin`
+  and `research` (migration 0007). A null `kind` means work. Postgres
+  cannot drop an enum value, so
+  [rollback/0007_research_kind.sql](../rollback/0007_research_kind.sql)
+  builds the type again without `research`.
 - **Check constraints** on `dashboard_item` mirror the JSON Schema's
   cross-field rules:
   - the `id` is lower-case letters, digits and hyphens

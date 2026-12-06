@@ -50,6 +50,13 @@
       "when": 1793375763177,
       "tag": "0006_host_stat",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796557863444,
+      "tag": "0007_research_kind",
+      "breakpoints": true
     }
   ]
 }

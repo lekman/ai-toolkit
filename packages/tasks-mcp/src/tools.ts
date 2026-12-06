@@ -63,6 +63,8 @@ const state = z
       "done: released, or finished for work that is never released. " +
       "gh-events moves an item with linked pullRequests through approved, merged and done on its own.",
   );
+const KINDS = ["work", "admin", "research"] as const;
+const kind = z.enum(KINDS);
 const by = z
   .string()
   .min(1)
@@ -122,7 +124,16 @@ const fields = {
     .optional(),
   effort: z.enum(["XS", "S", "M", "L", "XL"]).nullable().optional(),
   rank: z.string().max(32).nullable().optional(),
-  kind: z.enum(["work", "admin"]).nullable().optional(),
+  kind: kind
+    .nullable()
+    .optional()
+    .describe(
+      "No kind means work. admin: a quick administrative job, cleared ahead of project work. " +
+        "research: open-ended reading or investigation. Planners never give a research item a day, " +
+        "so leave scheduledFor out unless the owner asked for a day. " +
+        "Research for several clients is one item under the owner's own company, with a Research/<topic> note as its details page, " +
+        "and one small work item per client that applies it.",
+    ),
   tracker: z
     .object({
       system: z.enum(["jira", "monday", "github", "other"]),
@@ -218,6 +229,14 @@ export function registerTaskTools(server: McpServer, ctx: tasks.Context): void {
       inputSchema: {
         clientId: id.optional().describe("A client id from client_list"),
         states: z.array(state).optional(),
+        kinds: z
+          .array(kind)
+          .optional()
+          .describe(
+            "Only these kinds. An item with no kind counts as work. " +
+              'Planning the day or week: pass ["work", "admin"], so research stays out. ' +
+              'Looking for research: pass ["research"].',
+          ),
         text: z
           .string()
           .max(200)

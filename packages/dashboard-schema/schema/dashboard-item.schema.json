@@ -127,8 +127,8 @@
       "$ref": "#/$defs/isoDate"
     },
     "kind": {
-      "description": "admin marks quick administrative jobs that are cleared ahead of project work.",
-      "enum": ["work", "admin"]
+      "description": "No kind means work. admin marks quick administrative jobs that are cleared ahead of project work. research marks open-ended reading or investigation: planners leave it unscheduled, so it gets a day only when the owner gives it one.",
+      "enum": ["work", "admin", "research"]
     },
     "detailsId": {
       "description": "The details document that explains it.",

@@ -31,7 +31,8 @@ act in without you.
 ## Skills
 
 - [roll-call](skills/roll-call/SKILL.md): who is up, busy or missing against
-  the roster, and which handoffs are still open.
+  the roster, and which handoffs are still open, read from Herdr. Run from
+  any session, it finds Commander through Herdr and hands it the call.
 - [dispatch](skills/dispatch/SKILL.md): send one task to its owner as a
   self-contained brief with an id and a reply contract, and record it in the
   ledger. The first dispatch to a worker each day sends a day-plan check

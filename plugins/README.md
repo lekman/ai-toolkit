@@ -172,6 +172,12 @@ Then invoke a skill, for example `/git:commit`.
   archify skill when it is installed, else to Mermaid. Pairs with the
   copyable [rule](../rules/diagrams.md). See
   [diagrams/README.md](diagrams/README.md).
+- **slideshow**, [slideshow](slideshow/skills/slideshow/SKILL.md): slide
+  decks as one HTML file that plays offline, with builds a clicker steps
+  through, an address for each build, type sized for the farthest seat and a
+  still version for reduced motion. A reviewed copy of a third-party skill,
+  pinned to one upstream commit and kept unchanged. See
+  [slideshow/README.md](slideshow/README.md).
 - **video**, [storybook](video/skills/storybook/SKILL.md): record a
   narrated, subtitled tutorial video of a real interface from a YAML script.
   Playwright opens each Storybook story or page, a drawn cursor and highlight

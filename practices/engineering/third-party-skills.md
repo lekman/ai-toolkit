@@ -98,6 +98,11 @@ The step-through page in the
 skill that builds animated explainer pages, was run in a container against a
 token bucket with known answers and compared with a plain page. The decision
 was again to take the idea.
+The [Slideshow](../../plugins/slideshow/README.md) plugin is the first skill
+adopted as it is. Its deck was compared with a plain agent's in a container,
+and only the skill's deck stepped once for a held clicker key and handled
+reduced motion. The reviewed files are kept unchanged at one upstream
+commit and installed from this repository.
 
 ## Why
 

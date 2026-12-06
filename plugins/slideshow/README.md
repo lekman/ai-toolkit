@@ -21,7 +21,7 @@ with `npx skills add`, which takes whatever upstream holds on the day.
 
 The optional patch helper needs Python 3.8 or later. It has no dependencies.
 
-## Skill
+## Skills
 
 - **[slideshow](skills/slideshow/SKILL.md)** (`/slideshow:slideshow`): turns
   a brief, an approved outline or an existing deck into one standalone
@@ -33,9 +33,40 @@ The optional patch helper needs Python 3.8 or later. It has no dependencies.
   [patch_html.py](skills/slideshow/scripts/patch_html.py) to refuse a stale
   read.
 
+- **[theme](skills/theme/SKILL.md)** (`/slideshow:theme`): our own skill
+  that puts a brand theme on the deck. It finds the theme by name or by the
+  working folder, turns it into one CSS block with the fonts and logos
+  embedded, and gives it to the slideshow skill as the approved brand. After
+  the build it audits the deck for any colour or font outside the theme. It
+  also drafts a theme from a website's CSS or a PowerPoint template, checks
+  its contrast and renders a preview.
+
 Use it for a talk with slides. For a page that explains one process step by
 step inside a document, use the step-through page in
 [Diagrams](../diagrams/README.md). For a PowerPoint file, use a `pptx` skill.
+
+## Themes
+
+A theme is a folder with `theme.json`, the logos, any font files and a short
+`notes.md`. The format is in
+[format.md](skills/theme/references/format.md).
+
+| Where                                | Holds                                                |
+| ------------------------------------ | ---------------------------------------------------- |
+| `themes/`                            | Public brands: [Lekman](themes/lekman/notes.md)      |
+| `~/.claude/slideshow/themes/<slug>/` | Client brands, on this machine only and never in git |
+
+A theme's `match` folders choose it by default, so a session in a client's
+repository gets that client's theme without naming it.
+[theme.py](scripts/theme.py) lists, resolves, checks and previews themes, and
+drafts one from a PowerPoint template. It uses the Python standard library
+and Chrome for the preview.
+
+The Lekman theme takes its colours from the site's
+`global.css`, and its mark from the site's `favicon.svg`. It embeds Geist and
+Geist Mono under the SIL Open Font License, which is in
+[themes/lekman/fonts/OFL.txt](themes/lekman/fonts/OFL.txt). The fonts add
+about 190 KB to each deck.
 
 ## Provenance
 

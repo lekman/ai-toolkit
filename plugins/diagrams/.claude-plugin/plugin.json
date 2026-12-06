@@ -1,0 +1,5 @@
+{
+  "name": "diagrams",
+  "description": "Hand-laid SVG diagrams in one house style, on any machine and in any repository: eleven diagram types with layout values and examples, a light and a dark theme, and a script that draws, lints and renders them. System diagrams drawn from code go to the archify skill when it is installed, else to Mermaid.",
+  "version": "0.1.0"
+}

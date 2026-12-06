@@ -24,6 +24,7 @@ path, or a spec.
 /plugin install skill-feedback@ai-toolkit
 /plugin install plugins-offload@ai-toolkit
 /plugin install source-audit@ai-toolkit
+/plugin install diagrams@ai-toolkit
 ```
 
 Then invoke a skill, for example `/git:commit`.
@@ -163,6 +164,14 @@ Then invoke a skill, for example `/git:commit`.
   markdown structure. Pairs with the copyable [rule](../rules/tone.md) scoped
   to `**/*.md`. Blog posts stay with the `lekman-blog` skill. See
   [tone/README.md](tone/README.md).
+- **diagrams**, [draw](diagrams/skills/draw/SKILL.md) /
+  [check](diagrams/skills/check/SKILL.md): hand-laid SVG diagrams in one
+  house style on any machine, with eleven types, their values and an example
+  of each, a light and a dark theme, and a script that draws, lints and
+  renders them. System diagrams drawn from code go to the third-party
+  archify skill when it is installed, else to Mermaid. Pairs with the
+  copyable [rule](../rules/diagrams.md). See
+  [diagrams/README.md](diagrams/README.md).
 - **video**, [storybook](video/skills/storybook/SKILL.md): record a
   narrated, subtitled tutorial video of a real interface from a YAML script.
   Playwright opens each Storybook story or page, a drawn cursor and highlight

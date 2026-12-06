@@ -28,9 +28,12 @@ tune in isolation.
   its work unfinished. A turn that an event started reports only a result, a
   decision or a blocker.
 
-[CLAUDE.md](CLAUDE.md) is the entry point: it does nothing but `@`-import the
-files above, and the [sharing rule](../rules/sharing.md) (share documents, sites
-and files with the `share` plugin and give its links, never a local path alone).
+[CLAUDE.md](CLAUDE.md) is the entry point. It `@`-imports the files above and
+the [sharing rule](../rules/sharing.md) (share documents, sites and files with
+the `share` plugin and give its links, never a local path alone). It also holds
+one setting for the archify skill, which the
+[diagrams plugin](../plugins/diagrams/README.md) uses: archify makes an
+Explainer page only when asked.
 
 ## How to Reuse
 
@@ -40,8 +43,9 @@ and files with the `share` plugin and give its links, never a local path alone).
    relative to `CLAUDE.md`, so they only work when the files sit alongside it.
 3. Start a new Claude Code session. The instructions now apply to every project.
 
-If you already have a `~/.claude/CLAUDE.md`, merge rather than overwrite: append
-the `@`-imports to your existing file instead of replacing it.
+If you already have a `~/.claude/CLAUDE.md`, merge rather than overwrite. Append
+the `@`-imports and the `[archify explainer: on-demand]` line to your existing
+file instead of replacing it.
 
 The sharing rule is imported as `@../rules/sharing.md`, which resolves when
 `CLAUDE.md` is imported from a checkout of this repository. When you copy the

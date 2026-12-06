@@ -79,7 +79,17 @@ act in without you.
   only the sessions that are not working. A session whose transcript is more
   than a day old is not restarted. A kept Commander restarts after the other
   sessions and before the session that runs the restart. Commander is never
-  stopped.
+  stopped. Any session hands the command to Commander, which restarts the
+  sessions on its own machine and itself last. Only `upgrade` reaches the
+  other machines Herdr links, before Commander's own machine.
+  `/commander:restart upgrade` does the whole upgrade with no hand steps:
+  it updates every marketplace and every installed plugin in its own scope,
+  then restarts the idle sessions. A plugin whose install command changed is
+  listed for a person to accept, never accepted for them.
+  `/commander:restart upgrade desktop` also quits and reopens the Claude
+  desktop apps, so their MCP servers load again. A session with a scheduled
+  task or background command is skipped with the reason, because `/exit`
+  would ask whether to stop that work.
 - [restore](skills/restore/SKILL.md): bring the sessions in Herdr terminals
   and Herdr's links to other machines back after this Mac restarts. A
   launchd job records the open sessions every few minutes; another runs at

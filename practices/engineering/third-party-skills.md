@@ -93,6 +93,11 @@ of these steps. A security audit skill by another publisher was read in full
 and run in isolation, and the decision was to take the idea. The plugin's
 page records the commit that was read, what the run measured, what was taken
 and what was left out.
+The step-through page in the
+[Diagrams](../../plugins/diagrams/README.md) plugin is another. Visualize, a
+skill that builds animated explainer pages, was run in a container against a
+token bucket with known answers and compared with a plain page. The decision
+was again to take the idea.
 
 ## Why
 

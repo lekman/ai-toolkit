@@ -1,6 +1,6 @@
 ---
 name: draw
-description: Draw a diagram for a markdown page, README or document as a hand-laid SVG in the house style (workflow, groups, routes, comparison, budget, layers, matrix, grid of four, map, tree, heatmap), with light and dark themes, then lint and render it to check. Routes diagrams of a system drawn from code (architecture, API sequence, database tables, classes, states, data pipelines, timelines) to the archify skill when it is installed, else to Mermaid through @lekman/mmd, preferring C4 and sequence diagrams. Use when the user asks for a diagram, a picture of a workflow or process, a chart of values by row and column, or when a page needs one.
+description: Draw a diagram for a markdown page, README or document as a hand-laid SVG in the house style (workflow, groups, routes, comparison, budget, layers, matrix, grid of four, map, tree, heatmap), with light and dark themes, then lint and render it to check. Also builds a step-through HTML page, one checked model driving a figure and its narration, to explain how something changes step by step (a rate limiter, a cache, a queue) in a blog post or documentation site. Routes diagrams of a system drawn from code (architecture, API sequence, database tables, classes, states, data pipelines, timelines) to the archify skill when it is installed, else to Mermaid through @lekman/mmd, preferring C4 and sequence diagrams. Use when the user asks for a diagram, a picture of a workflow or process, a chart of values by row and column, or when a page needs one.
 ---
 
 # Draw a Diagram
@@ -18,6 +18,7 @@ or later and nothing else.
 | An idea, a process or a set of values, in up to about eight boxes or a grid of up to eight rows and five columns                                                                           | An SVG laid out by hand, with this skill                  |
 | A system drawn from code or a schema: services and their calls, an API call sequence, database tables, classes, states, a data pipeline, an incident timeline, where a request's time went | The `archify` skill, if this machine has it; else Mermaid |
 | Many nodes, or a diagram that changes often, where laying it out by hand costs more than it returns                                                                                        | Mermaid                                                   |
+| How something changes one step at a time, such as a rate limiter or a cache, for a blog post or a documentation site that can run a script                                                 | A step-through page, with this skill                      |
 
 **Archify.** Check for it with `ls ~/.claude/skills/archify/SKILL.md`. When
 it is there, hand the diagram to that skill. It reads the repository,
@@ -34,6 +35,14 @@ the source in a `.mmd` file and puts a themed SVG on the page. Prefer C4
 order of calls. Follow [references/mermaid.md](references/mermaid.md) for
 the workflow and the rules for each, and copy the layout of the examples in
 `<this skill>/../../examples/mermaid/`.
+
+**Step-through page.** One HTML file with a figure in the house style,
+Back and Next buttons, and the words for each step. One model computes
+every number in the figure and the text, and the page checks the model
+against known answers. Follow
+[references/step-through.md](references/step-through.md), and copy
+`examples/step-through.html`. A README cannot run it, so a README gets a
+workflow SVG instead.
 
 The rest of this skill is about the hand-drawn SVG.
 

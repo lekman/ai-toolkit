@@ -11,6 +11,10 @@
 # A Commander session restarts after every other session, and before the session that runs this.
 # Every launch line starts with env -u CLAUDE_CODE_CHILD_SESSION: a claude that inherits that
 # variable from another Claude session writes no session file and no transcript.
+# When /exit opens "Background work is running" (a scheduled task or a background command),
+# the plan's backgroundWork decides: skip (default) presses Esc and leaves the session running;
+# stop chooses "1. Exit and stop tasks". "Move to background" is never chosen: it keeps the old
+# session running, and the resume would open a second copy of it.
 # A real run that stops or restarts the session that starts it must go through run-detached.sh.
 set -uo pipefail
 
@@ -39,6 +43,7 @@ if [ "$dry" = 0 ]; then
 fi
 installed=$(claude --version 2>/dev/null | awk '{print $1}')
 idle_only=$(jq -r '.idleOnly // false' "$plan")
+background=$(jq -r '.backgroundWork // "skip"' "$plan")
 term_pid()   { hc get "$1" 2>/dev/null | jq -r '.foreground.pid // empty'; }
 term_state() { hc get "$1" 2>/dev/null | jq -r '.status.state // empty'; }
 file_status() { jq -r '.status' "$(session_file "$1")" 2>/dev/null; }
@@ -65,9 +70,14 @@ gone() { ! kill -0 "$1" 2>/dev/null; }
 # shellcheck disable=SC2329
 at_shell() { ! hc get "$1" 2>/dev/null | jq -e '.foreground.argv[0] // "" | test("(^|/)claude$")' >/dev/null && gone "$2"; }
 # shellcheck disable=SC2329
+background_dialog() { hc read "$1" 2>/dev/null | background_dialog_open; }
+# At the shell, or the background-work dialog is open: either ends the wait after /exit.
+# shellcheck disable=SC2329
+exited_or_asked() { at_shell "$1" "$2" || background_dialog "$1"; }
+# shellcheck disable=SC2329
 back() { hc get "$1" 2>/dev/null | jq -e '(.foreground.argv[0] // "" | test("(^|/)claude$")) and .status.app == "claude-code"' >/dev/null; }
 
-log "Plan: $plan  (dry run: $dry, idle only: $idle_only)  installed claude: $installed"
+log "Plan: $plan  (dry run: $dry, idle only: $idle_only, background work: $background)  installed claude: $installed"
 self_affected=$(jq '[.sessions[] | select(.self and (.action | IN("restart", "stop")))] | length' "$plan")
 if [ "$dry" = 0 ] && [ "$self_affected" -gt 0 ] && [ "${RESTART_DETACHED:-}" != 1 ]; then
   echo "This run stops or restarts the session that starts it. Use run-detached.sh." >&2; exit 1
@@ -127,6 +137,8 @@ while IFS= read -r s; do
       log "[$label] transcript last written $(jq -r '.transcriptAt | strflocaltime("%d %b %H:%M")' <<<"$s") ($(jq -r '.transcriptAge / 60 | floor' <<<"$s") min ago), will resume $sid"
     else log "[$label] no transcript, will start fresh"; fi
     log "[$label] would type into $term: /exit and Enter (hc keys)"
+    if [ "$background" = stop ]; then log "[$label] if /exit asks about background work, would choose \"Exit and stop tasks\""
+    else log "[$label] if /exit asks about background work, would press Esc and skip it"; fi
     log "[$label] would send to $term: $cmd"
     continue
   fi
@@ -140,7 +152,24 @@ while IFS= read -r s; do
   log "[$label] sending /exit to $term"
   # hc send wraps text in an <hc> tag, so claude would read /exit as a message. hc keys types the keys as they are.
   hc_raw keys "$term" / e x i t enter >/dev/null || { bad "[$label] could not type /exit"; continue; }
-  wait_for 60 "$term shell prompt" at_shell "$term" "$pid" || continue
+  wait_for 60 "$term shell prompt" exited_or_asked "$term" "$pid" || continue
+  if ! at_shell "$term" "$pid"; then
+    if ! background_dialog "$term"; then
+      # The dialog closed without an exit, for example a person pressed Esc. The launch
+      # command must reach a shell, never the old session, so wait briefly and skip.
+      wait_for 10 "$term shell prompt after the background-work prompt closed" at_shell "$term" "$pid" \
+        || { log "skipped: $label is still running after the background-work prompt closed"; continue; }
+    elif [ "$background" = stop ]; then
+      log "[$label] /exit asks about background work; choosing \"Exit and stop tasks\""
+      hc_raw keys "$term" 1 >/dev/null || { bad "[$label] could not answer the background-work prompt"; continue; }
+      wait_for 60 "$term shell prompt" at_shell "$term" "$pid" || continue
+    else
+      hc_raw keys "$term" esc >/dev/null \
+        || { bad "[$label] could not press Esc on the background-work prompt, which is still open in $term"; continue; }
+      log "skipped: $label has background work running (a scheduled task or a background command), so /exit asked whether to stop it. Pressed Esc; the session keeps running. Plan with --background-work stop to end that work and restart it."
+      continue
+    fi
+  fi
   sleep 1
   log "[$label] starting: $cmd"
   hc_raw send "$term" "$cmd" >/dev/null || { bad "[$label] could not send the launch command"; continue; }

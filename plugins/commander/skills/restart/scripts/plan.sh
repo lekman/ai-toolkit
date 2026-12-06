@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the restart plan and writes it as JSON.
-# Usage: plan.sh [--keep all|config|Name,Name] [--idle-only] [--allow-stale] [--out FILE]
+# Usage: plan.sh [--keep all|config|Name,Name] [--idle-only] [--allow-stale]
+#                [--background-work skip|stop] [--out FILE]
 #   --keep all        restart every session that runs in a Herdr terminal; leave the rest alone (default)
 #   --keep config     the names in ~/.claude/commander/restart.json (see keep.sh)
 #   --keep A,B        restart only the sessions A and B; stop every other CLI session that
@@ -11,6 +12,10 @@
 #   --allow-stale     restart a session whose transcript was last written more than 24 hours
 #                     ago. Without it such a session is "skip": resuming a transcript the
 #                     session stopped writing rolls it back to that old conversation.
+#   --background-work what a real run does when /exit asks "Background work is running"
+#                     (a scheduled task or a background command). skip (default): press Esc,
+#                     leave the session running and report it. stop: choose "Exit and stop
+#                     tasks", which ends that work, and restart the session.
 # A Commander session (--agent commander:commander) is never stopped. When kept, it restarts
 # after every other session, and before the session that runs the restart.
 # A name matches the session's --name or its session name (case-insensitive).
@@ -19,16 +24,18 @@
 # Without Herdr every session is "leave": there is no terminal to start it again in.
 set -euo pipefail
 
-keep="all"; idle_only=false; allow_stale=false; out="${TMPDIR:-/tmp}/restart-plan.json"
+keep="all"; idle_only=false; allow_stale=false; background=skip; out="${TMPDIR:-/tmp}/restart-plan.json"
 while [ $# -gt 0 ]; do
   case "$1" in
     --keep) keep="$2"; shift 2 ;;
     --idle-only) idle_only=true; shift ;;
     --allow-stale) allow_stale=true; shift ;;
+    --background-work) background="$2"; shift 2 ;;
     --out) out="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+case "$background" in skip|stop) ;; *) echo "--background-work takes skip or stop" >&2; exit 2 ;; esac
 for c in jq claude; do command -v "$c" >/dev/null || { echo "$c is required" >&2; exit 1; }; done
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -46,7 +53,7 @@ mkdir -p "$(dirname "$out")"
 entries=$(collect_sessions)
 [ -n "$entries" ] || entries=""
 
-jq -s -L "$(dirname "$0")" --arg keep "$keep" --argjson herdr "$herdr" --argjson idle "$idle_only" --argjson stale "$allow_stale" '
+jq -s -L "$(dirname "$0")" --arg keep "$keep" --argjson herdr "$herdr" --argjson idle "$idle_only" --argjson stale "$allow_stale" --arg background "$background" '
   # launch($s): the relaunch argv, from launch.jq.
   include "launch";
   ($keep | ascii_downcase | split(",") | map(gsub("^\\s+|\\s+$"; ""))) as $want
@@ -72,7 +79,7 @@ jq -s -L "$(dirname "$0")" --arg keep "$keep" --argjson herdr "$herdr" --argjson
          else [$action, null] end) as [$act, $why]
       | $s + { action: $act, reason: $why,
                launch: (if $relaunchable then launch($s) else null end) })
-  | { keep: $keep, idleOnly: $idle, allowStale: $stale, herdr: $herdr, created: (now | floor), sessions: . }' <<<"$entries" >"$out"
+  | { keep: $keep, idleOnly: $idle, allowStale: $stale, backgroundWork: $background, herdr: $herdr, created: (now | floor), sessions: . }' <<<"$entries" >"$out"
 
 echo "$out"
 jq -r 'def age: if . == null then "-" elif . < 3600 then "\(. / 60 | floor) min" else "\(. / 3600 | floor) h" end;

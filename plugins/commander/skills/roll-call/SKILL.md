@@ -36,19 +36,26 @@ the machine, such as `server/t17`. This terminal's own address is
   hc send <address> "/commander:roll-call <arguments>"
   ```
 
-  Tell the operator in one line that Commander has the roll call, and where
-  its answer appears: Commander's terminal, and its Agents page in Atlas.
-  Do not run the steps below as well. A Commander that is working takes the
-  command as its next turn.
+  Check the answer before you report. `hc send` prints JSON with
+  `"started": true` when the text went in. Only then tell the operator in one
+  line that Commander has the roll call, and where its answer appears:
+  Commander's terminal, and its Agents page in Atlas. Do not run the steps
+  below as well. A Commander that is working takes the command as its next
+  turn. Any other answer, or a non-zero exit, is a failed handoff. Report the
+  error as it was printed, and do not say Commander has the call.
 
 - **`hc send` refuses because Commander is blocked** → Commander waits on a
   prompt. Say so, and give the operator a To do item to answer it in
   Commander's terminal, or in Beam. Do not force the send, because Enter
   could pick a choice on that prompt.
-- **No match, exit code 3, or no `hc`** → Commander cannot be found. Say
-  which, and give the operator Commander's start command from
+- **No match, or no `hc`** → Commander is not running in Herdr. Say which,
+  and give the operator Commander's start command from
   `/commander:dispatch` Step 2a as a To do item. Do not run the roll call
   from here, because this machine has no roster or ledger to read.
+- **Exit code 3** → a terminal could not be read, so the lookup is
+  incomplete and Commander may well be running. Say so, and do not give a
+  start command, because a second Commander would answer the same work. Ask
+  the operator to run the roll call from Commander's terminal.
 - **Two matches** → a naming fault. Report both addresses, and send to
   neither.
 
@@ -129,7 +136,8 @@ not in the roster when it has open rows.
 Then, only if non-empty:
 
 - **Needs you**: rows in `blocked` or `decision`, with the worker's one line,
-  and agents whose Herdr status is `blocked`. Mark any the operator's phone has already
+  agents whose Herdr status is `blocked`, and sessions outside Herdr that
+  `ListAgents` shows in `requires_action`. Mark any the operator's phone has already
   been told about (a key in `~/.claude/commander/notify.json`), so the operator
   can tell a pushed item from a new one.
 - **Faults**: always-on agents that are missing, orphaned handoffs, naming

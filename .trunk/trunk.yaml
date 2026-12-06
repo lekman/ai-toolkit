@@ -38,6 +38,13 @@ lint:
     - linters: [prettier]
       paths:
         - plugins/plugins-offload/scripts/offload.mjs
+
+    # A third-party skill kept byte for byte as its author wrote it, so a
+    # review of a later upstream commit is a plain diff. Formatting it here
+    # would mix our changes into that diff.
+    - linters: [prettier, markdownlint]
+      paths:
+        - plugins/slideshow/skills/**
   enabled:
     - gitleaks@8.30.1
     - git-diff-check

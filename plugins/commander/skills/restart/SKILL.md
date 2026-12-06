@@ -1,6 +1,6 @@
 ---
 name: restart
-description: Restart the long-running Claude Code sessions in their Herdr terminals after a plugin install or update, or a Claude Code update. Lists open sessions, keeps the ones in this machine's keep list, stops the rest, resumes the kept ones in the same terminal and folder with their name and Remote Control, and checks they are back. "/commander:restart idle" restarts only sessions that are not working. Use when the user says "/commander:restart", "restart the sessions", or "restart the idle sessions".
+description: Restart the long-running Claude Code sessions in their Herdr terminals after a plugin install or update, or a Claude Code update, and upgrade every machine Herdr links with no hand steps. Any session hands the command to Commander, which runs it on every machine and restarts itself last. Lists open sessions, keeps the ones in this machine's keep list, stops the rest, resumes the kept ones in the same terminal and folder with their name and Remote Control, and checks they are back. "/commander:restart idle" restarts only sessions that are not working. "/commander:restart upgrade" updates every plugin, then restarts the idle sessions, on every machine; "upgrade desktop" also quits and reopens the Claude desktop apps. Use when the user says "/commander:restart", "restart the sessions", "restart the idle sessions", "upgrade all machines" or "update the plugins everywhere".
 user-invocable: true
 ---
 
@@ -44,6 +44,14 @@ How a restart works:
   file and no transcript, so the next restart finds nothing to resume.
 - The session that runs this skill can be one of the sessions it restarts. It
   ends when the restart reaches it.
+- `/exit` on a session with a scheduled task opens "Background work is
+  running" and waits for an answer. The run then presses Esc, leaves the
+  session running and reports it as skipped, with the reason. `plan.sh
+--background-work stop` chooses "Exit and stop tasks" instead, which ends
+  that session's scheduled tasks and restarts it. "Move to background" is
+  never chosen, because it keeps the old session running beside the resumed
+  one. A session running a background command reports itself as working, so
+  `idle` skips it before `/exit`.
 - A machine can run several Claude accounts, each in its own folder
   (`~/.claude`, `~/.claude-b`, and so on, set with `CLAUDE_CONFIG_DIR`). The
   scripts read every `~/.claude*/sessions/` folder and look for a transcript
@@ -56,6 +64,47 @@ The keep list is per machine, in `~/.claude/commander/restart.json`:
 ```json
 { "keep": ["Acme", "Globex"] }
 ```
+
+## Step 0: Hand the Command to Commander
+
+Commander runs every restart, because it can reach every machine Herdr links
+and it restarts itself last. Find Commander's terminal through Herdr, by its
+Claude name:
+
+```bash
+FIND=$(ls -d ~/.claude/plugins/cache/*/commander/*/scripts | sort -V | tail -1)/find-session.sh
+"$FIND" Commander
+```
+
+It prints `<address><TAB><status>`. This terminal's own address is
+`$HC_TERMINAL_ID`, such as `t17`, with no machine.
+
+- **The address is `$HC_TERMINAL_ID`** → this session is Commander. Go on.
+- **Another address** → send the command there, with the operator's
+  arguments, then stop:
+
+  ```bash
+  hc send <address> "/commander:restart <arguments>"
+  ```
+
+  `hc send` prints JSON with `"started": true` when the text went in. Only
+  then tell the operator in one line that Commander has the restart, and that
+  its report appears in Commander's terminal. Any other answer, or a non-zero
+  exit, is a failed handoff: report the error as printed.
+
+- **`hc send` refuses because Commander is blocked** → Commander waits on a
+  prompt. Say so, and give the operator a To do item to answer it in
+  Commander's terminal. Do not force the send, because Enter could pick a
+  choice on that prompt.
+- **No match, or no `hc`** → Commander is not running in Herdr. Run the
+  restart on this machine only, and say that the other machines were not
+  touched. For `upgrade`, run the Upgrade section's local steps only.
+- **Exit code 3** → a terminal could not be read, so Commander may well be
+  running. Say so and stop; do not run the restart here as well.
+- **Two matches** → a naming fault. Report both addresses, and send to
+  neither.
+
+With `upgrade`, go to the Upgrade section. Otherwise go on with Step 1.
 
 ## Step 1: List Open Sessions
 
@@ -148,6 +197,103 @@ A `PROBLEM` line saying Claude Code changed version during the run means the
 update still landed mid-run; run the restart again.
 Report the sessions it skipped (working, with `idle`) and the ones it left
 running (outside Herdr) separately; an older version on those is expected.
+
+## Upgrade
+
+`/commander:restart upgrade` upgrades every machine with no question asked:
+it updates every plugin, then restarts the idle sessions. `upgrade desktop`
+also quits and reopens the Claude desktop apps, so their MCP servers, such as
+the Atlas dashboard host, load again. Desktop is opt-in because quitting an
+app interrupts its open chats. Only Commander runs this section (Step 0).
+
+On each machine, `upgrade.sh` does three steps:
+
+1. `upgrade-plugins.sh` runs `claude plugin marketplace update`, then
+   `claude plugin update <id> --scope <scope> --json` for every installed
+   plugin, from its project folder for a project or local scope. It skips
+   `@builtin` plugins and project folders that no longer exist. It never
+   passes `-y`: when a marketplace changed a plugin's install command, the
+   update refuses, and the log shows the command and the `--accept-command
+<sha256>` line a person runs after reading it. Report each such line to
+   the operator as a To do item.
+2. With `desktop`, `desktop.sh` sends SIGTERM to each running Claude desktop
+   app's `Contents/MacOS/Claude`, waits for it to exit and reopens it with
+   `open -a`. Claude 2.app's launcher brings back its own `--user-data-dir`.
+3. `plan.sh --keep all --idle-only`, then `restart.sh`: every idle session in
+   a Herdr terminal restarts, a working session is skipped, nothing is
+   stopped, and `claude update` runs first.
+
+The scripts on another machine are that machine's plugin cache. Update the
+commander plugin there first, so the newest `upgrade.sh` runs, then resolve
+the newest scripts folder:
+
+```bash
+S='S=$(ls -d ~/.claude/plugins/cache/*/commander/*/skills/restart/scripts | sort -V | tail -1)'
+BOOT='claude plugin marketplace update ai-toolkit </dev/null >/dev/null 2>&1; claude plugin update commander@ai-toolkit --scope user --json </dev/null | tail -1'
+```
+
+### 1. The Other Machines
+
+List the machines Herdr links:
+
+```bash
+hc machine ls --json | jq -r '.machines[] | [.name, .state] | @tsv'
+```
+
+A machine whose state is not `connected` is not upgraded. Report it with its
+state; `needs_login` takes `hc machine login <name>` from the operator.
+
+For each connected machine, in turn:
+
+```bash
+hc exec --on <machine> zsh -lc "$BOOT"                                  # commander itself first
+hc exec --on <machine> zsh -lc "$S; \$S/upgrade.sh --dry-run [--desktop]"
+```
+
+A result line without `"outcome":"ok"` from the first command means the
+commander plugin is not installed there; report the machine and skip it.
+Read the dry run and stop that machine on any `PROBLEM` line. Then start the
+real run as its own terminal on that machine. `hc exec` cannot run it: a
+plugin update alone can take more than its 60-second limit, and it ends what
+it started when it returns.
+
+```bash
+hc run --on <machine> --bg --name upgrade --outlive-parent --no-notify zsh -lc "$S; \$S/upgrade.sh [--desktop] 2>&1 | tee \${TMPDIR:-/tmp}/upgrade.log"
+```
+
+Start every machine's run before you wait on any. Then, for each:
+
+```bash
+hc wait <machine>/upgrade        # run it again until the run has ended
+hc read <machine>/upgrade --lines 400
+hc rm <machine>/upgrade
+```
+
+The log ends in `UPGRADE OK` or `UPGRADE FINISHED WITH PROBLEMS`. Collect for
+the report each machine's plugin count, every `updated:`, `NEEDS A PERSON`,
+`skipped:` and `PROBLEM` line, and the session table.
+
+### 2. This Machine, Last
+
+Commander's own machine goes last, because the run restarts Commander after
+every other session:
+
+```bash
+zsh -lc "$BOOT"
+zsh -lc "$S; \$S/upgrade.sh --dry-run [--desktop]"
+zsh -lc "$S; \$S/upgrade.sh --detach [--desktop]"
+```
+
+Before the last command, write the other machines' results into the turn, so
+they survive the restart. End the turn right after `--detach` starts. When
+Commander is back, read `${TMPDIR:-/tmp}/upgrade.log` and report every
+machine:
+
+| Machine | Plugins updated | Needs a person | Sessions restarted | Skipped, and why |
+| ------- | --------------- | -------------- | ------------------ | ---------------- |
+
+List every `NEEDS A PERSON` line and every machine that was not upgraded
+under a To do heading.
 
 ## On Another Machine
 

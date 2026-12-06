@@ -35,6 +35,15 @@ KEEP_FILE="$COMMANDER_HOME/restart.json"
 # caller variables the text arrives as typed (hc 0.1.22).
 hc_raw() { env -u HC_SCOPE -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET hc "$@"; }
 
+# True when the screen on stdin shows /exit's "Background work is running" dialog, open and
+# waiting: its footer is the last line and its first choice is just above. Matching only the
+# bottom of the screen keeps a conversation that quotes the dialog from matching.
+background_dialog_open() {
+  local tail8
+  tail8=$(grep -v '^[[:space:]]*$' | tail -8)
+  grep -q 'Exit and stop tasks' <<<"$tail8" && tail -1 <<<"$tail8" | grep -q 'Esc to cancel'
+}
+
 # Herdr is available when hc is installed and its core answers.
 herdr_available() {
   command -v hc >/dev/null 2>&1 && hc ls >/dev/null 2>&1

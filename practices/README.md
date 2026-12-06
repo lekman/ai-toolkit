@@ -211,4 +211,4 @@ Diagrams on these pages follow [rules/diagrams.md](../rules/diagrams.md), which
 holds the types and every value needed to draw one.
 
 - [diagrams/README.md](diagrams/README.md): worked examples of the types that
-  no page here uses yet: a matrix, a grid of four, a map and a tree.
+  no page here uses yet: a matrix, a grid of four, a map, a tree and a heatmap.

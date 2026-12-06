@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 436" role="img"><title>Staff survey heatmap</title><desc>Share of Acme staff satisfied with five areas of work, by office, with two standout cells noted.</desc><style>
+svg{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.t{font-size:20px;font-weight:700;fill:#1f2328}
+.d{font-size:15px;fill:#32383f}
+.s{font-size:14px;fill:#32383f}
+.bh{font-size:18px;font-weight:700;fill:#1f2328}
+.lb{font-size:12.5px;font-weight:700;letter-spacing:1.2px}
+.loose{font-size:14px;fill:#6f7780} .ql{fill:#6f7780}
+.ln{stroke:#6f7780;stroke-width:2.5;fill:none}
+.dash{stroke-dasharray:7 5}
+.ah{fill:#6f7780}
+.band{fill:#f6f8fa;stroke:#d0d7de;stroke-width:1.5}
+.nb{fill:#f6f8fa;stroke:#8c959f;stroke-width:2} .nl{fill:#57606a}
+.b1{fill:#ddf4ff;stroke:#0969da;stroke-width:2} .l1{fill:#0550ae} .f1{fill:#0969da}
+.b2{fill:#fff8c5;stroke:#9a6700;stroke-width:2} .l2{fill:#7d4e00} .f2{fill:#9a6700}
+.b3{fill:#dafbe1;stroke:#1a7f37;stroke-width:2} .l3{fill:#116329} .f3{fill:#1a7f37}
+.nc{font-size:14px;font-weight:700;fill:#ffffff}
+.land{fill:#f6f8fa;stroke:#8c959f;stroke-width:1.5}
+@media (prefers-color-scheme: dark){
+.t,.bh{fill:#f0f6fc} .d,.s{fill:#d1d9e0} .loose,.ql{fill:#9198a1}
+.ln{stroke:#9198a1} .ah{fill:#9198a1}
+.band{fill:#151b23;stroke:#3d444d}
+.nb,.land{fill:#151b23;stroke:#656d76} .nl{fill:#9198a1}
+.b1{fill:#121d2f;stroke:#4493f8} .l1{fill:#79c0ff} .f1{fill:#4493f8}
+.b2{fill:#2a2111;stroke:#d29922} .l2{fill:#e3b341} .f2{fill:#d29922}
+.b3{fill:#12261e;stroke:#3fb950} .l3{fill:#56d364} .f3{fill:#3fb950}
+.nc{fill:#0d1117}
+}
+</style><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><style>
+.rl{font-size:15px;fill:#32383f}
+.nt{font-size:14px;font-weight:700;fill:#1f2328}
+.cv{font-size:14px;font-weight:700;fill:#1f2328}
+.cn{font-size:12px;font-weight:700;fill:#1f2328}
+.h1{fill:#ddf4ff} .h2{fill:#b6e3ff} .h3{fill:#80ccff} .h4{fill:#54aeff} .h5{fill:#0550ae}
+.cx{fill:#ffffff}
+.out{fill:none;stroke:#1f2328;stroke-width:2.5}
+.sc{font-size:12px;fill:#6f7780}
+@media (prefers-color-scheme: dark){
+.rl{fill:#d1d9e0} .nt,.cv,.cn{fill:#f0f6fc}
+.h1{fill:#121d2f} .h2{fill:#0c2d6b} .h3{fill:#0d419d} .h4{fill:#1158c7} .h5{fill:#79c0ff}
+.cx{fill:#0d1117}
+.out{stroke:#f0f6fc}
+.sc{fill:#9198a1}
+}
+</style><text x="208" y="74" class="lb ql" text-anchor="middle">WORKLOAD</text><text x="300" y="74" class="lb ql" text-anchor="middle">TOOLS</text><text x="392" y="74" class="lb ql" text-anchor="middle">PAY</text><text x="484" y="74" class="lb ql" text-anchor="middle">GROWTH</text><text x="576" y="74" class="lb ql" text-anchor="middle">LEADERS</text><text x="150" y="116" class="rl" text-anchor="end">North</text><rect x="164" y="90" width="88" height="40" rx="4" class="h4"/><text x="208" y="115" class="cv" text-anchor="middle">62%</text><rect x="256" y="90" width="88" height="40" rx="4" class="h4"/><text x="300" y="115" class="cv" text-anchor="middle">71%</text><rect x="348" y="90" width="88" height="40" rx="4" class="h3"/><text x="392" y="115" class="cv" text-anchor="middle">48%</text><rect x="440" y="90" width="88" height="40" rx="4" class="h3"/><text x="484" y="115" class="cv" text-anchor="middle">55%</text><rect x="532" y="90" width="88" height="40" rx="4" class="h4"/><text x="576" y="115" class="cv" text-anchor="middle">66%</text><text x="150" y="160" class="rl" text-anchor="end">Harbour</text><rect x="164" y="134" width="88" height="40" rx="4" class="h3"/><text x="208" y="159" class="cv" text-anchor="middle">45%</text><rect x="256" y="134" width="88" height="40" rx="4" class="h4"/><text x="300" y="159" class="cv" text-anchor="middle">68%</text><rect x="348" y="134" width="88" height="40" rx="4" class="h3"/><text x="392" y="159" class="cv" text-anchor="middle">52%</text><rect x="440" y="134" width="88" height="40" rx="4" class="h2"/><text x="484" y="159" class="cv" text-anchor="middle">38%</text><rect x="532" y="134" width="88" height="40" rx="4" class="h3"/><text x="576" y="159" class="cv" text-anchor="middle">59%</text><text x="150" y="204" class="rl" text-anchor="end">South</text><rect x="164" y="178" width="88" height="40" rx="4" class="h3"/><text x="208" y="203" class="cv" text-anchor="middle">58%</text><rect x="256" y="178" width="88" height="40" rx="4" class="h1"/><text x="300" y="203" class="cv" text-anchor="middle">12%</text><rect x="254" y="176" width="92" height="44" rx="6" class="out"/><text x="264" y="193" class="cn">1</text><rect x="348" y="178" width="88" height="40" rx="4" class="h3"/><text x="392" y="203" class="cv" text-anchor="middle">44%</text><rect x="440" y="178" width="88" height="40" rx="4" class="h4"/><text x="484" y="203" class="cv" text-anchor="middle">61%</text><rect x="532" y="178" width="88" height="40" rx="4" class="h4"/><text x="576" y="203" class="cv" text-anchor="middle">70%</text><text x="150" y="248" class="rl" text-anchor="end">East</text><rect x="164" y="222" width="88" height="40" rx="4" class="h2"/><text x="208" y="247" class="cv" text-anchor="middle">33%</text><rect x="256" y="222" width="88" height="40" rx="4" class="h4"/><text x="300" y="247" class="cv" text-anchor="middle">74%</text><rect x="348" y="222" width="88" height="40" rx="4" class="h3"/><text x="392" y="247" class="cv" text-anchor="middle">57%</text><rect x="440" y="222" width="88" height="40" rx="4" class="h3"/><text x="484" y="247" class="cv" text-anchor="middle">49%</text><rect x="532" y="222" width="88" height="40" rx="4" class="h3"/><text x="576" y="247" class="cv" text-anchor="middle">41%</text><text x="150" y="292" class="rl" text-anchor="end">West</text><rect x="164" y="266" width="88" height="40" rx="4" class="h4"/><text x="208" y="291" class="cv" text-anchor="middle">67%</text><rect x="256" y="266" width="88" height="40" rx="4" class="h4"/><text x="300" y="291" class="cv" text-anchor="middle">63%</text><rect x="348" y="266" width="88" height="40" rx="4" class="h2"/><text x="392" y="291" class="cv" text-anchor="middle">29%</text><rect x="440" y="266" width="88" height="40" rx="4" class="h4"/><text x="484" y="291" class="cv" text-anchor="middle">72%</text><rect x="532" y="266" width="88" height="40" rx="4" class="h4"/><text x="576" y="291" class="cv" text-anchor="middle">64%</text><text x="150" y="336" class="rl" text-anchor="end">Remote</text><rect x="164" y="310" width="88" height="40" rx="4" class="h5"/><text x="208" y="335" class="cv cx" text-anchor="middle">91%</text><rect x="162" y="308" width="92" height="44" rx="6" class="out"/><text x="172" y="325" class="cn cx">2</text><rect x="256" y="310" width="88" height="40" rx="4" class="h5"/><text x="300" y="335" class="cv cx" text-anchor="middle">80%</text><rect x="348" y="310" width="88" height="40" rx="4" class="h3"/><text x="392" y="335" class="cv" text-anchor="middle">50%</text><rect x="440" y="310" width="88" height="40" rx="4" class="h2"/><text x="484" y="335" class="cv" text-anchor="middle">35%</text><rect x="532" y="310" width="88" height="40" rx="4" class="h3"/><text x="576" y="335" class="cv" text-anchor="middle">47%</text><text x="650" y="74" class="lb ql">NOTES</text><text x="650" y="104" class="nt">1. South, Tools (12%)</text><text x="650" y="126" class="s">The only score under 20%.</text><text x="650" y="146" class="s">South has the oldest laptops.</text><text x="650" y="200" class="nt">2. Remote, Workload (91%)</text><text x="650" y="222" class="s">The highest score, yet</text><text x="650" y="242" class="s">Growth there is 35%.</text><text x="150" y="394" class="loose" text-anchor="end">Satisfied</text><rect x="164" y="380" width="72" height="18" rx="3" class="h1"/><text x="200" y="416" class="sc" text-anchor="middle">0–19%</text><rect x="240" y="380" width="72" height="18" rx="3" class="h2"/><text x="276" y="416" class="sc" text-anchor="middle">20–39%</text><rect x="316" y="380" width="72" height="18" rx="3" class="h3"/><text x="352" y="416" class="sc" text-anchor="middle">40–59%</text><rect x="392" y="380" width="72" height="18" rx="3" class="h4"/><text x="428" y="416" class="sc" text-anchor="middle">60–79%</text><rect x="468" y="380" width="72" height="18" rx="3" class="h5"/><text x="504" y="416" class="sc" text-anchor="middle">80–100%</text></svg>

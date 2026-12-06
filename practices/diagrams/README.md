@@ -78,3 +78,28 @@ Acme has 24 people in three offices.
 - Team leads coach each other across offices.
 
 </details>
+
+## Heatmap
+
+![Staff survey](heatmap.svg)
+
+<details>
+<summary>What the heatmap shows</summary>
+
+The share of Acme staff in each office who are satisfied with five areas of
+work.
+
+| Office  | Workload | Tools | Pay | Growth | Leaders |
+| ------- | -------- | ----- | --- | ------ | ------- |
+| North   | 62%      | 71%   | 48% | 55%    | 66%     |
+| Harbour | 45%      | 68%   | 52% | 38%    | 59%     |
+| South   | 58%      | 12%   | 44% | 61%    | 70%     |
+| East    | 33%      | 74%   | 57% | 49%    | 41%     |
+| West    | 67%      | 63%   | 29% | 72%    | 64%     |
+| Remote  | 91%      | 80%   | 50% | 35%    | 47%     |
+
+1. South, Tools (12%): the only score under 20%. South has the oldest
+   laptops.
+2. Remote, Workload (91%): the highest score, yet Growth there is 35%.
+
+</details>

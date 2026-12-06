@@ -20,9 +20,10 @@ when it is installed, else to Mermaid.
   their dark set, and the sizes. Each type has its own rules in
   [references/types.md](skills/draw/references/types.md) and an example in
   `skills/draw/examples/`, such as
-  [workflow.svg](skills/draw/examples/workflow.svg).
-- **[check](skills/check/SKILL.md)** lints SVGs against the rules and renders
-  each in both themes to read every label. Run it before committing an SVG,
+  [workflow.svg](skills/draw/examples/workflow.svg). It also builds a
+  step-through page, described below.
+- **[check](skills/check/SKILL.md)** lints SVGs and step-through pages
+  against the rules and renders each in both themes to read every label. Run it before committing an SVG,
   or across a repository.
 
 ## The Script
@@ -30,11 +31,13 @@ when it is installed, else to Mermaid.
 [scripts/diagram.py](scripts/diagram.py) needs Python 3.8 or later and
 nothing else.
 
-| Use                                    | What it does                                                                                                                                           |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `from diagram import svg, box, arrow`  | The shared styles, the dark theme, an arrow head, boxes and text, for a short generator script                                                         |
-| `diagram.py check <file.svg>...`       | Lints each file: a 900 wide viewBox, a title and description, a dark block, no text under 12px, no scripts, images or external files, the system fonts |
-| `diagram.py render <file.svg> --out D` | Writes a light and a dark PNG, with Quick Look on macOS, else Chrome or Chromium, else `rsvg-convert`                                                  |
+| Use                                     | What it does                                                                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `from diagram import svg, box, arrow`   | The shared styles, the dark theme, an arrow head, boxes and text, for a short generator script                                                         |
+| `diagram.py check <file.svg>...`        | Lints each file: a 900 wide viewBox, a title and description, a dark block, no text under 12px, no scripts, images or external files, the system fonts |
+| `diagram.py render <file.svg> --out D`  | Writes a light and a dark PNG, with Quick Look on macOS, else Chrome or Chromium, else `rsvg-convert`                                                  |
+| `diagram.py check <page.html>...`       | Lints a step-through page, then runs its checks in headless Chrome: known answers, and narration computed from the model                               |
+| `diagram.py render <page.html> --out D` | Writes a light and a dark screenshot of every step, with Chrome or Chromium                                                                            |
 
 ## Gallery
 
@@ -102,6 +105,34 @@ theme.
 #### Heatmap
 
 ![Heatmap](skills/draw/examples/heatmap.svg)
+
+### Step-Through Page
+
+One HTML file that explains how something changes, one step at a time. One
+model computes every number in the figure and the text, and known answers in
+the page check it. The example is a token bucket rate limiter with two bucket
+sizes, 17 KB with no network use. GitHub cannot run it, so this is a
+screenshot of step 2; open
+[step-through.html](skills/draw/examples/step-through.html) in a browser to
+step through it. The rules are in
+[references/step-through.md](skills/draw/references/step-through.md).
+
+![Step-through page](examples/step-through/step-2.png)
+
+The idea comes from [Visualize](https://github.com/Aaryan1524/Visualize)
+(MIT), read and run in isolation at commit `3818769` as the
+[third-party skills](../../practices/engineering/third-party-skills.md)
+practice asks. The decision was to take the idea:
+
+- **Taken:** one model that drives the picture, the readouts and the tests;
+  a storyboard of steps; checks against known answers; a headless
+  screenshot of each step.
+- **Left out:** the 3D engine, the voice, the reviewer subagents and the
+  533 MB of dependencies. Its page for the same token bucket was 9.2 MB and
+  took about eleven times longer to build than a plain page.
+- **Fixed:** its narration was fixed text, so under a second variant the
+  words disagreed with the numbers. Here every step's text is a function of
+  the model's state, and `check` fails a page whose text is fixed.
 
 ### Mermaid With mmd
 

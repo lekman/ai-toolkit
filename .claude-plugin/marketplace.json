@@ -150,7 +150,7 @@
     {
       "name": "slideshow",
       "source": "./plugins/slideshow",
-      "description": "Standalone HTML slide decks for offline presentation: clicker builds, an address for each build, projection-sized type and reduced motion; a reviewed third-party skill pinned to one upstream commit",
+      "description": "Standalone HTML slide decks for offline presentation: clicker builds, an address for each build, projection-sized type and reduced motion; brand themes with embedded fonts and logos, kept on this machine for clients; a reviewed third-party skill pinned to one upstream commit",
       "category": "writing",
       "tags": ["slides", "presentation", "html", "third-party"]
     }

@@ -1,0 +1,65 @@
+{
+  "name": "Lekman",
+  "slug": "lekman",
+  "match": ["~/Repo/lekman"],
+  "sources": [
+    {
+      "kind": "website",
+      "ref": "lekman/web-static src/styles/global.css and src/components/Nav.astro",
+      "commit": "83adafc",
+      "read": "2026-12-06"
+    }
+  ],
+  "colors": {
+    "background": "#fafafb",
+    "surface": "#ffffff",
+    "text": "#16181d",
+    "muted": "#5b606b",
+    "line": "#cdd0d6",
+    "accent": "#0f41a3",
+    "accent2": "#ff4646",
+    "positive": "#0f41a3",
+    "negative": "#ff4646",
+    "chart": ["#0f41a3", "#5b606b", "#ff4646"],
+    "dark": {
+      "background": "#16181d",
+      "surface": "#0f1115",
+      "text": "#fafafb",
+      "muted": "#a4a8b2",
+      "accent": "#ff4646"
+    }
+  },
+  "fonts": {
+    "heading": {
+      "family": "Geist",
+      "stack": "\"Geist\", system-ui, -apple-system, sans-serif",
+      "weight": 600
+    },
+    "body": {
+      "family": "Geist",
+      "stack": "\"Geist\", system-ui, -apple-system, sans-serif",
+      "weight": 400
+    },
+    "mono": {
+      "family": "Geist Mono",
+      "stack": "\"Geist Mono\", ui-monospace, monospace",
+      "weight": 400
+    },
+    "embed": [
+      {
+        "family": "Geist",
+        "file": "fonts/Geist-Variable.woff2",
+        "weight": "100 900",
+        "licence": "SIL OFL 1.1, fonts/OFL.txt"
+      },
+      {
+        "family": "Geist Mono",
+        "file": "fonts/GeistMono-Variable.woff2",
+        "weight": "100 900",
+        "licence": "SIL OFL 1.1, fonts/OFL.txt"
+      }
+    ]
+  },
+  "logo": { "light": "logo.svg", "dark": "logo-dark.svg" },
+  "notes": "notes.md"
+}

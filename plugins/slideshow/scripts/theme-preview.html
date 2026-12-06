@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{NAME}} theme preview</title>
+    <style>
+      /*THEME*/
+      body {
+        margin: 0;
+        padding: 40px 80px;
+        background: #8a8a8a;
+        font-family: var(--th-font-body);
+      }
+      .slide {
+        width: 1280px;
+        height: 720px;
+        margin: 0 0 40px;
+        position: relative;
+        overflow: hidden;
+        box-sizing: border-box;
+        padding: 72px 96px;
+        background: var(--th-background);
+        color: var(--th-text);
+      }
+      .dark {
+        background: var(--th-dark-background, var(--th-text));
+        color: var(--th-dark-text, var(--th-background));
+      }
+      h1,
+      h2 {
+        font-family: var(--th-font-heading);
+        font-weight: var(--th-font-heading-weight, 700);
+        margin: 0;
+        letter-spacing: -0.01em;
+      }
+      h1 {
+        font-size: 76px;
+        line-height: 1.05;
+        max-width: 900px;
+      }
+      h2 {
+        font-size: 48px;
+        line-height: 1.1;
+      }
+      .kicker {
+        font-size: 22px;
+        color: var(--th-muted);
+        margin-bottom: 18px;
+      }
+      .dark .kicker {
+        color: var(--th-dark-muted, var(--th-muted));
+      }
+      .accent {
+        color: var(--th-accent);
+      }
+      .dark .accent {
+        color: var(--th-dark-accent, var(--th-accent));
+      }
+      .rule {
+        width: 96px;
+        height: 8px;
+        background: var(--th-dark-accent, var(--th-accent));
+        border-radius: var(--th-radius, 0);
+        margin-bottom: 40px;
+      }
+      .logo {
+        position: absolute;
+        right: 96px;
+        bottom: 64px;
+        width: 220px;
+        height: 90px;
+        background: var(--th-logo-light) right bottom / contain no-repeat;
+      }
+      .dark .logo {
+        background-image: var(--th-logo-dark, var(--th-logo-light));
+      }
+      .row {
+        display: flex;
+        gap: 72px;
+        margin-top: 56px;
+        align-items: flex-end;
+      }
+      .big {
+        font-family: var(--th-font-heading);
+        font-size: 150px;
+        line-height: 0.9;
+        font-weight: var(--th-font-heading-weight, 700);
+        color: var(--th-accent);
+      }
+      .bars {
+        display: flex;
+        gap: 28px;
+        align-items: flex-end;
+        height: 300px;
+        border-bottom: 3px solid var(--th-line, var(--th-muted));
+      }
+      .bar {
+        width: 110px;
+        border-radius: var(--th-radius, 0) var(--th-radius, 0) 0 0;
+      }
+      .labels {
+        display: flex;
+        gap: 28px;
+        font-size: 24px;
+        color: var(--th-muted);
+        margin-top: 10px;
+      }
+      .labels span {
+        width: 110px;
+        text-align: center;
+      }
+      .cards {
+        display: flex;
+        gap: 32px;
+        margin-top: 56px;
+      }
+      .card {
+        flex: 1;
+        padding: 32px;
+        background: var(--th-surface, var(--th-background));
+        border: 2px solid var(--th-line, var(--th-muted));
+        border-radius: var(--th-radius, 0);
+        font-size: 26px;
+      }
+      .card b {
+        display: block;
+        font-family: var(--th-font-heading);
+        font-size: 56px;
+        margin-bottom: 8px;
+        font-weight: var(--th-font-heading-weight, 700);
+      }
+      .dark .card {
+        background: var(--th-dark-surface, var(--th-surface));
+        border-color: var(--th-dark-muted, var(--th-line));
+      }
+      .dark .labels,
+      .dark .mono {
+        color: var(--th-dark-muted, var(--th-muted));
+      }
+      .dark .bar:nth-child(1) {
+        background: var(--th-dark-chart-1, var(--th-dark-accent)) !important;
+      }
+      .dark .bar:nth-child(2) {
+        background: var(--th-dark-chart-2, var(--th-dark-muted)) !important;
+      }
+      .dark .bar:nth-child(3) {
+        background: var(--th-dark-chart-3, var(--th-dark-text)) !important;
+      }
+      .dark .bar:nth-child(4) {
+        background: var(--th-dark-chart-4, var(--th-dark-muted)) !important;
+      }
+      .dark .pos {
+        color: var(--th-dark-positive, var(--th-dark-accent));
+      }
+      .dark .neg {
+        color: var(--th-dark-negative, var(--th-dark-accent));
+      }
+      .dark .big {
+        color: var(--th-dark-accent, var(--th-accent));
+      }
+      .pos {
+        color: var(--th-positive, var(--th-accent));
+      }
+      .neg {
+        color: var(--th-negative, var(--th-accent));
+      }
+      .mono {
+        font-family: var(--th-font-mono, monospace);
+        font-size: 22px;
+        color: var(--th-muted);
+        margin-top: 40px;
+      }
+      .num {
+        position: absolute;
+        right: 24px;
+        bottom: 16px;
+        font-size: 12px;
+        color: var(--th-muted);
+      }
+    </style>
+  </head>
+  <body>
+    <section class="slide dark">
+      <div class="rule"></div>
+      <div class="kicker">Theme preview · cover</div>
+      <h1>A clear headline in the <span class="accent">heading font</span></h1>
+      <div class="logo"></div>
+      <div class="num">1</div>
+    </section>
+    <section class="slide {{CONTENT}}">
+      <div class="kicker">Chart colours, in order</div>
+      <h2>The key number leads the slide</h2>
+      <div class="row">
+        <div>
+          <div class="big">+42%</div>
+          <div class="kicker">accent colour, heading font</div>
+        </div>
+        <div>
+          <div class="bars">
+            <div
+              class="bar"
+              style="
+                height: 40%;
+                background: var(--th-chart-1, var(--th-accent));
+              "
+            ></div>
+            <div
+              class="bar"
+              style="
+                height: 62%;
+                background: var(--th-chart-2, var(--th-accent-2));
+              "
+            ></div>
+            <div
+              class="bar"
+              style="
+                height: 80%;
+                background: var(--th-chart-3, var(--th-muted));
+              "
+            ></div>
+            <div
+              class="bar"
+              style="
+                height: 100%;
+                background: var(--th-chart-4, var(--th-text));
+              "
+            ></div>
+          </div>
+          <div class="labels">
+            <span>One</span><span>Two</span><span>Three</span><span>Four</span>
+          </div>
+        </div>
+      </div>
+      <div class="logo"></div>
+      <div class="num">2</div>
+    </section>
+    <section class="slide {{CONTENT}}">
+      <div class="kicker">Surface, line, positive and negative</div>
+      <h2>Body text reads at a distance</h2>
+      <div class="cards">
+        <div class="card">
+          <b class="pos">2.1 h</b>A positive result in the positive colour.
+        </div>
+        <div class="card">
+          <b class="neg">97</b>A problem in the negative colour.
+        </div>
+        <div class="card">
+          <b class="accent">Q4</b>An ask in the accent colour.
+        </div>
+      </div>
+      <div class="mono">mono: --th-font-mono · 0123456789</div>
+      <div class="logo"></div>
+      <div class="num">3</div>
+    </section>
+  </body>
+</html>

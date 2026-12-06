@@ -203,9 +203,9 @@ def check_page(path):
     small = sorted({x for x in sizes if x < 12})
     if small:
         problems.append("text smaller than 12px: " + ", ".join(f"{x:g}px" for x in small))
-    refs = re.findall(r'\bsrc\s*=\s*["\']([^"\']*)["\']', s)
+    tags, refs = page_resources(s)
     refs += re.findall(r"url\(\s*['\"]?([^'\")]*)", s)
-    if "@import" in s or re.search(r"<(link|iframe|img|object|embed)\b", s, re.I) or \
+    if "@import" in s or tags & {"link", "iframe", "img", "object", "embed"} or \
             any(r.strip() and not r.strip().startswith("#") for r in refs):
         problems.append("a reference to an external file")
     if re.search(r"\b(fetch|XMLHttpRequest|WebSocket|EventSource)\b", s):
@@ -214,11 +214,30 @@ def check_page(path):
         problems.append("a font family other than the system font stack")
     result = page_test(path)
     if result is None:
-        print(f"{path}: note: no Chrome or Chromium found, so the page's own checks did not run",
-              file=sys.stderr)
+        problems.append("no Chrome or Chromium found, so the page's own checks could not run")
     else:
         problems += result.get("failures", [])
     return problems
+
+
+def page_resources(s):
+    """The tag names in a page, and every src value, quoted or not, read by an HTML parser."""
+    from html.parser import HTMLParser
+
+    class Collect(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.tags, self.srcs = set(), []
+
+        def handle_starttag(self, tag, attrs):
+            self.tags.add(tag)
+            self.srcs += [v or "" for k, v in attrs if k == "src"]
+
+        handle_startendtag = handle_starttag
+
+    c = Collect()
+    c.feed(s)
+    return c.tags, c.srcs
 
 
 def check_svg_text(svg_text):
@@ -263,12 +282,15 @@ def render_page(path, out_dir):
     for n in range(steps):
         for theme in ("light", "dark"):
             png = os.path.join(out_dir, f"{stem}-step{n + 1}-{theme}.png")
-            url = f"file://{os.path.abspath(path)}#step={n}&theme={theme}&static"
-            subprocess.run([exe, "--headless=new", "--disable-gpu", "--hide-scrollbars",
-                            f"--screenshot={png}", f"--window-size=960,{height}", url],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
             if os.path.exists(png):
-                made.append(png)
+                os.remove(png)
+            url = f"file://{os.path.abspath(path)}#step={n}&theme={theme}&static"
+            run = subprocess.run([exe, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                                  f"--screenshot={png}", f"--window-size=960,{height}", url],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if run.returncode != 0 or not os.path.exists(png):
+                sys.exit(f"render: Chrome did not write step {n + 1} ({theme}) of {path}")
+            made.append(png)
     return made
 
 

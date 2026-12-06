@@ -378,7 +378,8 @@
             t: 2.5,
             requests: 1,
             text: (s) =>
-              `One request arrives and takes a token. ${s.tokens} tokens are left.`,
+              `${s.arrived === 1 ? "One request arrives" : `${s.arrived} requests arrive`} and ` +
+              `${s.servedNow === 1 ? "takes a token" : `take ${s.servedNow} tokens`}. ${s.tokens} tokens are left.`,
           },
           {
             t: 6,
@@ -538,14 +539,28 @@
             failures.push("no checks with known answers");
           (P.checks || []).forEach((c) => {
             const variant = P.variants[c.variant || 0];
+            const where = `check for variant ${c.variant || 0}, step ${c.step + 1}`;
+            if (!variant) {
+              failures.push(`${where}: there is no such variant`);
+              return;
+            }
             let s;
             try {
               s = P.model(variant.params, P.steps)[c.step];
             } catch (err) {
+              failures.push(`${where}: the model fails: ${err.message}`);
+              return;
+            }
+            if (!s) {
+              failures.push(`${where}: the model has no state for that step`);
               return;
             }
             for (const [key, want] of Object.entries(c.expect)) {
-              if (!s || Math.abs(s[key] - want) > 1e-9)
+              if (
+                !Number.isFinite(want) ||
+                !Number.isFinite(s[key]) ||
+                Math.abs(s[key] - want) > 1e-9
+              )
                 failures.push(
                   `${variant.name}, step ${c.step + 1}: ${key} is ${s && s[key]}, expected ${want}`,
                 );

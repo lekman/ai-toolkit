@@ -9,10 +9,14 @@ As a library, imported by a generator script:
 
 From the command line:
 
-    diagram.py check <file.svg>...        lint each file against the rule
-    diagram.py render <file.svg> [--out DIR]
+    diagram.py check <file.svg|file.html>...
+                                          lint each file against the rule; for
+                                          a step-through page, also run its
+                                          checks in a headless browser
+    diagram.py render <file.svg|file.html> [--out DIR]
                                           write <name>-light.png and
-                                          <name>-dark.png to look at
+                                          <name>-dark.png to look at, or one
+                                          pair for each step of a page
 
 Python 3.8 or later, standard library only. Rendering uses Quick Look on
 macOS, else Chrome or Chromium, else rsvg-convert.
@@ -134,6 +138,8 @@ DARK = re.compile(r"@media\s*\(prefers-color-scheme:\s*dark\)")
 
 def check(path):
     """The ways the file breaks the rule, as a list of strings."""
+    if path.lower().endswith(".html"):
+        return check_page(path)
     s = open(path, encoding="utf-8").read()
     problems = []
     m = re.search(r"<svg\b[^>]*>", s)
@@ -166,6 +172,104 @@ def check(path):
     if "font-family" in s and "-apple-system" not in s and "system-ui" not in s:
         problems.append("a font family other than the system font stack")
     return problems
+
+
+# ---- step-through pages ----
+
+PAGE_LIMIT = 60_000  # bytes: a page that fits inline in a blog post
+
+
+def check_page(path):
+    """The ways a step-through page breaks the rule, as a list of strings."""
+    s = open(path, encoding="utf-8").read()
+    problems = []
+    size = len(s.encode("utf-8"))
+    if size > PAGE_LIMIT:
+        problems.append(f"the page is {size // 1000} KB, more than {PAGE_LIMIT // 1000} KB")
+    if "data-step-through" not in s:
+        problems.append("no data-step-through element: copy the example page and its engine")
+    if not re.search(r"<title\b", s):
+        problems.append("no <title> element in the page")
+    fig = re.search(r"<svg\b.*?</svg>", s, re.S)
+    if not fig:
+        problems.append("no <svg> figure")
+    else:
+        for p in check_svg_text(fig.group(0)):
+            if "dark block" not in p and "font family" not in p:
+                problems.append("figure: " + p)
+    if not DARK.search(s):
+        problems.append("no prefers-color-scheme: dark block in the styles")
+    sizes = [float(x) for x in re.findall(r"font-size\s*:\s*([\d.]+)px", s)]
+    small = sorted({x for x in sizes if x < 12})
+    if small:
+        problems.append("text smaller than 12px: " + ", ".join(f"{x:g}px" for x in small))
+    refs = re.findall(r'\bsrc\s*=\s*["\']([^"\']*)["\']', s)
+    refs += re.findall(r"url\(\s*['\"]?([^'\")]*)", s)
+    if "@import" in s or re.search(r"<(link|iframe|img|object|embed)\b", s, re.I) or \
+            any(r.strip() and not r.strip().startswith("#") for r in refs):
+        problems.append("a reference to an external file")
+    if re.search(r"\b(fetch|XMLHttpRequest|WebSocket|EventSource)\b", s):
+        problems.append("a network call in the script")
+    if "-apple-system" not in s and "system-ui" not in s:
+        problems.append("a font family other than the system font stack")
+    result = page_test(path)
+    if result is None:
+        print(f"{path}: note: no Chrome or Chromium found, so the page's own checks did not run",
+              file=sys.stderr)
+    else:
+        problems += result.get("failures", [])
+    return problems
+
+
+def check_svg_text(svg_text):
+    """Run the SVG lint on a figure held in a page."""
+    with tempfile.NamedTemporaryFile("w", suffix=".svg", delete=False, encoding="utf-8") as f:
+        f.write(svg_text)
+    try:
+        return check(f.name)
+    finally:
+        os.remove(f.name)
+
+
+def page_test(path):
+    """Load the page with #test in headless Chrome and return its result, or None without Chrome."""
+    exe = chrome()
+    if not exe:
+        return None
+    url = "file://" + os.path.abspath(path) + "#test&static"
+    run = subprocess.run([exe, "--headless=new", "--disable-gpu", "--virtual-time-budget=3000",
+                          "--window-size=960,900", "--dump-dom", url], capture_output=True, text=True, check=False)
+    m = re.search(r'<pre id="st-test"[^>]*>(.*?)</pre>', run.stdout, re.S)
+    if not m or not m.group(1).strip():
+        return {"failures": ["the page's checks did not run: the script failed to load or has an error"]}
+    import html
+    import json
+    return json.loads(html.unescape(m.group(1)))
+
+
+def render_page(path, out_dir):
+    """One light and one dark screenshot for each step of a step-through page."""
+    exe = chrome()
+    if not exe:
+        sys.exit("render: a step-through page needs Chrome or Chromium to render.")
+    result = page_test(path)
+    steps = result.get("steps", 0)
+    if not steps:
+        sys.exit("render: " + "; ".join(result.get("failures", ["the page reports no steps"])))
+    height = int(result.get("height", 900)) + 40
+    stem = os.path.splitext(os.path.basename(path))[0]
+    os.makedirs(out_dir, exist_ok=True)
+    made = []
+    for n in range(steps):
+        for theme in ("light", "dark"):
+            png = os.path.join(out_dir, f"{stem}-step{n + 1}-{theme}.png")
+            url = f"file://{os.path.abspath(path)}#step={n}&theme={theme}&static"
+            subprocess.run([exe, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                            f"--screenshot={png}", f"--window-size=960,{height}", url],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if os.path.exists(png):
+                made.append(png)
+    return made
 
 
 # ---- render ----
@@ -233,6 +337,8 @@ def render_one(src, png, width, height):
 
 
 def render(path, out_dir):
+    if path.lower().endswith(".html"):
+        return render_page(path, out_dir)
     s = open(path, encoding="utf-8").read()
     vb = re.search(r'viewBox="\s*0\s+0\s+([\d.]+)\s+([\d.]+)', s)
     width, height = (float(vb.group(1)), float(vb.group(2))) if vb else (900, 600)

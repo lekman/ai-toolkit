@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How a token bucket limits requests</title>
+    <style>
+      /* House colours as variables: light first, dark in the media block and
+         under .dark, so a ?theme=dark render matches a dark page. */
+      :root {
+        --title: #1f2328;
+        --desc: #32383f;
+        --loose: #6f7780;
+        --page: #ffffff;
+        --band: #f6f8fa;
+        --band-line: #d0d7de;
+        --nb-line: #8c959f;
+        --nl: #57606a;
+        --b1: #ddf4ff;
+        --b1-line: #0969da;
+        --l1: #0550ae;
+        --b2: #fff8c5;
+        --b2-line: #9a6700;
+        --l2: #7d4e00;
+        --b3: #dafbe1;
+        --b3-line: #1a7f37;
+        --l3: #116329;
+        --button: #1f2328;
+        --button-text: #ffffff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not(.light) {
+          --title: #f0f6fc;
+          --desc: #d1d9e0;
+          --loose: #9198a1;
+          --page: #0d1117;
+          --band: #151b23;
+          --band-line: #3d444d;
+          --nb-line: #656d76;
+          --nl: #9198a1;
+          --b1: #121d2f;
+          --b1-line: #4493f8;
+          --l1: #79c0ff;
+          --b2: #2a2111;
+          --b2-line: #d29922;
+          --l2: #e3b341;
+          --b3: #12261e;
+          --b3-line: #3fb950;
+          --l3: #56d364;
+          --button: #f0f6fc;
+          --button-text: #0d1117;
+        }
+      }
+      :root.dark {
+        --title: #f0f6fc;
+        --desc: #d1d9e0;
+        --loose: #9198a1;
+        --page: #0d1117;
+        --band: #151b23;
+        --band-line: #3d444d;
+        --nb-line: #656d76;
+        --nl: #9198a1;
+        --b1: #121d2f;
+        --b1-line: #4493f8;
+        --l1: #79c0ff;
+        --b2: #2a2111;
+        --b2-line: #d29922;
+        --l2: #e3b341;
+        --b3: #12261e;
+        --b3-line: #3fb950;
+        --l3: #56d364;
+        --button: #f0f6fc;
+        --button-text: #0d1117;
+      }
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--desc);
+        font:
+          16px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Helvetica,
+          Arial,
+          sans-serif;
+      }
+      main {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 24px 16px;
+      }
+      h1 {
+        color: var(--title);
+        font-size: 24px;
+        margin: 0 0 4px;
+      }
+      .st-sub {
+        margin: 0 0 12px;
+      }
+      .st-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin: 10px 0;
+      }
+      button {
+        font: inherit;
+        font-size: 14px;
+        padding: 5px 14px;
+        border-radius: 999px;
+        border: 1.5px solid var(--band-line);
+        background: var(--band);
+        color: var(--title);
+        cursor: pointer;
+      }
+      button[aria-pressed="true"],
+      #st-next {
+        background: var(--button);
+        color: var(--button-text);
+        border-color: var(--button);
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      #st-count {
+        color: var(--loose);
+        font-size: 14px;
+      }
+      #st-text {
+        min-height: 3em;
+        font-size: 17px;
+        color: var(--title);
+        margin: 4px 0 12px;
+      }
+      details {
+        font-size: 15px;
+      }
+      svg {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      /* The figure, in the house diagram classes. */
+      .t {
+        font-size: 20px;
+        font-weight: 700;
+        fill: var(--title);
+      }
+      .d {
+        font-size: 15px;
+        fill: var(--desc);
+      }
+      .loose {
+        font-size: 14px;
+        fill: var(--loose);
+      }
+      .bh {
+        font-size: 18px;
+        font-weight: 700;
+        fill: var(--title);
+      }
+      .lb {
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: 1.2px;
+      }
+      .ln {
+        stroke: var(--loose);
+        stroke-width: 2.5;
+        fill: none;
+      }
+      .ah {
+        fill: var(--loose);
+      }
+      .band {
+        fill: var(--band);
+        stroke: var(--band-line);
+        stroke-width: 1.5;
+      }
+      .nb {
+        fill: var(--band);
+        stroke: var(--nb-line);
+        stroke-width: 2;
+      }
+      .nl {
+        fill: var(--nl);
+      }
+      .b1 {
+        fill: var(--b1);
+        stroke: var(--b1-line);
+        stroke-width: 2;
+      }
+      .l1 {
+        fill: var(--l1);
+      }
+      .f1 {
+        fill: var(--b1-line);
+      }
+      .b2 {
+        fill: var(--b2);
+        stroke: var(--b2-line);
+        stroke-width: 2;
+      }
+      .l2 {
+        fill: var(--l2);
+      }
+      .b3 {
+        fill: var(--b3);
+        stroke: var(--b3-line);
+        stroke-width: 2;
+      }
+      .l3 {
+        fill: var(--l3);
+      }
+      .tk0 {
+        fill: var(--page);
+        stroke: var(--band-line);
+        stroke-width: 1.5;
+      }
+      .off {
+        opacity: 0.25;
+      }
+      .ln,
+      circle {
+        transition:
+          opacity 0.4s,
+          fill 0.4s;
+      }
+      .static * {
+        transition: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main data-step-through="1">
+      <h1>How a token bucket limits requests</h1>
+      <p class="st-sub">
+        Each request takes one token. Tokens come back at a fixed rate, up to
+        the bucket's size. A request that finds no token is rejected.
+      </p>
+      <div class="st-row" id="st-variants"></div>
+
+      <svg
+        id="fig"
+        viewBox="0 0 900 400"
+        role="img"
+        aria-labelledby="fig-title fig-desc"
+      >
+        <title id="fig-title">Token bucket</title>
+        <desc id="fig-desc">
+          A client sends requests into a bucket of tokens that refills at a
+          fixed rate. Requests that find a token are served; the rest are
+          rejected. The text under the figure gives every number.
+        </desc>
+        <defs>
+          <marker
+            id="a"
+            viewBox="0 0 10 10"
+            refX="9"
+            refY="5"
+            markerWidth="7"
+            markerHeight="7"
+            orient="auto-start-reverse"
+          >
+            <path class="ah" d="M0,0 L10,5 L0,10 z" />
+          </marker>
+        </defs>
+        <text x="30" y="40" class="loose" id="clock">t = 0 s</text>
+
+        <!-- Refill -->
+        <rect x="325" y="20" width="250" height="84" rx="10" class="b1" />
+        <text x="343" y="47" class="lb l1">REFILL</text>
+        <text x="343" y="80" class="t" id="rate">+2 tokens a second</text>
+        <path
+          class="ln"
+          id="refill-line"
+          marker-end="url(#a)"
+          d="M450,104 L450,146"
+        />
+
+        <!-- Client -->
+        <rect x="30" y="170" width="250" height="124" rx="10" class="nb" />
+        <text x="48" y="199" class="lb nl">CLIENT</text>
+        <text x="48" y="234" class="t" id="client-title">No requests</text>
+        <text x="48" y="260" class="d" id="client-line">at this step</text>
+        <path
+          class="ln"
+          id="in-line"
+          marker-end="url(#a)"
+          d="M280,232 L321,232"
+        />
+
+        <!-- Bucket -->
+        <rect x="325" y="150" width="250" height="164" rx="12" class="band" />
+        <text x="343" y="180" class="bh">Bucket</text>
+        <text x="343" y="202" class="loose" id="bucket-line">
+          10 of 10 tokens
+        </text>
+        <g id="tokens"></g>
+
+        <!-- Served and rejected -->
+        <path
+          class="ln"
+          id="ok-line"
+          marker-end="url(#a)"
+          d="M575,200 L616,172"
+        />
+        <rect x="620" y="110" width="250" height="124" rx="10" class="b3" />
+        <text x="638" y="139" class="lb l3">SERVED</text>
+        <text x="638" y="174" class="t" id="ok-title">0 requests</text>
+        <text x="638" y="200" class="d" id="ok-line-text">in all</text>
+
+        <path
+          class="ln"
+          id="no-line"
+          marker-end="url(#a)"
+          d="M575,270 L616,298"
+        />
+        <rect x="620" y="258" width="250" height="124" rx="10" class="b2" />
+        <text x="638" y="287" class="lb l2">REJECTED · HTTP 429</text>
+        <text x="638" y="322" class="t" id="no-title">0 requests</text>
+        <text x="638" y="348" class="d" id="no-line-text">in all</text>
+      </svg>
+
+      <div class="st-row">
+        <button id="st-prev" type="button">Back</button>
+        <button id="st-next" type="button">Next</button>
+        <span id="st-count"></span>
+      </div>
+      <p id="st-text" aria-live="polite"></p>
+      <details>
+        <summary>All steps as text</summary>
+        <ol id="st-all"></ol>
+      </details>
+      <pre id="st-test" hidden></pre>
+    </main>
+
+    <script>
+      // ---- The page: the model, the storyboard, the drawing and the checks ----
+      const PAGE = {
+        variants: [
+          { name: "Bucket of 10", params: { capacity: 10, rate: 2 } },
+          { name: "Bucket of 20", params: { capacity: 20, rate: 2 } },
+        ],
+
+        // One entry per step: the time it shows and the requests that arrive then.
+        steps: [
+          {
+            t: 0,
+            requests: 0,
+            text: (s, p) =>
+              `The bucket starts full, with ${p.capacity} tokens. Each request must take one token to be served.`,
+          },
+          {
+            t: 0,
+            requests: 15,
+            text: (s) =>
+              `${s.arrived} requests arrive at once. ${s.servedNow} of them find a token and are served. ` +
+              (s.rejectedNow
+                ? `The bucket is then empty, so the other ${s.rejectedNow} are rejected.`
+                : `${s.tokens} tokens are left, so none is rejected.`),
+          },
+          {
+            t: 1,
+            requests: 0,
+            text: (s, p) =>
+              `Tokens come back at ${p.rate} a second. After one second the bucket holds ${s.tokens}.`,
+          },
+          {
+            t: 2.5,
+            requests: 0,
+            text: (s, p) =>
+              `At ${s.t} seconds it holds ${s.tokens} tokens, ${s.refilled} more than a second and a half earlier.`,
+          },
+          {
+            t: 2.5,
+            requests: 1,
+            text: (s) =>
+              `One request arrives and takes a token. ${s.tokens} tokens are left.`,
+          },
+          {
+            t: 6,
+            requests: 0,
+            text: (s, p) =>
+              s.lost
+                ? `By 6 seconds the refill would reach ${s.tokens + s.lost}, but the bucket stops at ${p.capacity}. ${s.lost} ${s.lost === 1 ? "token is" : "tokens are"} lost, so the size of the bucket sets the largest burst.`
+                : `By 6 seconds the bucket holds ${s.tokens} of ${p.capacity}. Nothing is lost yet, because a bigger bucket allows a bigger burst.`,
+          },
+        ],
+
+        // Pure: the same params and steps always give the same states.
+        model(p, steps) {
+          let tokens = p.capacity,
+            now = 0,
+            served = 0,
+            rejected = 0;
+          return steps.map((step) => {
+            const before = tokens;
+            const raw = tokens + p.rate * (step.t - now);
+            tokens = Math.min(p.capacity, raw);
+            const lost = raw - tokens,
+              refilled = tokens - before;
+            now = step.t;
+            let servedNow = 0,
+              rejectedNow = 0;
+            for (let r = 0; r < step.requests; r++) {
+              if (tokens >= 1) {
+                tokens -= 1;
+                servedNow++;
+              } else rejectedNow++;
+            }
+            served += servedNow;
+            rejected += rejectedNow;
+            return {
+              t: now,
+              tokens,
+              lost,
+              refilled,
+              arrived: step.requests,
+              servedNow,
+              rejectedNow,
+              served,
+              rejected,
+            };
+          });
+        },
+
+        draw(s, p) {
+          const set = (id, text) =>
+            (document.getElementById(id).textContent = text);
+          const dim = (id, off) =>
+            document.getElementById(id).classList.toggle("off", off);
+          set("clock", `t = ${s.t} s`);
+          set("rate", `+${p.rate} tokens a second`);
+          set(
+            "client-title",
+            s.arrived
+              ? `${s.arrived} request${s.arrived > 1 ? "s" : ""}`
+              : "No requests",
+          );
+          set("bucket-line", `${s.tokens} of ${p.capacity} tokens`);
+          set("ok-title", `${s.served} requests`);
+          set(
+            "ok-line-text",
+            s.servedNow ? `${s.servedNow} at this step` : "in all",
+          );
+          set("no-title", `${s.rejected} requests`);
+          set(
+            "no-line-text",
+            s.rejectedNow ? `${s.rejectedNow} at this step` : "in all",
+          );
+          dim("in-line", !s.arrived);
+          dim("ok-line", !s.servedNow);
+          dim("no-line", !s.rejectedNow);
+          dim("refill-line", s.tokens >= p.capacity && !s.refilled);
+          // One circle per token the bucket can hold, five to a row.
+          const g = document.getElementById("tokens"),
+            per = 5,
+            size = Math.min(44, 220 / per);
+          const rows = Math.ceil(p.capacity / per),
+            r = Math.min(16, 92 / rows / 2 - 2);
+          let out = "";
+          for (let i = 0; i < p.capacity; i++) {
+            const x = 450 + ((i % per) - (per - 1) / 2) * size,
+              y = 238 + Math.floor(i / per) * (2 * r + 6) - (rows > 2 ? 14 : 0);
+            out += `<circle cx="${x}" cy="${y}" r="${r}" class="${i < Math.floor(s.tokens) ? "f1" : "tk0"}"/>`;
+          }
+          g.innerHTML = out;
+        },
+
+        // Known answers, checked by `diagram.py check` in a headless browser.
+        checks: [
+          {
+            variant: 0,
+            step: 1,
+            expect: { servedNow: 10, rejectedNow: 5, tokens: 0 },
+          },
+          { variant: 0, step: 3, expect: { tokens: 5 } },
+          { variant: 0, step: 5, expect: { tokens: 10, lost: 1 } },
+          {
+            variant: 1,
+            step: 1,
+            expect: { servedNow: 15, rejectedNow: 0, tokens: 5 },
+          },
+          { variant: 1, step: 5, expect: { tokens: 16, lost: 0 } },
+        ],
+      };
+
+      // ---- The step-through engine, version 1. Copy it unchanged. ----
+      (function (P) {
+        const $ = (id) => document.getElementById(id);
+        const opt = new URLSearchParams(location.hash.slice(1));
+        const root = document.documentElement;
+        if (opt.get("theme")) root.classList.add(opt.get("theme"));
+        if (opt.has("static")) root.classList.add("static");
+        let v = Math.min(+opt.get("variant") || 0, P.variants.length - 1);
+        let i = Math.min(+opt.get("step") || 0, P.steps.length - 1);
+
+        const textOf = (k, s, p) =>
+          typeof P.steps[k].text === "function"
+            ? P.steps[k].text(s, p)
+            : String(P.steps[k].text);
+
+        function test() {
+          const failures = [];
+          P.steps.forEach((step, n) => {
+            if (typeof step.text !== "function")
+              failures.push(
+                `step ${n + 1}: its text is fixed, not computed from the model`,
+              );
+          });
+          P.variants.forEach((variant) => {
+            let all = [];
+            try {
+              all = P.model(variant.params, P.steps);
+            } catch (err) {
+              failures.push(`${variant.name}: the model fails: ${err.message}`);
+              return;
+            }
+            if (all.length !== P.steps.length)
+              failures.push(
+                `${variant.name}: the model returns ${all.length} states for ${P.steps.length} steps`,
+              );
+            P.steps.forEach((step, n) => {
+              if (typeof step.text !== "function") return;
+              try {
+                step.text(all[n], variant.params);
+              } catch (err) {
+                failures.push(
+                  `${variant.name}, step ${n + 1}: the text fails: ${err.message}`,
+                );
+              }
+            });
+          });
+          if (!(P.checks || []).length)
+            failures.push("no checks with known answers");
+          (P.checks || []).forEach((c) => {
+            const variant = P.variants[c.variant || 0];
+            let s;
+            try {
+              s = P.model(variant.params, P.steps)[c.step];
+            } catch (err) {
+              return;
+            }
+            for (const [key, want] of Object.entries(c.expect)) {
+              if (!s || Math.abs(s[key] - want) > 1e-9)
+                failures.push(
+                  `${variant.name}, step ${c.step + 1}: ${key} is ${s && s[key]}, expected ${want}`,
+                );
+            }
+          });
+          return failures;
+        }
+
+        function show() {
+          const p = P.variants[v].params,
+            all = P.model(p, P.steps),
+            s = all[i];
+          P.draw(s, p);
+          $("st-text").textContent = textOf(i, s, p);
+          $("st-count").textContent = `Step ${i + 1} of ${P.steps.length}`;
+          $("st-prev").disabled = i === 0;
+          $("st-next").disabled = i === P.steps.length - 1;
+          $("st-all").replaceChildren(
+            ...all.map((s2, k) =>
+              Object.assign(document.createElement("li"), {
+                textContent: textOf(k, s2, p),
+              }),
+            ),
+          );
+          document
+            .querySelectorAll("#st-variants button")
+            .forEach((b, k) => b.setAttribute("aria-pressed", String(k === v)));
+        }
+
+        if (P.variants.length > 1) {
+          P.variants.forEach((variant, k) => {
+            const b = Object.assign(document.createElement("button"), {
+              type: "button",
+              textContent: variant.name,
+            });
+            b.onclick = () => {
+              v = k;
+              show();
+            };
+            $("st-variants").append(b);
+          });
+        }
+        $("st-prev").onclick = () => {
+          i = Math.max(0, i - 1);
+          show();
+        };
+        $("st-next").onclick = () => {
+          i = Math.min(P.steps.length - 1, i + 1);
+          show();
+        };
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowRight") $("st-next").click();
+          if (e.key === "ArrowLeft") $("st-prev").click();
+        });
+        let failures = opt.has("test") ? test() : [];
+        try {
+          show();
+        } catch (err) {
+          failures.push(`the page fails to draw step ${i + 1}: ${err.message}`);
+        }
+        if (opt.has("test")) {
+          const out = {
+            steps: P.steps.length,
+            variants: P.variants.length,
+            checks: (P.checks || []).length,
+            failures,
+            height: document.documentElement.scrollHeight,
+          };
+          $("st-test").textContent = JSON.stringify(out);
+        }
+      })(PAGE);
+    </script>
+  </body>
+</html>

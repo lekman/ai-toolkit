@@ -1,6 +1,6 @@
 ---
 name: check
-description: Check SVG diagrams against the house diagram rules - a 900 wide viewBox, a title and description, a dark theme, no text under 12px, no external files or scripts, the system fonts - and render each in a light and a dark theme to read every label. Use when the user says "/diagrams:check", asks to check, review or lint a diagram or the SVGs in a repository, or before committing an SVG drawn by hand.
+description: Check SVG diagrams and step-through HTML pages against the house diagram rules - a 900 wide viewBox, a title and description, a dark theme, no text under 12px, no external files or scripts, the system fonts - and render each in a light and a dark theme to read every label. Use when the user says "/diagrams:check", asks to check, review or lint a diagram or the SVGs in a repository, or before committing an SVG drawn by hand.
 ---
 
 # Check Diagrams
@@ -31,6 +31,10 @@ renders. It is two folders above this skill's folder:
 4. **Report.** Give one line per file: `ok`, or its problems from both
    steps. Fix them only when the user asks, following the `diagrams:draw`
    skill, and run this check again after the fix.
+
+A step-through page (`.html` with `data-step-through`) takes the same two
+commands. `check` also runs the page's own checks in headless Chrome, and
+`render` writes a light and a dark screenshot of every step.
 
 A file drawn before these rules, or by another tool such as archify or
 Mermaid, can fail the lint by design. Say which tool made it, and do not

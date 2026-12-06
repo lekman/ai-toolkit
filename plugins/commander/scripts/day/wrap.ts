@@ -16,7 +16,8 @@ import { join } from "node:path";
  *
  * A run moves each open item scheduled for the day or earlier to the next
  * working day, unless another session has claimed it. Those are listed as
- * held, and the skill messages their claimers. --dry-run reads everything,
+ * held, and the skill messages their claimers. Research items stay where the
+ * owner put them. --dry-run reads everything,
  * prints what it would move and write, and changes nothing: it writes the
  * day's file and page under a temporary folder and prints where.
  *
@@ -60,6 +61,7 @@ import {
   nextWorkingDay,
   parseMeetings,
   promiseKept,
+  rollsForward,
   today,
   valuePoints,
   weekday,
@@ -158,7 +160,7 @@ export function wrapDay(
       );
     const to = nextWorkingDay(date);
     const skipped = outOfScope(config);
-    for (const item of open.items) {
+    for (const item of open.items.filter(rollsForward)) {
       const clientName =
         names.get(item.clientId) ?? config.clients[item.clientId]?.name ?? "";
       if (

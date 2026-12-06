@@ -18,6 +18,7 @@ import {
   type DashboardItem,
   type Effort,
   type HistoryEntry,
+  type ItemKind,
   type Priority,
   type State,
   type Tracker,
@@ -89,7 +90,7 @@ export interface ItemSummary {
   scheduledFor?: string;
   due?: string;
   doneOn?: string;
-  kind?: "work" | "admin";
+  kind?: ItemKind;
   blocked?: boolean;
   claimedBy?: string;
   trackerKey?: string;
@@ -108,6 +109,8 @@ export interface ItemSummary {
 export interface SearchInput {
   clientId?: string;
   states?: State[];
+  /** Any of these kinds. An item with no kind counts as work. */
+  kinds?: ItemKind[];
   text?: string;
   workstreamId?: string;
   claimedBy?: string;
@@ -135,7 +138,7 @@ export interface ItemFields {
   businessValue?: BusinessValue | null;
   effort?: Effort | null;
   rank?: string | null;
-  kind?: "work" | "admin" | null;
+  kind?: ItemKind | null;
   tracker?: Tracker | null;
   tags?: string[] | null;
   pullRequests?: string[] | null;
@@ -245,6 +248,7 @@ export async function search(
     clientId: input.clientId,
     clientIds: ctx.scope ? [...ctx.scope] : undefined,
     states: input.states?.length ? input.states : [...OPEN_STATES],
+    kinds: input.kinds,
     text: input.text,
     workstreamId: input.workstreamId,
     claimedBy: input.unclaimed ? null : input.claimedBy,

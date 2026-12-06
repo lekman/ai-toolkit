@@ -70,8 +70,15 @@ for the day structure, day notes and calendar lines.
   them. Nothing is carried by hand.
 - **Plan**: candidates are the client's open items scheduled from today
   (overdue included) through the end of the planning window (Step 2):
-  `task_search` with the `clientId` and that day as `scheduledTo`. Unscheduled items stay unscheduled. Leave blocked and
+  `task_search` with the `clientId`, `kinds: ["work", "admin"]` and that day
+  as `scheduledTo`. Unscheduled items stay unscheduled. Leave blocked and
   claimed items where they are, and count none of their hours.
+- **Research is never a candidate.** The `kinds` filter keeps it out of the
+  search, so the run cannot give a research item a day, move one, or send
+  one to Unscheduled. A research item the owner scheduled stays on that day.
+  To count its hours, run a second `task_search` with `kinds: ["research"]`
+  and the same `scheduledTo`, and subtract its hours from that day as you
+  would a calendar entry. Log it as `research, kept on <day>`.
 - **Hours** come from `effort`: XS 0.5, S 1, M 3, L 6, XL 12. An unsized item
   counts `default_item_hours`. Calendar lines still reduce the day's capacity.
 - **Rank**: a `due` within 10 working days first, then the search order, which
@@ -215,6 +222,8 @@ if there is one; never open a second):
 ## Constraints
 
 - **Only moves.** Delete, tick, reword or merge nothing.
+- **Never schedule or move a research item.** Only the owner gives research
+  a day.
 - **Never write without the guard**, and never while a conflict copy exists.
 - **Never touch `## Initiatives`**, a past day, or an item another session has
   claimed.

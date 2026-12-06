@@ -21,11 +21,12 @@ Use the `tasks` MCP tools (`client_list`, `task_search`) from the
 was installed or updated has no such tools. It uses the `tasks` command from
 Bash instead, which calls the same server:
 
-| MCP tool                                     | Bash                                                   |
-| -------------------------------------------- | ------------------------------------------------------ |
-| `client_list`                                | `tasks clients`                                        |
-| `task_search` with `clientId`, `scheduledTo` | `tasks search --client <id> --until <day> --limit 200` |
-| `task_search` with `clientId`, `states: [s]` | `tasks search --client <id> --state <s> --limit 200`   |
+| MCP tool                                                                 | Bash                                                                            |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `client_list`                                                            | `tasks clients`                                                                 |
+| `task_search` with `clientId`, `kinds: ["work", "admin"]`, `scheduledTo` | `tasks search --client <id> --kind work --kind admin --until <day> --limit 200` |
+| `task_search` with `clientId`, `kinds: ["work", "admin"]`, `states: [s]` | `tasks search --client <id> --kind work --kind admin --state <s> --limit 200`   |
+| `task_search` with `clientId`, `kinds: ["research"]`                     | `tasks search --client <id> --kind research --limit 200`                        |
 
 If `tasks` is not found, install it once with
 `python3 ~/.claude/plugins/cache/ai-toolkit/tasks/*/scripts/tasks install`.
@@ -44,9 +45,10 @@ MONDAY_ISO=$(date -v+mon +%F)  # next Monday (macOS date)
 ```
 
 1. The target day is today.
-2. **On Saturday or Sunday,** run Step 3's scheduled search for today. If no
-   client has an item in `todo`, `doing`, `review` or `approved` scheduled for
-   today or earlier, use Monday as the target day. Label the output
+2. **On Saturday or Sunday,** run Step 3's scheduled search for today, but
+   without `kinds`, so research the owner scheduled counts. If no client has
+   an item of any kind in `todo`, `doing`, `review` or `approved` scheduled
+   for today or earlier, use Monday as the target day. Label the output
    `Plan for Monday <d> <Month> (weekend: showing the next working day)`.
 3. If no client has anything on the target day either, say so in one line.
    Do not search calendars or RAG as a substitute for a missing plan.
@@ -55,7 +57,9 @@ Carry the target day in ISO form. Steps 3 and 4 both use it.
 
 ## Step 3: List the Plate
 
-For each client from `client_list`, run two searches and merge them by item id:
+For each client from `client_list`, run two searches for the day's work and
+merge them by item id. Both pass `kinds: ["work", "admin"]`, so research
+stays out of the work list:
 
 1. **Scheduled:** `task_search` with `clientId` and `scheduledTo` set to the
    target day, `limit: 200`. This returns open items planned for that day or
@@ -64,6 +68,11 @@ For each client from `client_list`, run two searches and merge them by item id:
    `states: ["doing", "review", "approved"]`, `limit: 200`. Keep only the
    results with no scheduled date. The first search already covers scheduled
    work, and an item scheduled after the target day does not belong on it.
+
+Then a third search for **research**: `task_search` with `clientId` and
+`kinds: ["research"]`, `limit: 200`, with no date. Research is listed apart
+from the work, because no planner gives it a day and it is never part of
+the day's load unless the owner scheduled it.
 
 If either search reports more results than it returned (the CLI ends with
 `(<n> more; raise --limit)`), the plate is incomplete. Narrow the search, for
@@ -89,6 +98,13 @@ Group the lines per client:
 
 - **Work first.** Items in `todo`, `doing`, `review` and `approved`, as a
   numbered list.
+- **Research after the work**, under its own `Research` line, never in the
+  numbered work list. First the research items scheduled for the target day
+  or earlier, one line each with `(scheduled by you)` and the day when it is
+  overdue. Then the research with no day on one line, `Research, not
+scheduled: <n> (<short names>)`. Research scheduled for a later day is
+  left out, as later work is. Leave the line out when the client has no
+  open research.
 - **Merged last, on one line.** A `merged` item has no work left, but it is
   not done until gh-events sees its release ship or someone marks it done. List
   these as one line, `Merged, not yet done: <n> (<short names>)`, so they stay

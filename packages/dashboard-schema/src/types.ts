@@ -23,6 +23,14 @@ export type BusinessValue =
 
 export type Effort = "XS" | "S" | "M" | "L" | "XL";
 
+/**
+ * What sort of item it is. An item with no kind is `work`. `admin` is a
+ * quick administrative job, cleared ahead of project work. `research` is
+ * open-ended reading or investigation. Planners never give a research item
+ * a day, so it is scheduled only when the owner schedules it.
+ */
+export type ItemKind = "work" | "admin" | "research";
+
 /** An ISO calendar date, `YYYY-MM-DD`. */
 export type IsoDate = string;
 
@@ -77,7 +85,7 @@ export interface DashboardItem {
   blocked?: boolean;
   blockedOn?: BlockedOn;
   doneOn?: IsoDate;
-  kind?: "work" | "admin";
+  kind?: ItemKind;
   detailsId?: string;
   pullRequests?: string[];
   history?: HistoryEntry[];

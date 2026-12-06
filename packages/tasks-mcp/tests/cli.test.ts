@@ -113,6 +113,83 @@ describe("tasks CLI", () => {
     expect(r.err).toContain("claimed by a");
   });
 
+  test("--research adds an unscheduled research item, and --kind keeps it out of a plan", async () => {
+    const as = ["--by", "Planner", "--json"];
+    const add = async (...extra: string[]) =>
+      JSON.parse(
+        (
+          await cli([
+            ...as,
+            "add",
+            "--client",
+            "globex",
+            "--day",
+            "today",
+            ...extra,
+          ])
+        ).out,
+      );
+    const work = await add("--title", "Patch the gateway");
+    const admin = await add("--title", "Send the invoice", "--admin");
+    const research = JSON.parse(
+      (
+        await cli([
+          ...as,
+          "add",
+          "--client",
+          "globex",
+          "--title",
+          "Compare queue brokers",
+          "--research",
+        ])
+      ).out,
+    );
+    expect(research.kind).toBe("research");
+    expect(research.scheduledFor).toBeUndefined();
+    const dated = await add("--title", "Read the broker paper", "--research");
+    expect(dated.scheduledFor).toBeDefined();
+
+    const plan = JSON.parse(
+      (
+        await cli([
+          "--json",
+          "search",
+          "--client",
+          "globex",
+          "--kind",
+          "work",
+          "--kind",
+          "admin",
+        ])
+      ).out,
+    );
+    expect(plan.items.map((i: { id: string }) => i.id).sort()).toEqual(
+      [work.id, admin.id].sort(),
+    );
+    const found = await cli([
+      "search",
+      "--client",
+      "globex",
+      "--kind",
+      "research",
+    ]);
+    expect(found.out).toContain(`${research.id}  [normal, todo, research]`);
+    expect(found.out).toContain(dated.id);
+    expect(found.out).not.toContain(work.id);
+
+    const both = await cli([
+      ...as,
+      "add",
+      "--client",
+      "globex",
+      "--title",
+      "x",
+      "--admin",
+      "--research",
+    ]);
+    expect(both.code).toBe(2);
+  });
+
   test("a write without a name is refused before any call", async () => {
     const r = await cli(["add", "--client", "acme", "--title", "x"]);
     expect(r.code).toBe(2);

@@ -56,9 +56,16 @@ applies them only after the operator confirms, as for the dashboard:
   `businessValue` or `effort` change that gives that order, or a `rank` to
   break a tie. Never write an order the fields do not support.
 
-Read the load with `task_search` (`clientId`, `scheduledFrom` and
-`scheduledTo` for the day or week). Hours come from `effort`, as in
-`/planner:morning`.
+Read the load with `task_search` (`clientId`, `kinds: ["work", "admin"]`,
+`scheduledFrom` and `scheduledTo` for the day or week). Hours come from
+`effort`, as in `/planner:morning`.
+
+Research stays out of the proposal. Read it with a second search,
+`kinds: ["research"]` with the same days, and show each one as a fixed line
+(`research, kept on the owner's day`) whose hours count toward the
+day. Never propose a day for a research item, a move for one, or Unscheduled
+for one. Only the owner schedules research, and triage proposes on the
+owner's behalf.
 
 ## Step 2: Guard the Write
 
@@ -146,6 +153,8 @@ accepted. Report one line per change.
 - **Never move a `📅` item past its date**, and never move an item onto a past
   day.
 - **Never move a `🔄` claimed item** — a session is working on it now.
+- **Never propose a day, a move or Unscheduled for a research item.** It
+  has a day only when the owner gave it one, and it keeps that day.
 - **Never reorder or move a `📅 HH:MM–HH:MM` calendar entry.** It is a meeting,
   and its run stays at the top of the group.
 - **Never invent a `📅` date**, and never treat a missing one as "no deadline";

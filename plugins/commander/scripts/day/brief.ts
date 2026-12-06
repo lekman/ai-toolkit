@@ -62,6 +62,7 @@ import {
   addDays,
   clientLoad,
   draftStandup,
+  effortOn,
   effortPoints,
   isWorkingDay,
   load,
@@ -241,7 +242,7 @@ export function brief(
     weekday(date),
   );
   const dayLoad = load(
-    ordered.reduce((sum, i) => sum + i.effortSize, 0),
+    ordered.reduce((sum, i) => sum + effortOn(i, date), 0),
     usualDay,
     hours,
     config.workdayHours,

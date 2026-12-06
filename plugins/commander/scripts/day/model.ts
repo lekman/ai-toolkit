@@ -26,6 +26,8 @@ export interface Item {
   claimedBy?: string | null;
   blocked?: boolean | null;
   trackerKey?: string | null;
+  /** No kind means work. Research keeps the day the owner gave it. */
+  kind?: "work" | "admin" | "research" | null;
 }
 
 /** One client's place in the day, from the config file and never from code. */
@@ -339,6 +341,17 @@ export function load(
   };
 }
 
+/**
+ * The effort an item puts on a day. Research counts only on the day the
+ * owner gave it. Research left open from an earlier day is not rolled
+ * forward, so it does not load today.
+ */
+export const effortOn = (
+  item: Pick<Scored, "effortSize" | "kind" | "scheduledFor">,
+  day: string,
+) =>
+  item.kind === "research" && item.scheduledFor !== day ? 0 : item.effortSize;
+
 /** An item that the plan keeps today, or moves to another day. */
 export interface Planned extends Scored {
   position: number;
@@ -352,7 +365,9 @@ export interface Planned extends Scored {
  * An item due within two working days stays whatever the load, and its
  * effort counts before anything else is kept. Each moved
  * item goes to the lightest of the next three working days, counting what
- * is already planned there and what this plan has just put there.
+ * is already planned there and what this plan has just put there. A
+ * research item is never moved, because only the owner gives research a
+ * day. It keeps that day, and its effort counts.
  */
 export function plan(
   ordered: readonly Scored[],
@@ -365,10 +380,11 @@ export function plan(
     targets.push(d);
   const later: Record<string, number> = {};
   for (const t of targets) later[t] = plannedByDay[t] ?? 0;
-  // What is due stays whatever the load, so its effort is taken first.
+  // What is due, and research, stay whatever the load, so their effort is
+  // taken first.
   let used = ordered
-    .filter((item) => item.urgency === "now")
-    .reduce((sum, item) => sum + item.effortSize, 0);
+    .filter((item) => item.urgency === "now" || item.kind === "research")
+    .reduce((sum, item) => sum + effortOn(item, day), 0);
   let kept = used > 0;
   return ordered.map((item, i) => {
     const base = { ...item, position: i + 1 };
@@ -376,6 +392,13 @@ export function plan(
       return { ...base, moveTo: null, why: "No capacity to compare with." };
     if (item.urgency === "now") {
       return { ...base, moveTo: null, why: "Due within two working days." };
+    }
+    if (item.kind === "research") {
+      return {
+        ...base,
+        moveTo: null,
+        why: "Research keeps the day the owner gave it.",
+      };
     }
     if (used + item.effortSize <= capacity || !kept) {
       used += item.effortSize;
@@ -391,6 +414,14 @@ export function plan(
     };
   });
 }
+
+/**
+ * Whether the evening wrap moves an open item on to the next working day.
+ * Research stays on the day the owner gave it, because only the owner
+ * schedules research.
+ */
+export const rollsForward = (item: Pick<Item, "kind">) =>
+  item.kind !== "research";
 
 /** Planned effort for each client today, against its contracted hours. */
 export function clientLoad(
@@ -420,7 +451,7 @@ export function clientLoad(
         clientId,
         name: rule.name ?? clientId,
         items: mine.length,
-        effort: mine.reduce((sum, i) => sum + i.effortSize, 0),
+        effort: mine.reduce((sum, i) => sum + effortOn(i, day), 0),
         hours: contracted ? rule.hoursPerDay! : null,
       };
     })

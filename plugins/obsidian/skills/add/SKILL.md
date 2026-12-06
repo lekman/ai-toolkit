@@ -20,6 +20,14 @@ Same as the `dashboard` skill. Flags:
   `🧾`. [`/planner:next`](../../../planner/skills/next/SKILL.md) clears tagged
   items ahead of project work, because they finish fast and a morning spent on
   them is a morning not spent on work that needs a whole head.
+- `--research`: open-ended research, for clients in the task database only
+  (Step 1b). It becomes `kind: "research"` and stays unscheduled unless
+  `--day` is given, because planners never give research a day. A client
+  still on `Dashboard.md` has no research kind, so say `research items live
+in the task database` and stop. Research for several clients goes under
+  the owner's own company client, as the tasks plugin's
+  [work skill](../../../tasks/skills/work/SKILL.md#research-for-several-clients)
+  describes.
 - `--blocked`: tag the item as waiting on someone else by prefixing the text
   with `🚧`. `/planner:next` skips tagged items and reports them rather than
   starting them.
@@ -48,8 +56,10 @@ below:
    work is not added twice. If it is already there, say so and stop.
 2. `task_add` with `by`, the `clientId`, and the text as the `title`, stated
    as an outcome and without markers. Map the flags:
-   - `--day` → `scheduledFor` as `YYYY-MM-DD`; today when no `--day` is given
+   - `--day` → `scheduledFor` as `YYYY-MM-DD`; today when no `--day` is given,
+     except with `--research`, which leaves it out
    - `--admin` → `kind: "admin"`
+   - `--research` → `kind: "research"`
    - `--blocked` → `blocked: true`, with `blockedOn` (`since` today,
      `waitingFor` who or what) when you know it
    - `--due` → `due`

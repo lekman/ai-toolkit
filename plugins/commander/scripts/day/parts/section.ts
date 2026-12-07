@@ -2,6 +2,7 @@
 import type { Tab } from "./tabs.ts";
 
 import { esc } from "../html.ts";
+import { css } from "./css.ts";
 
 /**
  * One section, shown under the tab it belongs to.
@@ -35,3 +36,22 @@ export function section(
  */
 export const notes = (lines: readonly string[] | undefined, cls = "note") =>
   (lines ?? []).map((line) => `<p class="${cls}">${esc(line)}</p>`).join("\n");
+
+/** A section and its lead line. */
+export const sectionStyles = css`
+  section {
+    padding: 72px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  section .lede {
+    color: var(--ink-2);
+    margin: 6px 0 28px;
+    max-width: 68ch;
+    font-size: 17px;
+  }
+  @media (max-width: 560px) {
+    section {
+      padding: 48px 0;
+    }
+  }
+`;

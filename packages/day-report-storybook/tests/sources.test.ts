@@ -28,7 +28,7 @@ const DAY = "../../../plugins/commander/scripts/day";
 describe("the Storybook's sources", () => {
   it("stories import only the frame helper, the parts and the fixtures, and hold no file or outside access", () => {
     const allowed =
-      /^(\.\/frame\.ts|@storybook\/html-vite|day-report-pages|\.\.\/(parts|fixtures)\/[\w-]+\.ts)$/;
+      /^(\.\/frame\.ts|@storybook\/html-vite|\.\.\/(parts|fixtures)\/[\w-]+\.ts)$/;
     for (const { name, text } of sources(join(day, "stories")))
       expect({ name, reasons: dataOnly(text, allowed) }).toEqual({
         name,
@@ -57,9 +57,17 @@ describe("the Storybook's sources", () => {
   // A story runs a part in the browser, so a part may reach nothing but
   // its data. From the modules that can read a real day it takes types only.
   it("parts read no file, and take only modules that read none", () => {
-    const pure = ["agenda", "charts", "html", "model"];
+    const pure = [
+      "agenda",
+      "charts",
+      "html",
+      "model",
+      "prs",
+      "render-agenda",
+      "render-prs",
+    ];
     const allowed = new RegExp(
-      `^(\\./[\\w-]+\\.ts|\\.\\./(${pure.join("|")}|io|prs|waiting|weather)\\.ts)$`,
+      `^(\\./[\\w-]+\\.ts|\\.\\./(${pure.join("|")}|io|waiting|weather)\\.ts)$`,
     );
     for (const { name, text } of sources(join(day, "parts"))) {
       expect({ name, reasons: dataOnly(text, allowed) }).toEqual({
@@ -67,7 +75,7 @@ describe("the Storybook's sources", () => {
         reasons: [],
       });
       for (const [, type, from] of text.matchAll(
-        /import\s+(type\s+)?[^;]*?\s+from\s+"\.\.\/((?:io|prs|waiting|weather)\.ts)"/g,
+        /import\s+(type\s+)?[^;]*?\s+from\s+"\.\.\/((?:io|waiting|weather)\.ts)"/g,
       ))
         expect(`${name}: ${from} ${type ? "type" : "run time"}`).toBe(
           `${name}: ${from} type`,

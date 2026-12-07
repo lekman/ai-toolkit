@@ -1,7 +1,7 @@
 /**
  * The finance charts, drawn as SVG from the numbers in Admin's pack. No
  * chart is a screenshot, so nothing from an accounts screen can reach the
- * page by accident. Colours come from page.css through classes.
+ * page by accident. Colours come from the styles in parts/finance.ts through classes.
  */
 const esc = (value: unknown) =>
   String(value ?? "")

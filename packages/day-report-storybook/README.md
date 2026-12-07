@@ -27,17 +27,16 @@ bun run build    # a static site in storybook-static/
 | Renderer     | `scripts/pages.system.ts`                            |
 | Storybook    | `.storybook/`                                        |
 
-`scripts/pages.system.ts` renders the fixtures with the functions the plugin runs,
-`renderBrief` and `renderEvening`, and writes the pages to
-`.generated/pages.json`. The `dev`, `build` and `typecheck` scripts run it
-first. Those functions read `page.css` from disk, so they run under Bun and
-not in the browser.
+A story of one part calls the part's function with a made-up day and shows
+the markup in a frame, under the head every day page has. The parts hold
+their own styles and read no file, so they run in the browser as they do in
+the plugin. A story therefore shows what the plugin serves.
 
-A story shows one of these pages in a frame, or one part of it. A part that
-has a function of its own in `parts/` is rendered by its story, which calls
-that function with a made-up day. The other parts are picked out of a
-rendered page by a CSS selector. Either way the frame takes its styles and its
-tab script from the rendered page, so a story shows what the plugin serves.
+A story of a whole page shows a file. `scripts/pages.system.ts` renders each
+made-up day with `renderBrief`, `renderEvening` and `renderIndex`, and writes
+the pages to `.generated/static/pages/`. The `dev`, `build` and `typecheck`
+scripts run it first. A whole page is a file because its tab script changes
+the address, which a frame filled from text does not allow.
 
 ## Published Copy
 
@@ -98,13 +97,11 @@ text by a pixel. The pictures are then replaced in the same way.
 
 ## Add a Story
 
-1. Add the variant to `days` in the plugin's `fixtures/variants.ts`, and to
-   `stories/pages.d.ts`, when the story needs different data.
-2. Add a `*.stories.ts` file beside the others. For a part in `parts/`, call
-   `part("<page>", <the part's function>(days.<page>.day))`. For any other
-   part, call `frame("<page>", "<selector>")`, or
-   `frame("<page>", { heading: "<words>" })` for a section, which is named by
-   the start of its heading.
+1. Add the variant to `days` in the plugin's `fixtures/variants.ts` when the
+   story needs different data.
+2. Add a `*.stories.ts` file beside the others that calls
+   `part(<the part's function>(days.<name>.day))`. For a whole page, call
+   `frame("<name>")`.
 3. Open the pull request. The picture check fails because the story has no
    saved picture. Save it from the artifact as described under Pictures.
 

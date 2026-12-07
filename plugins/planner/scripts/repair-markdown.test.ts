@@ -56,3 +56,51 @@ test("a second run changes nothing", () => {
   expect(once.fixes).toHaveLength(2);
   expect(repair(once.text, true)).toEqual({ fixes: [], text: once.text });
 });
+
+test.each([
+  [
+    "keeps a heading element",
+    "<h1>Title</h1> and <blockquote>",
+    "<h1>Title</h1> and <blockquote>",
+  ],
+  [
+    "keeps a code span of two backticks",
+    "see ``accounts/<id>/`` here",
+    "see ``accounts/<id>/`` here",
+  ],
+  [
+    "keeps a star between spaces",
+    "2 * 3 and api-test-*/x",
+    "2 * 3 and api-test-\\*/x",
+  ],
+  ["escapes tags that stand side by side", "<id><name>", "\\<id>\\<name>"],
+  [
+    "keeps emphasis inside a word next to a stray star",
+    "foo*bar*baz api-test-*/x",
+    "foo*bar*baz api-test-\\*/x",
+  ],
+])("%s", (_, input, expected) => {
+  expect(repairLine(input)).toBe(expected);
+  expect(repairLine(expected)).toBe(expected);
+});
+
+test("skips front matter in a file with CRLF line ends", () => {
+  const text = "---\r\ntitle: <x>\r\n---\r\nbody <id>\r";
+  expect(repair(text, false).text).toBe(
+    "---\r\ntitle: <x>\r\n---\r\nbody \\<id>\r",
+  );
+});
+
+test("a fence closes only on its own marker, at least as long", () => {
+  const text = "````md\n```\n<id>\n```\n````\n<id>\n~~~\n```\n<id>\n~~~";
+  expect(repair(text, false).text).toBe(
+    "````md\n```\n<id>\n```\n````\n\\<id>\n~~~\n```\n<id>\n~~~",
+  );
+});
+
+test("unquotes a whole run of stray items in one run", () => {
+  const log = "> - [ ] a\n> - [ ] b\n- [ ] c\n\n> - [ ] quoted alone";
+  const once = repair(log, true);
+  expect(once.text).toBe("- [ ] a\n- [ ] b\n- [ ] c\n\n> - [ ] quoted alone");
+  expect(repair(once.text, true).fixes).toEqual([]);
+});

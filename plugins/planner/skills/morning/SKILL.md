@@ -113,6 +113,11 @@ for the day structure, day notes and calendar lines.
      "$VAULT/Archive/Work Logs/<year>/<Month>.md" …
    ```
 
+   On a `--dry-run`, add `--dry-run` to this command. It then prints the
+   lines it would repair and writes nothing. A work log that does not exist
+   yet is skipped. A non-zero exit means a file changed while the repair
+   ran, and stops the run.
+
    It runs before the snapshot, so `check-moves.ts` compares repaired text
    with repaired text.
 

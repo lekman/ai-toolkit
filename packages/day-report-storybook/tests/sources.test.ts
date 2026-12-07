@@ -8,7 +8,12 @@ import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { dataOnly, pageProducer, pictureTaker } from "./policy.ts";
+import {
+  dataOnly,
+  pageProducer,
+  pictureComparer,
+  pictureTaker,
+} from "./policy.ts";
 
 const day = join(import.meta.dir, "../../../plugins/commander/scripts/day");
 const scripts = join(import.meta.dir, "../scripts");
@@ -53,17 +58,22 @@ describe("the Storybook's sources", () => {
       .map((s) => s.name)
       .sort();
     expect(names).toEqual([
+      "compare.system.ts",
+      "compare.ts",
       "pages.system.ts",
       "pictures.system.ts",
       "variants.ts",
     ]);
+    const rules: Record<string, (text: string) => string[]> = {
+      "compare.system.ts": pictureComparer,
+      // Arithmetic on pixels: no import and no file.
+      "compare.ts": (text) => dataOnly(text, /^$/),
+      "pictures.system.ts": pictureTaker,
+    };
     for (const { name, text } of sources(scripts))
       expect({
         name,
-        reasons:
-          name === "pictures.system.ts"
-            ? pictureTaker(text)
-            : pageProducer(text),
+        reasons: (rules[name] ?? pageProducer)(text),
       }).toEqual({ name, reasons: [] });
   });
 });
@@ -116,6 +126,11 @@ import { renderBrief } from "${DAY}/render.ts";`;
     expect(pictureTaker(`import { days } from "./variants.ts";`)).toEqual([
       "imports ./variants.ts",
     ]);
+    expect(
+      pictureComparer(
+        `import { briefDay } from "${DAY}/fixtures/brief-day.ts";`,
+      ),
+    ).toEqual([`imports ${DAY}/fixtures/brief-day.ts`]);
     expect(dataOnly(`import { readFileSync } from "node:fs";`, /^$/)).toContain(
       "reads or writes a file",
     );

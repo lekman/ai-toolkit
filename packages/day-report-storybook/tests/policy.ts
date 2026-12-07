@@ -105,3 +105,21 @@ export function pictureTaker(text: string): string[] {
       .map((i) => `imports ${i.from}`),
   ];
 }
+
+/**
+ * The script that compares pictures. It reads and writes pictures, and it
+ * may not take anything from the plugin or decide what a page holds.
+ * @param text The source.
+ * @returns The reasons it breaks the rule.
+ */
+export function pictureComparer(text: string): string[] {
+  return [
+    ...outside(text),
+    ...imports(text)
+      .filter(
+        (i) =>
+          !["node:fs", "node:path", "pngjs", "./compare.ts"].includes(i.from),
+      )
+      .map((i) => `imports ${i.from}`),
+  ];
+}

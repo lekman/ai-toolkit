@@ -5,17 +5,24 @@
  *
  *   bun run build && bun run pictures
  *
+ * With --out <folder> the pictures go to that folder, which is how
+ * compare.system.ts gets new pictures without replacing the saved ones.
+ *
  * It drives a Chrome that is already installed. Set CHROME_PATH when Chrome
  * is not in one of the usual places. The run fails when a story shows
  * nothing, so a story whose part no longer exists is found here.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import puppeteer from "puppeteer-core";
 
 const root = join(import.meta.dir, "..");
 const site = join(root, "storybook-static");
-const out = join(root, "pictures");
+const outAt = process.argv.indexOf("--out");
+const out =
+  outAt > 0 && process.argv[outAt + 1]
+    ? resolve(process.argv[outAt + 1]!)
+    : join(root, "pictures");
 
 const chrome = [
   process.env.CHROME_PATH,

@@ -7,27 +7,32 @@
  *   bun src/auth.ts finish     poll for the token after the code is entered;
  *                              caches tokens (0600) and verifies calendar access
  *   bun src/auth.ts calendars  list calendar names (verifies auth end to end)
+ *
+ * Add `--account <name>` (or set CALENDAR_ACCOUNT) for a named account in
+ * another tenant; without it, the default account is used.
  */
 import { existsSync, unlinkSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 
 import {
+  accountName,
   AuthError,
   graph,
   loadConfig,
+  pendingPath,
   readJson,
   SCOPE,
-  TOKEN_PATH,
   type TokenCache,
+  tokenPath,
   tokenUrl,
   writePrivate,
 } from "./client";
 
-const PENDING_PATH = join(homedir(), ".claude", "calendar-devicecode.json");
+const ACCOUNT = accountName();
+const PENDING_PATH = pendingPath(ACCOUNT);
+const TOKEN_PATH = tokenPath(ACCOUNT);
 
 async function start(): Promise<void> {
-  const { tenant, clientId } = loadConfig();
+  const { tenant, clientId } = loadConfig(ACCOUNT);
   const res = await fetch(
     `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/devicecode`,
     {
@@ -57,7 +62,7 @@ async function start(): Promise<void> {
 }
 
 async function finish(): Promise<void> {
-  const { tenant, clientId } = loadConfig();
+  const { tenant, clientId } = loadConfig(ACCOUNT);
   if (!existsSync(PENDING_PATH)) {
     console.error("No pending device code — run `start` first.");
     process.exit(1);
@@ -91,7 +96,11 @@ async function finish(): Promise<void> {
       } satisfies TokenCache);
       unlinkSync(PENDING_PATH);
       // /me needs User.Read, which we don't request — verify with the scope we have.
-      const cals = await graph<{ value: unknown[] }>("/me/calendars");
+      const cals = await graph<{ value: unknown[] }>(
+        "/me/calendars",
+        undefined,
+        ACCOUNT,
+      );
       console.log(
         `Signed in — ${cals.value.length} calendars visible. Token cached at ${TOKEN_PATH}`,
       );
@@ -109,6 +118,8 @@ async function finish(): Promise<void> {
 async function calendars(): Promise<void> {
   const data = await graph<{ value: Array<{ name: string; id: string }> }>(
     "/me/calendars",
+    undefined,
+    ACCOUNT,
   );
   for (const c of data.value) console.log(`${c.name}\t${c.id}`);
 }
@@ -119,7 +130,9 @@ try {
   else if (command === "finish") await finish();
   else if (command === "calendars") await calendars();
   else {
-    console.error("Usage: bun src/auth.ts <start|finish|calendars>");
+    console.error(
+      "Usage: bun src/auth.ts <start|finish|calendars> [--account <name>]",
+    );
     process.exit(1);
   }
 } catch (error) {

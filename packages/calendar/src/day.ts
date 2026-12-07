@@ -2,7 +2,7 @@
 /**
  * Day view over the configured O365 calendars.
  *
- *   bun src/day.ts --date 2026-08-10
+ *   bun src/day.ts --date 2026-08-10 [--account <name>]
  *
  * Output sections, in order:
  *   Meetings  — main-calendar events WITH attendees (times, title)
@@ -14,7 +14,7 @@
  * Graph expands recurrences server-side via calendarView, so recurring
  * admin tasks need no RRULE handling here.
  */
-import { AuthError, graph, loadConfig } from "./client";
+import { accountName, AuthError, graph, loadConfig } from "./client";
 
 interface GraphEvent {
   subject: string;
@@ -41,12 +41,14 @@ if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
 }
 
 try {
-  const config = loadConfig();
+  const account = accountName();
+  const config = loadConfig(account);
   const timezone = config.timezone ?? "Europe/London";
 
   const all = await graph<{ value: Array<{ name: string; id: string }> }>(
     "/me/calendars",
     timezone,
+    account,
   );
   const byName = new Map(all.value.map((c) => [c.name, c.id]));
 
@@ -68,7 +70,7 @@ try {
       `/me/calendars/${id}/calendarView` +
       `?startDateTime=${date}T00:00:00&endDateTime=${date}T23:59:59` +
       `&$select=subject,start,end,attendees,isAllDay,body&$top=50&$orderby=start/dateTime`;
-    const page = await graph<{ value: GraphEvent[] }>(path, timezone);
+    const page = await graph<{ value: GraphEvent[] }>(path, timezone, account);
 
     for (const event of page.value) {
       if (cal.kind === "admin") admin.push({ calendar: cal.name, event });

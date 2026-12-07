@@ -4,11 +4,20 @@
 # Creates (or reuses) a public-client app with delegated Calendars.Read,
 # then writes tenant + client id to ~/.claude/calendar.json. Safe to re-run.
 #
+# Without ACCOUNT, the ids go to the top level, the default account. With
+# ACCOUNT=<name>, they go to .accounts[name], for a second tenant:
+#   az login --tenant <tenant-domain> && ACCOUNT=globex ./scripts/setup-entra.sh
+#
 # Requires: az login with rights to create app registrations in the tenant.
 set -euo pipefail
 
 APP_NAME="${APP_NAME:-ai-toolkit-calendar}"
 CONFIG="$HOME/.claude/calendar.json"
+ACCOUNT="${ACCOUNT:-}"
+if [ -n "$ACCOUNT" ] && ! [[ $ACCOUNT =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  echo "ACCOUNT must be lower case letters, digits and hyphens" >&2
+  exit 1
+fi
 
 GRAPH_API="00000003-0000-0000-c000-000000000000"
 CALENDARS_READ_SCOPE="465a38f9-76ea-45b9-9f34-9e8b0d4b0b42" # delegated Calendars.Read
@@ -45,14 +54,17 @@ az ad app permission admin-consent --id "$APP_ID" 2>/dev/null ||
 
 # Merge into config without clobbering an existing calendars list.
 mkdir -p "$(dirname "$CONFIG")"
-if [ -f "$CONFIG" ]; then
-  jq --arg t "$TENANT" --arg c "$APP_ID" '. + {tenant: $t, clientId: $c}' "$CONFIG" >"$CONFIG.tmp"
+[ -f "$CONFIG" ] || echo '{"calendars": []}' >"$CONFIG"
+if [ -n "$ACCOUNT" ]; then
+  jq --arg a "$ACCOUNT" --arg t "$TENANT" --arg c "$APP_ID" \
+    '.accounts[$a] = ((.accounts[$a] // {}) + {tenant: $t, clientId: $c})' "$CONFIG" >"$CONFIG.tmp"
 else
-  jq -n --arg t "$TENANT" --arg c "$APP_ID" '{tenant: $t, clientId: $c, calendars: []}' >"$CONFIG.tmp"
+  jq --arg t "$TENANT" --arg c "$APP_ID" '. + {tenant: $t, clientId: $c}' "$CONFIG" >"$CONFIG.tmp"
 fi
 mv "$CONFIG.tmp" "$CONFIG"
 chmod 600 "$CONFIG"
 
 echo ""
 echo "Done. Client ID: $APP_ID"
-echo "Config written to $CONFIG"
+echo "Config written to $CONFIG${ACCOUNT:+ (account $ACCOUNT)}"
+echo "Sign in: bun src/auth.ts start${ACCOUNT:+ --account $ACCOUNT}, then finish${ACCOUNT:+ --account $ACCOUNT}"

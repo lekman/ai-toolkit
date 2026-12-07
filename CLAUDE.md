@@ -14,9 +14,10 @@ Top level is flat and grouped by how each thing is consumed:
   your own machine; `context/`: keep each session's context window small;
   `engineering/`: specifications, mechanical checks, prototypes, short
   sessions, agent code review and skill feedback for production work with agents; `observability/`: see what the agent does and get notified
-  (notifications now, progress and access visibility to come); and `graphs/`:
+  (notifications now, progress and access visibility to come); `graphs/`:
   build a structural graph of a repository, and where to run the analysis
-  given that it reads every file and fans out across the repo.
+  given that it reads every file and fans out across the repo; and `herdr/`:
+  run Claude Code sessions in Herdr terminals across several machines.
 - `docs/`: cross-cutting concepts that span practices (e.g. hard vs soft controls).
 - `plugins/`: Claude Code plugins.
 - `skills/`: Claude Code skills.

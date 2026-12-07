@@ -100,10 +100,15 @@ starts with Remote Control on, so the Claude app shows it as well.
 The same from a terminal:
 
 ```sh
-hc run --on server --bg --name fix --cwd ~/Repo/acme-platform zsh -lic 'claude "Fix the failing test in x.ts"'
+hc run --on server --bg --name fix --cwd /Users/you/Repo/acme-platform zsh -li
+hc send server/fix 'claude "Fix the failing test in x.ts"'
 ```
 
-Use the login shell (`zsh -lic`). On macOS, launchd starts herdr-core with only
+Give `--cwd` as a full path that exists on the other machine; a `~` would be
+expanded on this one. Start an interactive login shell (`zsh -li`) and type
+the command into it, for two reasons. When Claude Code exits, the shell is
+still there, so the session can be restarted in the same terminal. And the
+login shell sets the path. On macOS, launchd starts herdr-core with only
 `/usr/bin:/bin:/usr/sbin:/sbin` on the path, so a program that `hc run` starts
 directly does not find `claude` or `bun`. A line in `~/.zshenv` does not help,
 because launchd reads no shell files. An agent started from `+` runs in your
@@ -129,8 +134,13 @@ credentials, and you always know where to look for it.
 
 Restart with a script, not the app's resume option. The app's resume drops
 `--remote-control` and `--name`. I saw this on 29 November 2026. The
-[commander](../../plugins/commander/README.md) plugin's `restart` and
-`restore` skills do it this way.
+[commander](../../plugins/commander/README.md) plugin's `restart` skill
+does it this way. `/commander:restart idle` restarts only the sessions that
+are not working, and leaves busy ones alone. Plain `/commander:restart`
+restarts the sessions on the machine's keep list and stops every other
+session in a Herdr terminal without starting it again, busy or not, so it
+can stop work in progress. Its `restore` skill is for a different moment: it
+brings back the sessions that were running before the computer restarted.
 
 ![Restart workflow](herdr-restart.svg)
 
@@ -139,7 +149,8 @@ Restart with a script, not the app's resume option. The app's resume drops
 
 1. **Ask.** The person runs `/commander:restart idle`.
 2. **Plan.** The agent lists the sessions. It leaves busy sessions and
-   sessions outside Herdr, such as Claude Desktop, running.
+   sessions outside Herdr, such as Claude Desktop, running. This holds
+   for `idle`; without it, see the warning above.
 3. **Exit.** The scripts close each idle session and wait for the command
    line.
 4. **Resume.** In the same window and folder, they start the same
@@ -155,7 +166,9 @@ In detail, for each idle session the scripts:
 2. In the same terminal, start the same conversation with
    `cd <folder> && claude <its arguments> --resume <id>`, adding
    `--name <name>` and `--remote-control <name>` when it had them. The
-   terminal stays, so the session stays in its Herdr space.
+   terminal stays, so the session stays in its Herdr space. This needs a
+   shell under Claude Code, as with `+` or `zsh -li` above. A session
+   started as `zsh -lic 'claude …'` ends its terminal when it exits.
 
 Do not resume a session whose transcript is more than a day old, because resuming rolls it back.
 Archive it, or start fresh with a handover.

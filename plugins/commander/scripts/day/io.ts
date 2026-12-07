@@ -27,19 +27,19 @@ import {
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 
-import type {
-  CapacityRow,
-  DayConfig,
-  Item,
-  Load,
-  Meeting,
-  Planned,
-  Standup,
-  Usual,
-} from "./model.ts";
-import type { PrData } from "./prs.ts";
-import type { Ask, Cluster, Decided } from "./waiting.ts";
-import type { Trip, TripWeather } from "./weather.ts";
+import type { DayFile } from "./contract.ts";
+import type { CapacityRow, DayConfig, Item } from "./model.ts";
+import type { Trip } from "./weather.ts";
+
+import { atVersion } from "./contract.ts";
+
+export type {
+  AdminAction,
+  BriefData,
+  DayFile,
+  WrapData,
+  WrapItem,
+} from "./contract.ts";
 
 export const home = () =>
   process.env.COMMANDER_HOME ?? join(homedir(), ".claude", "commander");
@@ -353,102 +353,6 @@ export function appendCapacity(row: CapacityRow, path = capacityPath()): void {
 
 // One day's file.
 
-/** One thing to act on in the accounts, such as an overdue invoice to chase. */
-export interface AdminAction {
-  what: string;
-  action: string;
-}
-
-export interface BriefData {
-  generatedAt: string;
-  /** What waited on the operator when the day's first brief ran, one row per ask. */
-  waiting?: Cluster[];
-  /** The same asks and those added since, each open or decided, as last read. */
-  asks?: Ask[];
-  /** The tasks of the order that are done, dropped or moved, by id, as last read. */
-  order?: Record<string, Decided>;
-  /** When `asks` and `order` were last read, as "HH:MM UTC". */
-  asksAt?: string;
-  load: Load;
-  usual: Usual | null;
-  planned: Planned[];
-  clients: {
-    clientId: string;
-    name: string;
-    items: number;
-    effort: number;
-    hours: number | null;
-  }[];
-  meetings: Meeting[];
-  meetingHours: number;
-  /** A colour for each calendar name in the agenda. */
-  calendarColours?: Record<string, string>;
-  /** The operator's pull requests, as GitHub had them when the brief ran. */
-  prs?: PrData;
-  /** Trips in the next four weeks, with weather. */
-  travel?: TripWeather[];
-  /** What the operator must act on in the accounts, one line each. No figures beyond these. */
-  adminActions?: AdminAction[];
-  /** Past working days a catch-up wrap closed before this brief. */
-  caughtUp: string[];
-  /** What the scripts could not read, each in one line. */
-  warnings: string[];
-  /** Written by the model: one paragraph that sums up the day, for the top of the page. */
-  summary?: string;
-  /** Written by the model: what the numbers do not say. */
-  notes: string[];
-}
-
-export interface WrapItem {
-  id: string;
-  title: string;
-  clientId: string;
-  clientName: string;
-  value: number;
-  effortSize: number;
-}
-
-export interface WrapData {
-  generatedAt: string;
-  /** What waits on the operator, one row per ask. */
-  waiting?: Cluster[];
-  /** Asks that waited on the operator and were done today. */
-  waitingDone?: { title: string; clientId: string }[];
-  done: WrapItem[];
-  moved: (WrapItem & { from: string | null; to: string })[];
-  /** Open items another session holds, which the wrap left alone. */
-  held: (WrapItem & { claimedBy: string })[];
-  row: CapacityRow;
-  meetings: Meeting[];
-  /** The next working day's meetings, shown beside today's. */
-  nextDay?: { date: string; meetings: Meeting[] };
-  /** A colour for each calendar name in the agenda. */
-  calendarColours?: Record<string, string>;
-  /** The operator's pull requests, as GitHub had them when the wrap ran. */
-  prs?: PrData;
-  promiseKept: Standup["promiseKept"] | null;
-  /** Trips in the next four weeks, with weather. */
-  travel?: TripWeather[];
-  /** Admin's finance pack as it came, or null when none was found. */
-  admin: Record<string, unknown> | null;
-  warnings: string[];
-  /** Written by the model: one paragraph that sums up the day, for the top of the page. */
-  summary?: string;
-  /** Written by the model. */
-  notes: string[];
-  /** Written by the model: what to prepare for the next working day. */
-  tomorrow: string[];
-}
-
-export interface DayFile {
-  date: string;
-  brief?: BriefData;
-  wrap?: WrapData;
-  standup?: Standup;
-  /** The share link of each page, by page name. */
-  links?: Record<string, string>;
-}
-
 export const dayPath = (date: string, root = home()) =>
   join(root, "days", `${date}.json`);
 
@@ -460,11 +364,11 @@ export function readDay(date: string, root = home()): DayFile {
     : { date };
 }
 
-/** Write a day's file and give its path. */
+/** Write a day's file, at the contract's current version, and give its path. */
 export function writeDay(day: DayFile, root = home()): string {
   const path = dayPath(day.date, root);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify(day, null, 2) + "\n");
+  writeFileSync(path, JSON.stringify(atVersion(day), null, 2) + "\n");
   return path;
 }
 

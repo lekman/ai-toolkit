@@ -558,7 +558,7 @@ export type Virtue = "wisdom" | "justice" | "courage" | "temperance";
 export type Kept = "Yes" | "No" | "Partial" | "Unclear";
 
 /** One commitment, tied to a task when it was drafted from one. */
-export interface Promise {
+export interface StandupPromise {
   text: string;
   taskId?: string;
 }
@@ -571,7 +571,7 @@ export interface Standup {
   promiseKept: { answer: Kept | "No promise"; evidence: string };
   impediment: string;
   coordination: string;
-  promises: Promise[];
+  promises: StandupPromise[];
   /** False until the operator confirms or edits the draft. */
   confirmed: boolean;
 }
@@ -582,7 +582,7 @@ export interface Standup {
  * be judged by rule, so the answer is Unclear and the model decides.
  */
 export function promiseKept(
-  promises: readonly Promise[] | undefined,
+  promises: readonly StandupPromise[] | undefined,
   doneIds: ReadonlySet<string>,
   confirmed: boolean,
 ): Standup["promiseKept"] {
@@ -620,7 +620,7 @@ export function draftStandup(input: {
   verdict: Verdict;
   homeClientId?: string;
   yesterdayDone: readonly { title: string; value: number }[];
-  yesterdayPromises?: readonly Promise[];
+  yesterdayPromises?: readonly StandupPromise[];
   yesterdayConfirmed?: boolean;
   doneIds: ReadonlySet<string>;
   meetingHours: number;

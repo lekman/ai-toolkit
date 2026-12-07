@@ -53,6 +53,11 @@ through these sources.
 picture on every pull request, in the job "Lint, typecheck, test, build". A
 change that should not alter the look is thereby shown not to.
 
+The CI workflow runs only for a pull request that targets `main`. A stacked
+pull request that targets another branch gets no picture check and no
+artifact until it is pointed at `main`, which GitHub does when the pull
+request below it merges.
+
 Two pictures are the same when at most 0.05% of their pixels differ. A pixel
 differs when one of its colour channels moved by more than 32 of 255, which
 lets small shifts on the edges of letters pass. A picture of another size

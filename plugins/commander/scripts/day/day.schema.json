@@ -1,0 +1,1121 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/lekman/ai-toolkit/blob/main/plugins/commander/scripts/day/day.schema.json",
+  "title": "Day file",
+  "description": "One day of the commander plugin: the morning brief, the evening wrap and the stand-up. Contract version 1.",
+  "x-version": 1,
+  "x-private": [
+    "/brief/adminActions",
+    "/wrap/admin",
+    "/wrap/summary",
+    "/links"
+  ],
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "description": "The contract's version. A file written before versions has none, and is version 1.",
+      "const": 1
+    },
+    "date": {
+      "type": "string",
+      "description": "The day, as YYYY-MM-DD.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "brief": {
+      "$ref": "#/definitions/BriefData"
+    },
+    "wrap": {
+      "$ref": "#/definitions/WrapData"
+    },
+    "standup": {
+      "$ref": "#/definitions/Standup"
+    },
+    "links": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Private. The share link of each page, by page name. The pages show the money."
+    }
+  },
+  "required": ["date"],
+  "definitions": {
+    "BriefData": {
+      "type": "object",
+      "properties": {
+        "generatedAt": {
+          "type": "string"
+        },
+        "waiting": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Cluster"
+          },
+          "description": "What waited on the operator when the day's first brief ran, one row per ask."
+        },
+        "asks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Ask"
+          },
+          "description": "The same asks and those added since, each open or decided, as last read."
+        },
+        "order": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Decided"
+          },
+          "description": "The tasks of the order that are done, dropped or moved, by id, as last read."
+        },
+        "asksAt": {
+          "type": "string",
+          "description": "When `asks` and `order` were last read, as \"HH:MM UTC\"."
+        },
+        "load": {
+          "$ref": "#/definitions/Load"
+        },
+        "usual": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Usual"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "planned": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Planned"
+          }
+        },
+        "clients": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "clientId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "items": {
+                "type": "number"
+              },
+              "effort": {
+                "type": "number"
+              },
+              "hours": {
+                "type": ["number", "null"]
+              }
+            },
+            "required": ["clientId", "name", "items", "effort", "hours"]
+          }
+        },
+        "meetings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Meeting"
+          }
+        },
+        "meetingHours": {
+          "type": "number"
+        },
+        "calendarColours": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A colour for each calendar name in the agenda."
+        },
+        "prs": {
+          "$ref": "#/definitions/PrData",
+          "description": "The operator's pull requests, as GitHub had them when the brief ran."
+        },
+        "travel": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TripWeather"
+          },
+          "description": "Trips in the next four weeks, with weather."
+        },
+        "adminActions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AdminAction"
+          },
+          "description": "Private. What the operator must act on in the accounts, one line each. No figures beyond these."
+        },
+        "caughtUp": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Past working days a catch-up wrap closed before this brief."
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What the scripts could not read, each in one line."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Private. Written by the model: one paragraph that sums up the day, with the money in short."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Written by the model: what the numbers do not say."
+        }
+      },
+      "required": [
+        "generatedAt",
+        "load",
+        "usual",
+        "planned",
+        "clients",
+        "meetings",
+        "meetingHours",
+        "caughtUp",
+        "warnings",
+        "notes"
+      ]
+    },
+    "Cluster": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The oldest task's title."
+        },
+        "clientIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "since": {
+          "type": "string"
+        },
+        "raisedBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "title",
+        "clientIds",
+        "since",
+        "raisedBy",
+        "blocking",
+        "ids"
+      ],
+      "description": "Asks that are the same, shown as one row."
+    },
+    "Ask": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The oldest task's title."
+        },
+        "clientIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "since": {
+          "type": "string"
+        },
+        "raisedBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "$ref": "#/definitions/AskStatus"
+        },
+        "movedTo": {
+          "type": "string"
+        },
+        "comment": {
+          "type": "string"
+        },
+        "added": {
+          "type": "boolean",
+          "description": "True when the ask was added after the brief ran."
+        }
+      },
+      "required": [
+        "blocking",
+        "clientIds",
+        "ids",
+        "raisedBy",
+        "since",
+        "status",
+        "title"
+      ],
+      "description": "One row of the Decide table: an ask, where it stands and what was said about it."
+    },
+    "AskStatus": {
+      "type": "string",
+      "enum": ["open", "done", "dropped", "moved", "unblocked"],
+      "description": "Where an ask stands: still open, or decided in one of four ways."
+    },
+    "Decided": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["done", "dropped", "moved", "unblocked"],
+          "description": "Where an ask stands: still open, or decided in one of four ways."
+        },
+        "movedTo": {
+          "type": "string"
+        },
+        "comment": {
+          "type": "string"
+        }
+      },
+      "required": ["status"],
+      "description": "Where a task of the day's order stands once it is done, dropped or moved."
+    },
+    "Load": {
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "$ref": "#/definitions/Verdict"
+        },
+        "planned": {
+          "type": "number",
+          "description": "Effort points planned for the day."
+        },
+        "capacity": {
+          "type": ["number", "null"],
+          "description": "Effort points a usual day of this weekday closes, scaled for meetings."
+        },
+        "ratio": {
+          "type": ["number", "null"],
+          "description": "planned / capacity."
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": ["verdict", "planned", "capacity", "ratio", "reason"]
+    },
+    "Verdict": {
+      "type": "string",
+      "enum": ["overloaded", "full", "room", "unknown"]
+    },
+    "Usual": {
+      "type": "object",
+      "properties": {
+        "basis": {
+          "type": "string",
+          "enum": ["weekday", "all days"]
+        },
+        "days": {
+          "type": "number"
+        },
+        "done": {
+          "type": "number"
+        },
+        "valuePoints": {
+          "type": "number"
+        },
+        "effortSum": {
+          "type": "number"
+        },
+        "meetingHours": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "basis",
+        "days",
+        "done",
+        "valuePoints",
+        "effortSum",
+        "meetingHours"
+      ],
+      "description": "What a usual day holds, and which days that was measured from."
+    },
+    "Planned": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "clientId": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "businessValue": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BusinessValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Effort"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Priority"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "urgency": {
+          "type": ["string", "null"],
+          "enum": ["now", "soon", "none", null]
+        },
+        "scheduledFor": {
+          "type": ["string", "null"]
+        },
+        "claimedBy": {
+          "type": ["string", "null"]
+        },
+        "blocked": {
+          "type": ["boolean", "null"]
+        },
+        "trackerKey": {
+          "type": ["string", "null"]
+        },
+        "kind": {
+          "type": ["string", "null"],
+          "enum": ["work", "admin", "research", null],
+          "description": "No kind means work. Research keeps the day the owner gave it."
+        },
+        "value": {
+          "type": "number"
+        },
+        "effortSize": {
+          "type": "number"
+        },
+        "ratio": {
+          "type": "number",
+          "description": "Value for each point of effort: quick, valuable work scores highest."
+        },
+        "base": {
+          "$ref": "#/definitions/Priority"
+        },
+        "sized": {
+          "type": "boolean",
+          "description": "False when value or effort is missing, so the stored priority was used."
+        },
+        "position": {
+          "type": "number"
+        },
+        "moveTo": {
+          "type": ["string", "null"],
+          "description": "The day it should move to, or null to keep it today."
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "base",
+        "clientId",
+        "effortSize",
+        "id",
+        "moveTo",
+        "position",
+        "ratio",
+        "sized",
+        "state",
+        "title",
+        "value",
+        "why"
+      ],
+      "description": "An item that the plan keeps today, or moves to another day."
+    },
+    "BusinessValue": {
+      "type": "string",
+      "enum": ["negative", "none", "low", "medium", "high", "veryHigh"],
+      "description": "The rules behind /commander:brief and /commander:wrap, with no file or network access: how work is scored and ordered, what a usual day holds, whether a day is overloaded, what moves to which day, and how the stand-up is drafted and checked. The scripts beside this file collect the data and render the page; the model only writes notes and decides the cases these rules mark as unclear."
+    },
+    "Effort": {
+      "type": "string",
+      "enum": ["XS", "S", "M", "L", "XL"]
+    },
+    "Priority": {
+      "type": "string",
+      "enum": ["high", "normal", "low"]
+    },
+    "Meeting": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": ["string", "null"],
+          "description": "\"13:00\", or null for an all-day event."
+        },
+        "end": {
+          "type": ["string", "null"]
+        },
+        "title": {
+          "type": "string"
+        },
+        "calendar": {
+          "type": "string"
+        },
+        "hours": {
+          "type": "number"
+        }
+      },
+      "required": ["start", "end", "title", "calendar", "hours"]
+    },
+    "PrData": {
+      "type": "object",
+      "properties": {
+        "open": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Pr"
+          }
+        },
+        "asked": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Asked"
+          }
+        },
+        "merged": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Merged"
+          }
+        },
+        "clientOrder": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Client names in the order their cards are shown. A name left out comes after these."
+        }
+      },
+      "required": ["open", "asked", "merged", "clientOrder"],
+      "description": "What a day's file keeps about pull requests."
+    },
+    "Pr": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "description": "\"owner/name\"."
+        },
+        "number": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "client": {
+          "type": "string",
+          "description": "The client's name, or the repository's owner when no client is set for it."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "When it was opened, as GitHub gives it."
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "review": {
+          "type": "string",
+          "description": "GitHub's review decision: \"APPROVED\", \"REVIEW_REQUIRED\", \"CHANGES_REQUESTED\" or \"\"."
+        },
+        "merge": {
+          "type": "string",
+          "description": "GitHub's merge state: \"CLEAN\", \"BLOCKED\", \"BEHIND\", \"DIRTY\", \"UNSTABLE\" or \"UNKNOWN\"."
+        },
+        "failing": {
+          "type": "boolean",
+          "description": "A check failed."
+        },
+        "pending": {
+          "type": "boolean",
+          "description": "A check still runs."
+        },
+        "reviewers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Who was asked to review."
+        },
+        "base": {
+          "type": "string",
+          "description": "The branch it merges into."
+        },
+        "head": {
+          "type": "string",
+          "description": "Its own branch."
+        }
+      },
+      "required": [
+        "repo",
+        "number",
+        "title",
+        "url",
+        "client",
+        "createdAt",
+        "draft",
+        "review",
+        "merge",
+        "failing",
+        "pending",
+        "reviewers",
+        "base",
+        "head"
+      ],
+      "description": "One open pull request the operator wrote."
+    },
+    "Asked": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "number": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "client": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        }
+      },
+      "required": ["repo", "number", "title", "url", "client", "author"],
+      "description": "A pull request by someone else that asks the operator for a review."
+    },
+    "Merged": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "number": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "client": {
+          "type": "string"
+        }
+      },
+      "required": ["repo", "number", "title", "url", "client"],
+      "description": "A pull request of the operator's that merged on the day."
+    },
+    "TripWeather": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string",
+          "description": "First and last day, YYYY-MM-DD."
+        },
+        "to": {
+          "type": "string"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": ["label", "text"]
+          },
+          "description": "Rows such as { label: \"Out\", text: \"Mon 28 Dec, 12:25 from Luton\" }."
+        },
+        "weather": {
+          "type": ["string", "null"],
+          "description": "One sentence on the weather, or null when it could not be read."
+        }
+      },
+      "required": ["from", "name", "to", "weather"]
+    },
+    "AdminAction": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        }
+      },
+      "required": ["what", "action"],
+      "description": "One thing to act on in the accounts, such as an overdue invoice to chase."
+    },
+    "WrapData": {
+      "type": "object",
+      "properties": {
+        "generatedAt": {
+          "type": "string"
+        },
+        "waiting": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Cluster"
+          },
+          "description": "What waits on the operator, one row per ask."
+        },
+        "waitingDone": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "clientId": {
+                "type": "string"
+              }
+            },
+            "required": ["title", "clientId"]
+          },
+          "description": "Asks that waited on the operator and were done today."
+        },
+        "done": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WrapItem"
+          }
+        },
+        "moved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": ["string", "null"]
+              },
+              "to": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "clientId": {
+                "type": "string"
+              },
+              "clientName": {
+                "type": "string"
+              },
+              "value": {
+                "type": "number"
+              },
+              "effortSize": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "clientId",
+              "clientName",
+              "effortSize",
+              "from",
+              "id",
+              "title",
+              "to",
+              "value"
+            ]
+          }
+        },
+        "held": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "claimedBy": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "clientId": {
+                "type": "string"
+              },
+              "clientName": {
+                "type": "string"
+              },
+              "value": {
+                "type": "number"
+              },
+              "effortSize": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "claimedBy",
+              "clientId",
+              "clientName",
+              "effortSize",
+              "id",
+              "title",
+              "value"
+            ]
+          },
+          "description": "Open items another session holds, which the wrap left alone."
+        },
+        "row": {
+          "$ref": "#/definitions/CapacityRow"
+        },
+        "meetings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Meeting"
+          }
+        },
+        "nextDay": {
+          "type": "object",
+          "properties": {
+            "date": {
+              "type": "string"
+            },
+            "meetings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Meeting"
+              }
+            }
+          },
+          "required": ["date", "meetings"],
+          "description": "The next working day's meetings, shown beside today's."
+        },
+        "calendarColours": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A colour for each calendar name in the agenda."
+        },
+        "prs": {
+          "$ref": "#/definitions/PrData",
+          "description": "The operator's pull requests, as GitHub had them when the wrap ran."
+        },
+        "promiseKept": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "answer": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/definitions/Kept"
+                    },
+                    {
+                      "type": "string",
+                      "const": "No promise"
+                    }
+                  ]
+                },
+                "evidence": {
+                  "type": "string"
+                }
+              },
+              "required": ["answer", "evidence"]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "travel": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TripWeather"
+          },
+          "description": "Trips in the next four weeks, with weather."
+        },
+        "admin": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Private. Admin's finance pack as it came, or null when none was found."
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "summary": {
+          "type": "string",
+          "description": "Private. Written by the model: one paragraph that sums up the day, with the money in short."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Written by the model."
+        },
+        "tomorrow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Written by the model: what to prepare for the next working day."
+        }
+      },
+      "required": [
+        "generatedAt",
+        "done",
+        "moved",
+        "held",
+        "row",
+        "meetings",
+        "promiseKept",
+        "admin",
+        "warnings",
+        "notes",
+        "tomorrow"
+      ]
+    },
+    "WrapItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "clientId": {
+          "type": "string"
+        },
+        "clientName": {
+          "type": "string"
+        },
+        "value": {
+          "type": "number"
+        },
+        "effortSize": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "clientId",
+        "clientName",
+        "value",
+        "effortSize"
+      ]
+    },
+    "CapacityRow": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "weekday": {
+          "type": "number",
+          "description": "1 is Monday, 7 is Sunday."
+        },
+        "done": {
+          "type": "number"
+        },
+        "valuePoints": {
+          "type": "number"
+        },
+        "effortSum": {
+          "type": "number"
+        },
+        "hours": {
+          "type": "number"
+        },
+        "meetingHours": {
+          "type": "number"
+        },
+        "catchUp": {
+          "type": "boolean",
+          "description": "True for a row written later by a catch-up wrap."
+        }
+      },
+      "required": [
+        "date",
+        "weekday",
+        "done",
+        "valuePoints",
+        "effortSum",
+        "hours",
+        "meetingHours"
+      ],
+      "description": "One day's totals in the capacity log."
+    },
+    "Kept": {
+      "type": "string",
+      "enum": ["Yes", "No", "Partial", "Unclear"]
+    },
+    "Standup": {
+      "type": "object",
+      "properties": {
+        "yesterdaysGood": {
+          "type": "string"
+        },
+        "intention": {
+          "type": "string"
+        },
+        "virtue": {
+          "$ref": "#/definitions/Virtue"
+        },
+        "promiseKept": {
+          "type": "object",
+          "properties": {
+            "answer": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Kept"
+                },
+                {
+                  "type": "string",
+                  "const": "No promise"
+                }
+              ]
+            },
+            "evidence": {
+              "type": "string"
+            }
+          },
+          "required": ["answer", "evidence"]
+        },
+        "impediment": {
+          "type": "string"
+        },
+        "coordination": {
+          "type": "string"
+        },
+        "promises": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/StandupPromise"
+          }
+        },
+        "confirmed": {
+          "type": "boolean",
+          "description": "False until the operator confirms or edits the draft."
+        }
+      },
+      "required": [
+        "yesterdaysGood",
+        "intention",
+        "virtue",
+        "promiseKept",
+        "impediment",
+        "coordination",
+        "promises",
+        "confirmed"
+      ],
+      "description": "The stand-up stored with a day, in the stoic stand-up's five sections."
+    },
+    "Virtue": {
+      "type": "string",
+      "enum": ["wisdom", "justice", "courage", "temperance"]
+    },
+    "StandupPromise": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        }
+      },
+      "required": ["text"],
+      "description": "One commitment, tied to a task when it was drafted from one."
+    }
+  }
+}

@@ -32,8 +32,29 @@ describe("day.schema.json", () => {
     expect(committed["x-private"]).toEqual([
       "/brief/adminActions",
       "/wrap/admin",
+      "/wrap/summary",
+      "/links",
     ]);
-    expect([...PRIVATE_PARTS]).toEqual(["brief.adminActions", "wrap.admin"]);
+    expect([...PRIVATE_PARTS]).toEqual([
+      "brief.adminActions",
+      "wrap.admin",
+      "wrap.summary",
+      "links",
+    ]);
+  });
+
+  it("accepts no version and the current one, and no other", () => {
+    expect(errors({ date: "2026-03-12" })).toEqual([]);
+    expect(errors({ date: "2026-03-12", version: CONTRACT_VERSION })).toEqual(
+      [],
+    );
+    for (const version of [1.5, CONTRACT_VERSION + 1, "1"])
+      expect(errors({ date: "2026-03-12", version })).not.toEqual([]);
+  });
+
+  it("refuses a date that is not written as a day", () => {
+    for (const date of ["Thursday", "2026-3-12", "12/03/2026"])
+      expect(errors({ date })).not.toEqual([]);
   });
 
   it("accepts the made-up brief day and wrap day", () => {
@@ -54,7 +75,11 @@ describe("day.schema.json", () => {
 });
 
 describe("withoutPrivate", () => {
-  const day: DayFile = { ...briefDay, wrap: wrapDay.wrap };
+  const day: DayFile = {
+    ...briefDay,
+    links: { wrap: "https://example.test/archive/2026-03-12/wrap.html" },
+    wrap: { ...wrapDay.wrap!, summary: "A usual day. Cash stands at 9,876." },
+  };
 
   it("has money to leave out in the made-up days", () => {
     expect(day.brief!.adminActions!.length).toBeGreaterThan(0);
@@ -68,6 +93,12 @@ describe("withoutPrivate", () => {
     expect(open.version).toBe(CONTRACT_VERSION);
   });
 
+  it("leaves out the summary, which names money, and the links to the pages", () => {
+    const text = JSON.stringify(withoutPrivate(day));
+    expect(text).not.toContain("9,876");
+    expect(text).not.toContain("example.test");
+  });
+
   it("keeps everything else, and does not change the day it was given", () => {
     const before = structuredClone(day);
     const open = withoutPrivate(day);
@@ -75,8 +106,9 @@ describe("withoutPrivate", () => {
     expect(open).toEqual({
       ...day,
       brief: { ...day.brief!, adminActions: undefined },
+      links: undefined,
       version: CONTRACT_VERSION,
-      wrap: { ...day.wrap!, admin: null },
+      wrap: { ...day.wrap!, admin: null, summary: undefined },
     });
   });
 

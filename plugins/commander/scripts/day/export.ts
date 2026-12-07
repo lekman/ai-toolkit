@@ -7,25 +7,31 @@
  *   bun export.ts [--date YYYY-MM-DD] --private   the day as stored, money included
  *
  * The private parts are the Admin session's finance pack and account
- * actions. They are left out unless --private is given, so a tool that asks
- * for a day gets no money by default. The output follows contract.ts and
+ * actions, the wrap's summary, which names the money in short, and the links
+ * to the archived pages. They are left out unless --private is given, so a
+ * tool that asks for a day gets no money and no link to it by default. The output follows contract.ts and
  * day.schema.json, and always names the contract's version.
  *
- * Exit codes: 0 printed; 1 the day has no file, or the date is not a day.
+ * Exit codes: 0 printed; 1 the day has no file, the date is not a day, or
+ * the file is at another version of the contract.
  */
+import { existsSync } from "node:fs";
+
 import { atVersion, withoutPrivate } from "./contract.ts";
 import { checkedDay, dayPath, flag, readConfig, readDay } from "./io.ts";
 import { today } from "./model.ts";
 
 if (import.meta.main) {
   try {
+    const given = flag("date");
+    if (given === true) throw new Error("--date needs a day, as YYYY-MM-DD");
     const date =
-      typeof flag("date") === "string"
-        ? checkedDay(flag("date") as string)
+      typeof given === "string"
+        ? checkedDay(given)
         : today(readConfig().timezone);
-    const day = readDay(date);
-    if (!day.brief && !day.wrap && !day.standup)
+    if (!existsSync(dayPath(date)))
       throw new Error(`no day file at ${dayPath(date)}`);
+    const day = readDay(date);
     console.log(
       JSON.stringify(
         flag("private") === true ? atVersion(day) : withoutPrivate(day),

@@ -38,13 +38,18 @@ export function generate(): Record<string, unknown> {
     type: "DayFile",
   }).createSchema("DayFile") as Record<string, unknown>;
   const { $schema, ...rest } = made;
+  // The type says the version is a number. This schema describes one
+  // version, so a file that names another one does not pass. A file with no
+  // version is version 1 and still passes.
+  const properties = rest.properties as Record<string, Record<string, unknown>>;
+  properties.version = { ...properties.version, const: CONTRACT_VERSION };
   return {
     $schema,
     $id: "https://github.com/lekman/ai-toolkit/blob/main/plugins/commander/scripts/day/day.schema.json",
     title: "Day file",
     description: `One day of the commander plugin: the morning brief, the evening wrap and the stand-up. Contract version ${CONTRACT_VERSION}.`,
     "x-version": CONTRACT_VERSION,
-    // The parts that hold money, as JSON Pointers. export.ts leaves them out
+    // The parts that hold money or lead to it, as JSON Pointers. export.ts leaves them out
     // unless it is asked for them.
     "x-private": PRIVATE_PARTS.map((part) => `/${part.replaceAll(".", "/")}`),
     ...rest,

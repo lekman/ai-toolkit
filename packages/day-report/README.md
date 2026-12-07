@@ -33,16 +33,24 @@ Raise `CONTRACT_VERSION` in `contract.ts` when a field is removed, renamed or
 changes its meaning. A new optional field does not change the version, and
 the schema accepts fields it does not know for that reason.
 
+The schema accepts a file with no version or with the current one, and no
+other. `atVersion()` refuses a day stored at another version, so `writeDay`
+and the export command never put the current number on a day whose fields
+may have other names. The pull request that raises the version adds the code
+that brings a stored day forward.
+
 ## Private Parts
 
-Two parts of a day file hold money: `wrap.admin`, the Admin session's finance
-pack, and `brief.adminActions`, what to act on in the accounts. They are
-listed in `PRIVATE_PARTS` in `contract.ts` and under `x-private` in the
-schema, as JSON Pointers.
+Four parts of a day file are private. `wrap.admin`, the Admin session's
+finance pack, and `brief.adminActions`, what to act on in the accounts, hold
+money. `wrap.summary` names the money in short when Admin sent it. `links`
+leads to the archived pages, which show all of it. The four are listed in
+`PRIVATE_PARTS` in `contract.ts` and under `x-private` in the schema, as JSON
+Pointers.
 
 `withoutPrivate()` gives a day with the finance pack set to `null` and the
-account actions left out. The export command uses it unless `--private` is
-given:
+other three left out. The export command uses it unless `--private` is
+given. Run it from the root of the repository:
 
 ```sh
 bun plugins/commander/scripts/day/export.ts --date 2026-03-12

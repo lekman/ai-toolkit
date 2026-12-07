@@ -92,6 +92,30 @@ jobs:
       - name: Build all packages
         run: bun run build
 
+      # The day report's format must not change by accident. Each story of
+      # the Storybook built above is compared with its saved picture, which
+      # was made in this job with the Chromium the video plugin installs.
+      - name: Compare the day report's stories with their saved pictures
+        working-directory: packages/day-report-storybook
+        run: |
+          CHROME_PATH=$(find "$HOME/.cache/ms-playwright" -type f -name chrome | head -1)
+          test -n "$CHROME_PATH" || { echo "No Playwright Chromium found"; exit 1; }
+          export CHROME_PATH
+          bun run pictures:check
+
+      # The new pictures and the differences, to look at or to save as the
+      # new pictures. See packages/day-report-storybook/README.md.
+      - name: Keep the new pictures when they differ
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: day-report-pictures
+          path: |
+            packages/day-report-storybook/.generated/pictures
+            packages/day-report-storybook/.generated/picture-diff
+          if-no-files-found: ignore
+          retention-days: 14
+
   trunk:
     name: Trunk hold-the-line
     runs-on: ubuntu-latest

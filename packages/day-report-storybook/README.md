@@ -49,19 +49,49 @@ through these sources.
 
 ## Pictures
 
-`pictures/` holds one picture of every story. A later change to the format is
-compared with them, so a change that should not alter the look can be shown
-not to.
+`pictures/` holds one picture of every story. CI compares each story with its
+picture on every pull request, in the job "Lint, typecheck, test, build". A
+change that should not alter the look is thereby shown not to.
+
+The CI workflow runs only for a pull request that targets `main`. A stacked
+pull request that targets another branch gets no picture check and no
+artifact until it is pointed at `main`, which GitHub does when the pull
+request below it merges.
+
+Two pictures are the same when at most 0.05% of their pixels differ. A pixel
+differs when one of its colour channels moved by more than 32 of 255, which
+lets small shifts on the edges of letters pass. A picture of another size
+always fails. `scripts/compare.ts` holds both limits.
+
+The saved pictures were made in CI, on Linux. Text is drawn differently on
+macOS, so a comparison on a Mac with the saved pictures fails. To check a
+change on a Mac, compare with pictures of `main` made on the same Mac:
 
 ```sh
-bun run build && bun run pictures
+# In a checkout of main
+bun run build && bun run pictures -- --out /tmp/day-report-main
+# In the branch
+bun run build && bun run pictures:check -- --saved /tmp/day-report-main
 ```
 
-The script drives a Chrome that is already installed (set `CHROME_PATH` when
-it is somewhere unusual) and fails when a story shows nothing. Run it and
-commit the pictures whenever a story or a fixture changes. The pictures in
-the repository were made on macOS. Text is drawn a little differently on
-other systems, so a comparison needs a tolerance.
+The pages load their fonts from Google Fonts, so taking pictures needs the
+network. The script drives a Chrome that is already installed (set
+`CHROME_PATH` when it is somewhere unusual) and fails when a story shows
+nothing.
+
+### When the Look Changes on Purpose
+
+The check fails and the job keeps the new pictures and the differences as the
+artifact `day-report-pictures`. Look at them, then save the new pictures:
+
+```sh
+gh run download <run id> --name day-report-pictures --dir /tmp/day-report-new
+cp /tmp/day-report-new/pictures/*.png pictures/
+```
+
+Remove the picture of a story that no longer exists, and commit. A new
+version of Playwright in `plugins/video` brings a new Chromium, which can move
+text by a pixel. The pictures are then replaced in the same way.
 
 ## Add a Story
 
@@ -70,6 +100,7 @@ other systems, so a comparison needs a tolerance.
 2. Add a `*.stories.ts` file beside the others that calls
    `frame("<page>", "<selector>")`, or `frame("<page>", { heading: "<words>" })`
    for a section, which is named by the start of its heading.
-3. Run `bun run build && bun run pictures` and commit the new picture.
+3. Open the pull request. The picture check fails because the story has no
+   saved picture. Save it from the artifact as described under Pictures.
 
 Telemetry is off in `.storybook/main.ts`.

@@ -78,13 +78,22 @@ export function pendingPath(account?: string): string {
   );
 }
 
-/** The account named by `--account <name>`, else CALENDAR_ACCOUNT, else the default. */
+/**
+ * The account named by `--account <name>`, else CALENDAR_ACCOUNT, else the
+ * default. `--account` with no name is an error; it never falls back.
+ */
 export function accountName(
   argv: string[] = process.argv,
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
   const i = argv.indexOf("--account");
-  const name = (i > -1 ? argv[i + 1] : undefined) ?? env.CALENDAR_ACCOUNT;
+  if (i > -1) {
+    const value = argv[i + 1];
+    if (!value || value.startsWith("--")) {
+      throw new AuthError("--account needs a name, such as --account globex.");
+    }
+  }
+  const name = i > -1 ? argv[i + 1] : env.CALENDAR_ACCOUNT;
   if (!name) return undefined;
   if (!ACCOUNT_NAME.test(name)) {
     throw new AuthError(
@@ -203,4 +212,42 @@ export async function graph<T>(
     );
   }
   return (await res.json()) as T;
+}
+
+/** One page of a Graph collection. */
+export interface GraphPage<T> {
+  value: T[];
+  "@odata.nextLink"?: string;
+}
+
+/** Every item of a Graph collection, following `@odata.nextLink`. */
+export async function allPages<T>(
+  path: string,
+  get: (path: string) => Promise<GraphPage<T>>,
+): Promise<T[]> {
+  const out: T[] = [];
+  let next: string | undefined = path;
+  while (next) {
+    const page: GraphPage<T> = await get(next);
+    out.push(...page.value);
+    next = page["@odata.nextLink"];
+  }
+  return out;
+}
+
+/** The mailbox's calendars, every page of them. */
+export async function listCalendars(
+  timezone?: string,
+  account?: string,
+): Promise<Array<{ name: string; id: string }>> {
+  return allPages("/me/calendars", (p) =>
+    graph<GraphPage<{ name: string; id: string }>>(p, timezone, account),
+  );
+}
+
+/** True for a real YYYY-MM-DD date; 2026-02-30 is false. */
+export function isDate(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const d = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === text;
 }

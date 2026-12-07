@@ -16,7 +16,7 @@ import { existsSync, unlinkSync } from "node:fs";
 import {
   accountName,
   AuthError,
-  graph,
+  listCalendars,
   loadConfig,
   pendingPath,
   readJson,
@@ -96,13 +96,9 @@ async function finish(): Promise<void> {
       } satisfies TokenCache);
       unlinkSync(PENDING_PATH);
       // /me needs User.Read, which we don't request — verify with the scope we have.
-      const cals = await graph<{ value: unknown[] }>(
-        "/me/calendars",
-        undefined,
-        ACCOUNT,
-      );
+      const cals = await listCalendars(undefined, ACCOUNT);
       console.log(
-        `Signed in — ${cals.value.length} calendars visible. Token cached at ${TOKEN_PATH}`,
+        `Signed in — ${cals.length} calendars visible. Token cached at ${TOKEN_PATH}`,
       );
       return;
     }
@@ -116,12 +112,8 @@ async function finish(): Promise<void> {
 }
 
 async function calendars(): Promise<void> {
-  const data = await graph<{ value: Array<{ name: string; id: string }> }>(
-    "/me/calendars",
-    undefined,
-    ACCOUNT,
-  );
-  for (const c of data.value) console.log(`${c.name}\t${c.id}`);
+  const data = await listCalendars(undefined, ACCOUNT);
+  for (const c of data) console.log(`${c.name}\t${c.id}`);
 }
 
 try {

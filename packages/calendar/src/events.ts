@@ -13,7 +13,16 @@
  * when it has none. `--to` is inclusive. On a failure it prints the reason to
  * stderr and exits 1, so a caller never mistakes it for an empty calendar.
  */
-import { accountName, AuthError, graph, loadConfig } from "./client";
+import {
+  accountName,
+  allPages,
+  AuthError,
+  graph,
+  type GraphPage,
+  isDate,
+  listCalendars,
+  loadConfig,
+} from "./client";
 
 export interface GraphEvent {
   subject?: string;
@@ -32,8 +41,6 @@ export interface CalendarEvent {
   allDay: boolean;
   location: string | null;
 }
-
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Graph gives UTC times without a zone when asked for UTC; mark them as UTC. */
 function utc(dateTime: string): string {
@@ -72,21 +79,13 @@ function flag(argv: string[], name: string): string | undefined {
 }
 
 async function pages(path: string, account?: string): Promise<GraphEvent[]> {
-  const out: GraphEvent[] = [];
-  let next: string | undefined = path;
-  while (next) {
-    const page: { value: GraphEvent[]; "@odata.nextLink"?: string } =
-      await graph(next, "UTC", account);
-    out.push(...page.value);
-    next = page["@odata.nextLink"];
-  }
-  return out;
+  return allPages(path, (p) => graph<GraphPage<GraphEvent>>(p, "UTC", account));
 }
 
 async function main(argv: string[]): Promise<void> {
   const from = flag(argv, "--from") ?? "";
   const to = flag(argv, "--to") ?? "";
-  if (!DATE.test(from) || !DATE.test(to)) {
+  if (!isDate(from) || !isDate(to)) {
     console.error(
       "Usage: bun src/events.ts --from YYYY-MM-DD --to YYYY-MM-DD [--account <name>]",
     );
@@ -102,12 +101,8 @@ async function main(argv: string[]): Promise<void> {
   if (config.calendars.length === 0) {
     raw.push(...(await pages(`/me${range}`, account)));
   } else {
-    const all = await graph<{ value: Array<{ name: string; id: string }> }>(
-      "/me/calendars",
-      "UTC",
-      account,
-    );
-    const byName = new Map(all.value.map((c) => [c.name, c.id]));
+    const all = await listCalendars("UTC", account);
+    const byName = new Map(all.map((c) => [c.name, c.id]));
     for (const cal of config.calendars) {
       const id = byName.get(cal.name);
       if (!id)

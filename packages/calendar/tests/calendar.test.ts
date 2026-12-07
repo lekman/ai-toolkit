@@ -7,8 +7,11 @@ import { join } from "node:path";
 
 import {
   accountName,
+  allPages,
   AuthError,
   configPath,
+  type GraphPage,
+  isDate,
   loadConfig,
   pendingPath,
   tokenPath,
@@ -64,6 +67,56 @@ test("the account comes from --account, else CALENDAR_ACCOUNT, else none", () =>
   expect(() => accountName(["bun", "x.ts", "--account", "../etc"], {})).toThrow(
     AuthError,
   );
+});
+
+test("--account with no name fails, and never falls back to CALENDAR_ACCOUNT", () => {
+  const env = { CALENDAR_ACCOUNT: "acme" };
+  expect(() => accountName(["bun", "x.ts", "--account"], env)).toThrow(
+    /needs a name/,
+  );
+  expect(() =>
+    accountName(["bun", "x.ts", "--account", "--from", "2026-12-08"], env),
+  ).toThrow(/needs a name/);
+  expect(() => accountName(["bun", "x.ts", "--account", ""], env)).toThrow(
+    /needs a name/,
+  );
+});
+
+test("isDate accepts real dates and rejects impossible ones", () => {
+  expect(isDate("2026-12-08")).toBe(true);
+  expect(isDate("2028-02-29")).toBe(true);
+  expect(isDate("2026-02-30")).toBe(false);
+  expect(isDate("2026-02-29")).toBe(false);
+  expect(isDate("2026-13-01")).toBe(false);
+  expect(isDate("2026-12-8")).toBe(false);
+  expect(isDate("")).toBe(false);
+});
+
+test("allPages follows @odata.nextLink until the last page", async () => {
+  const served: Record<string, GraphPage<string>> = {
+    "/me/calendars": {
+      value: ["a", "b"],
+      "@odata.nextLink": "https://graph.example/page2",
+    },
+    "https://graph.example/page2": {
+      value: ["c"],
+      "@odata.nextLink": "https://graph.example/page3",
+    },
+    "https://graph.example/page3": { value: ["d"] },
+  };
+  const asked: string[] = [];
+  const got = await allPages("/me/calendars", async (p) => {
+    asked.push(p);
+    const page = served[p];
+    if (!page) throw new Error(`unexpected ${p}`);
+    return page;
+  });
+  expect(got).toEqual(["a", "b", "c", "d"]);
+  expect(asked).toEqual([
+    "/me/calendars",
+    "https://graph.example/page2",
+    "https://graph.example/page3",
+  ]);
 });
 
 test("the top level is the default account, as before", () => {

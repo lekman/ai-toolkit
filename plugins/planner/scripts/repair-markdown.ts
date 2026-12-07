@@ -14,7 +14,8 @@
  *      list into a quote. Its `"> "` prefix is removed. Work logs have no
  *      bands, so a quoted item there is always a leftover from the dashboard.
  *
- * Inline code (`...`) and link targets are never touched.
+ * Inline code (`...`), fenced code blocks, front matter and link targets
+ * are never touched. A second run on a repaired file changes nothing.
  *
  * Usage:
  *   bun repair-markdown.ts <file>...            # repair in place, print each fix
@@ -50,17 +51,22 @@ export function repairLine(line: string): string {
   parts = parts.map(([t, code]) => [
     code
       ? t
-      : t.replace(/(^|[^\\])<(\/?)([a-zA-Z][\w-]*)>/g, (all, pre, slash, name) =>
-          HTML_TAGS.has(name.toLowerCase()) ? all : `${pre}\\<${slash}${name}>`,
+      : t.replace(
+          /(^|[^\\])<(\/?)([a-zA-Z][\w-]*)>/g,
+          (all, pre, slash, name) =>
+            HTML_TAGS.has(name.toLowerCase())
+              ? all
+              : `${pre}\\<${slash}${name}>`,
         ),
     code,
   ]);
 
-  const singles = parts
-    .filter(([, code]) => !code)
-    .map(([t]) => t.replace(/\\\*/g, "").replace(/\*\*/g, ""))
-    .join("")
-    .split("*").length - 1;
+  const singles =
+    parts
+      .filter(([, code]) => !code)
+      .map(([t]) => t.replace(/\\\*/g, "").replace(/\*\*/g, ""))
+      .join("")
+      .split("*").length - 1;
   if (singles % 2 === 1) {
     parts = parts.map(([t, code]) => [
       code ? t : t.replace(/(?<=[\w-])\*(?=[\w/-])|(?<=-)\*(?=\s|$)/g, "\\*"),
@@ -75,15 +81,25 @@ const isItem = (l: string) => /^- \[[ x]\] /.test(l);
 const isQuotedItem = (l: string) => /^> - \[[ x]\] /.test(l);
 
 /** Repair a whole file. `workLog` turns on the stray-quote repair. */
-export function repair(text: string, workLog: boolean): { text: string; fixes: string[] } {
+export function repair(
+  text: string,
+  workLog: boolean,
+): { text: string; fixes: string[] } {
   const lines = text.split("\n");
   const fixes: string[] = [];
   let inFrontMatter = lines[0] === "---";
+  let inFence = false;
   for (let i = 0; i < lines.length; i++) {
     if (inFrontMatter) {
       if (i > 0 && lines[i] === "---") inFrontMatter = false;
       continue;
     }
+    // A fenced code block is shown as written, so it needs no repair.
+    if (/^\s*(```|~~~)/.test(lines[i] ?? "")) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
     let l = lines[i];
     if (
       workLog &&
@@ -112,5 +128,9 @@ if (import.meta.main) {
     total += fixes.length;
     if (!dry && text !== before) writeFileSync(f, text);
   }
-  console.log(total ? `${dry ? "Would repair" : "Repaired"} ${total} lines` : "Nothing to repair");
+  console.log(
+    total
+      ? `${dry ? "Would repair" : "Repaired"} ${total} lines`
+      : "Nothing to repair",
+  );
 }

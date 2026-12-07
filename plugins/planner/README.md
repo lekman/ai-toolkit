@@ -92,7 +92,10 @@ first, retrieval and calendars as supplements only.
   snapshot before the run ends; a failed check restores the snapshot. Its
   ranking (dates, then unblocking, then `🔴`/`🟡`) decides only which items
   move when a day overflows. It never reorders the items that stay. Every move
-  goes to `Planner/Log — <date>.md` in the vault.
+  goes to `Planner/Log — <date>.md` in the vault. Before it takes the
+  snapshot it runs `scripts/repair-markdown.ts`, which escapes a bare
+  `<name>` and a lone `*` inside a word so that Obsidian renders the line,
+  and changes no word.
 - `/planner:plan`: create or update the current repo's master-plan note in
   the Obsidian vault. State (backlog tables, status balls) lives only in the
   vault; repos keep detail pages. Client and tracker (Jira / GitHub / Monday /

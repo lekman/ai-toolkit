@@ -115,6 +115,7 @@ for the day structure, day notes and calendar lines.
 
    It runs before the snapshot, so `check-moves.ts` compares repaired text
    with repaired text.
+
 4. **Snapshot for the check.** Copy the dashboard and this month's and last
    month's work logs into `~/.claude/dashboard-snapshots/morning-<timestamp>/`,
    keeping their vault-relative paths. Call that `$BEFORE`. A work log that

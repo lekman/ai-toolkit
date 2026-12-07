@@ -56,6 +56,10 @@ export function configPath(): string {
   return join(claudeDir(), "calendar.json");
 }
 
+/** The default account's config and token files, for callers that predate accounts. */
+export const CONFIG_PATH = configPath();
+export const TOKEN_PATH = tokenPath();
+
 /** The token cache: today's file name for the default account, a suffix for a named one. */
 export function tokenPath(account?: string): string {
   return join(

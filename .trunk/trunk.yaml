@@ -39,6 +39,12 @@ lint:
       paths:
         - plugins/plugins-offload/scripts/offload.mjs
 
+    # A schema that packages/day-report writes from the plugin's types. A
+    # run of 'bun run schema' would undo any formatting.
+    - linters: [prettier]
+      paths:
+        - plugins/commander/scripts/day/day.schema.json
+
     # A third-party skill kept byte for byte as its author wrote it, so a
     # review of a later upstream commit is a plain diff. Formatting it here
     # would mix our changes into that diff.

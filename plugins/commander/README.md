@@ -354,6 +354,29 @@ connector. To add a calendar, publish it as an ICS address and add
 Both addresses let anyone who has them read the calendar. Keep them in
 `calendars.json` only, never in a repository or on a page.
 
+### The Day File Is a Contract
+
+Each day's brief, wrap and stand-up are stored in one file,
+`~/.claude/commander/days/<date>.json`. The two pages are drawn from it, and
+another tool may read it. Its shape is the contract in
+[scripts/day/contract.ts](scripts/day/contract.ts), and
+[scripts/day/day.schema.json](scripts/day/day.schema.json) is the same
+contract as a JSON Schema.
+
+- The file names the contract's version. The version goes up when a field is
+  removed, renamed or changes its meaning. A new optional field does not
+  change it, so a reader must accept fields it does not know.
+- Two parts hold money and are private: the wrap's finance pack
+  (`wrap.admin`) and the brief's account actions (`brief.adminActions`). The
+  schema lists them under `x-private`.
+- `bun scripts/day/export.ts --date <day>` prints a day without its private
+  parts. A tool that asks for a day therefore gets no money unless it adds
+  `--private`.
+
+The schema is made from the types by
+[packages/day-report](../../packages/day-report/README.md), where a test
+fails when the committed schema is out of date.
+
 ## Files
 
 - `~/.claude/commander/todo-tasks.log`: what the to-do recorder added,

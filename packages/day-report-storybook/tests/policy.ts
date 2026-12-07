@@ -62,7 +62,7 @@ export function pageProducer(text: string): string[] {
   const reasons = [...outside(text)];
   if (READS.test(text)) reasons.push("reads a file");
   for (const i of imports(text)) {
-    if (i.from === "node:path" || i.from === "./variants.ts") continue;
+    if (i.from === "node:path") continue;
     if (i.from === "node:fs") {
       const names = i.names
         .replace(/[{}\s]/g, "")

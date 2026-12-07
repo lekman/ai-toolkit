@@ -1,5 +1,5 @@
 /**
- * Render the days in scripts/variants.ts and write them where the stories
+ * Render the days in the plugin's fixtures/variants.ts and write them where the stories
  * read them:
  *
  *   .generated/pages.json           every page as text, for a story that shows one part
@@ -18,11 +18,14 @@ import { join } from "node:path";
 
 import { look } from "../../../plugins/commander/scripts/day/fixtures/shared.ts";
 import {
+  archive,
+  days,
+} from "../../../plugins/commander/scripts/day/fixtures/variants.ts";
+import {
   renderBrief,
   renderEvening,
   renderIndex,
 } from "../../../plugins/commander/scripts/day/render.ts";
-import { archive, days } from "./variants.ts";
 
 const out = join(import.meta.dir, "..", ".generated");
 const files = join(out, "static", "pages");

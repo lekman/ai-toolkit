@@ -26,8 +26,9 @@ const sources = (dir: string) =>
 const DAY = "../../../plugins/commander/scripts/day";
 
 describe("the Storybook's sources", () => {
-  it("stories import only the frame helper and hold no file or outside access", () => {
-    const allowed = /^(\.\/frame\.ts|@storybook\/html-vite|day-report-pages)$/;
+  it("stories import only the frame helper, the parts and the fixtures, and hold no file or outside access", () => {
+    const allowed =
+      /^(\.\/frame\.ts|@storybook\/html-vite|day-report-pages|\.\.\/(parts|fixtures)\/[\w-]+\.ts)$/;
     for (const { name, text } of sources(join(day, "stories")))
       expect({ name, reasons: dataOnly(text, allowed) }).toEqual({
         name,
@@ -53,6 +54,35 @@ describe("the Storybook's sources", () => {
     }
   });
 
+  // A story runs a part in the browser, so a part may reach nothing but
+  // its data. From the modules that can read a real day it takes types only.
+  it("parts read no file, and take only modules that read none", () => {
+    const pure = ["agenda", "charts", "html", "model"];
+    const allowed = new RegExp(
+      `^(\\./[\\w-]+\\.ts|\\.\\./(${pure.join("|")}|io|prs|waiting|weather)\\.ts)$`,
+    );
+    for (const { name, text } of sources(join(day, "parts"))) {
+      expect({ name, reasons: dataOnly(text, allowed) }).toEqual({
+        name,
+        reasons: [],
+      });
+      for (const [, type, from] of text.matchAll(
+        /import\s+(type\s+)?[^;]*?\s+from\s+"\.\.\/((?:io|prs|waiting|weather)\.ts)"/g,
+      ))
+        expect(`${name}: ${from} ${type ? "type" : "run time"}`).toBe(
+          `${name}: ${from} type`,
+        );
+    }
+    for (const name of pure)
+      expect({
+        name,
+        reasons: dataOnly(
+          readFileSync(join(day, `${name}.ts`), "utf8"),
+          new RegExp(`^\\./(${pure.join("|")})\\.ts$`),
+        ),
+      }).toEqual({ name, reasons: [] });
+  });
+
   it("the scripts that decide what a page holds read no file", () => {
     const names = sources(scripts)
       .map((s) => s.name)
@@ -62,7 +92,6 @@ describe("the Storybook's sources", () => {
       "compare.ts",
       "pages.system.ts",
       "pictures.system.ts",
-      "variants.ts",
     ]);
     const rules: Record<string, (text: string) => string[]> = {
       "compare.system.ts": pictureComparer,

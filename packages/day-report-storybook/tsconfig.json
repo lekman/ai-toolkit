@@ -14,7 +14,6 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "paths": {
-      "day-report-pages": ["./.generated/pages.json"],
       "@storybook/html-vite": [
         "./node_modules/@storybook/html-vite/dist/index.d.ts"
       ]

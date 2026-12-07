@@ -3,6 +3,7 @@ import type { DayFile } from "../io.ts";
 
 import { esc } from "../html.ts";
 import { longDate, shortDate } from "../model.ts";
+import { css } from "./css.ts";
 import { rows } from "./loose.ts";
 
 export interface Tile {
@@ -155,3 +156,89 @@ export function eveningHeader(day: DayFile): Header {
     ],
   };
 }
+
+/** The hero and its rows of tiles. */
+export const heroStyles = css`
+  .hero {
+    position: relative;
+    padding: 72px 0 64px;
+    border-bottom: 1px solid var(--line);
+    background-color: var(--surface);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 86px 86px;
+  }
+  .hero p.lead {
+    color: var(--ink-2);
+    max-width: 60ch;
+    font-size: 18px;
+    margin: 0;
+  }
+  /* A row of tiles. --cols is the number of tiles in the row, so the row fills
+   the width. The label, number and note of every tile share three grid rows,
+   so the numbers stay level when one label takes two lines. */
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, auto-fit), minmax(140px, 1fr));
+    gap: 0;
+    margin-top: 48px;
+    border-top: 1px solid var(--line-strong);
+  }
+  .tiles + .tiles {
+    margin-top: 30px;
+  }
+  .tile {
+    padding: 22px 20px 6px 0;
+    position: relative;
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+  .tile::before {
+    content: "";
+    position: absolute;
+    top: -5px;
+    left: 0;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .tile .k {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .tile .v {
+    font-size: 34px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .tile .s {
+    font-size: 14px;
+    color: var(--ink-2);
+  }
+  /* On a narrow screen a row wraps inside itself. */
+  @media (max-width: 900px) {
+    .tiles {
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      row-gap: 14px;
+    }
+  }
+  @media (max-width: 560px) {
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 560px) {
+    .hero {
+      padding: 48px 0;
+    }
+  }
+`;

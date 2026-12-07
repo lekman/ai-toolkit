@@ -9,15 +9,15 @@ export default meta;
 
 /** Open and decided asks together, with a new ask and one with long text. */
 export const MixedOpenAndDecided: StoryObj = {
-  render: () => part("brief", decideSection(days.brief.day)),
+  render: () => part(decideSection(days.brief.day)),
 };
 
 /** The morning state: every ask is open and none is decided. */
 export const AllOpen: StoryObj = {
-  render: () => part("briefMorning", decideSection(days.briefMorning.day)),
+  render: () => part(decideSection(days.briefMorning.day)),
 };
 
 /** What still waits in the evening. */
 export const InTheEveningReport: StoryObj = {
-  render: () => part("wrap", waitingSection(days.wrap.day)),
+  render: () => part(waitingSection(days.wrap.day)),
 };

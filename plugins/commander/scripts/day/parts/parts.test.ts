@@ -1,13 +1,40 @@
 import { describe, expect, it } from "bun:test";
 
 import { look } from "../fixtures/shared.ts";
-import { days } from "../fixtures/variants.ts";
-import { renderBrief, renderEvening } from "../render.ts";
+import { archive, days } from "../fixtures/variants.ts";
+import { renderBrief, renderEvening, renderIndex } from "../render.ts";
+import {
+  briefCalendarSection,
+  eveningCalendarSection,
+  travelSection,
+} from "./calendar.ts";
 import { decideSection, waitingSection } from "./decide.ts";
 import { doneSection } from "./done.ts";
+import {
+  cashSection,
+  financeSections,
+  forecastSection,
+  movedSection,
+  profitSection,
+  waterfallSections,
+} from "./finance.ts";
 import { briefHeader, eveningHeader, hero } from "./hero.ts";
+import { indexBody } from "./index-list.ts";
+import {
+  aboutTodaySection,
+  accountsSection,
+  beforeStartSection,
+  keyDatesSection,
+  standupSection,
+  tomorrowSection,
+} from "./notes.ts";
 import { effortSection, orderSection, proposedSection } from "./order.ts";
+import { promisesSection, valueSection } from "./outcome.ts";
+import { briefPrsSection, eveningPrsSection } from "./prs.ts";
+import { head } from "./shell.ts";
+import { STYLES } from "./styles.ts";
 import { BRIEF_TABS, EVENING_TABS, tabBar, tabScript } from "./tabs.ts";
+import { tokens } from "./tokens.ts";
 
 describe("the parts of a day page", () => {
   it("the morning brief is put together from its parts", () => {
@@ -21,6 +48,13 @@ describe("the parts of a day page", () => {
         orderSection(day),
         proposedSection(day),
         effortSection(day),
+        beforeStartSection(day),
+        keyDatesSection(day),
+        briefCalendarSection(day),
+        travelSection("today", day.brief!.travel),
+        briefPrsSection(day),
+        accountsSection(day),
+        standupSection(day),
       ])
         expect(page).toContain(part);
     }
@@ -35,6 +69,14 @@ describe("the parts of a day page", () => {
         tabScript(EVENING_TABS),
         waitingSection(day),
         doneSection(day),
+        aboutTodaySection(day),
+        valueSection(day),
+        promisesSection(day),
+        ...financeSections(day),
+        eveningPrsSection(day),
+        eveningCalendarSection(day),
+        travelSection("travel", day.wrap!.travel),
+        tomorrowSection(day),
       ])
         expect(page).toContain(part);
     }
@@ -63,5 +105,54 @@ describe("the parts of a day page", () => {
     expect(
       hero(eveningHeader(days.wrap.day)).match(/class="tiles"/g),
     ).toHaveLength(2);
+  });
+
+  it("the Finance tab is its sections in order, and one notice with no pack", () => {
+    const day = days.wrap.day;
+    const tab = financeSections(day);
+    for (const part of [
+      movedSection(day),
+      forecastSection(day),
+      cashSection(day),
+      profitSection(day),
+      ...waterfallSections(day),
+    ]) {
+      expect(part).not.toBe("");
+      expect(tab).toContain(part);
+    }
+    expect(tab.indexOf(movedSection(day))).toBeLessThan(
+      tab.indexOf(profitSection(day)),
+    );
+    const none = days.wrapNoFinance.day;
+    expect(financeSections(none)).toHaveLength(1);
+    expect(financeSections(none)[0]).toContain("No finance pack");
+    expect(movedSection(none)).toBe("");
+    expect(waterfallSections(none)).toEqual([]);
+  });
+
+  it("the archive index is the shell around its list", () => {
+    expect(renderIndex(archive, look)).toContain(indexBody(archive));
+    expect(indexBody([])).toContain("No page is archived yet.");
+  });
+});
+
+describe("the styles", () => {
+  it("start with the design values, and every page carries all of them", () => {
+    expect(STYLES.startsWith(tokens)).toBe(true);
+    for (const page of [
+      renderBrief(days.brief.day, look),
+      renderEvening(days.wrap.day, look),
+      renderIndex(archive, look),
+    ])
+      expect(page).toContain(`<style>${STYLES}</style>`);
+  });
+
+  it("hold no markup, so a style cannot close its own element", () => {
+    expect(STYLES).not.toContain("<");
+  });
+
+  it("only a page with tabs hides the tabs that are not open", () => {
+    expect(head("A page", true)).toContain('classList.add("js")');
+    expect(head("A page", false)).not.toContain("<script>");
   });
 });

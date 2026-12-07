@@ -160,6 +160,31 @@ test("events are mapped to UTC, cancelled ones dropped, sorted by start", () => 
   ]);
 });
 
+test("meetings the owner declined are left out, others kept", () => {
+  const at = (h: string) => ({ dateTime: `2026-12-08T${h}:00:00.0000000` });
+  const got = toEvents([
+    {
+      subject: "Declined",
+      responseStatus: { response: "declined" },
+      start: at("09"),
+      end: at("10"),
+    },
+    {
+      subject: "Accepted",
+      responseStatus: { response: "accepted" },
+      start: at("11"),
+      end: at("12"),
+    },
+    {
+      subject: "Organised",
+      responseStatus: { response: "organizer" },
+      start: at("13"),
+      end: at("14"),
+    },
+  ]);
+  expect(got.map((e) => e.title)).toEqual(["Accepted", "Organised"]);
+});
+
 test("nextDay crosses a month and a year", () => {
   expect(nextDay("2026-11-30")).toBe("2026-12-01");
   expect(nextDay("2026-12-31")).toBe("2027-01-01");

@@ -6,7 +6,8 @@
  *
  * Prints a JSON array of { title, start, end, allDay, location }, sorted by
  * start. Timed events are ISO times in UTC. An all-day event gives its dates
- * as YYYY-MM-DD, with the end date exclusive. Cancelled events are left out.
+ * as YYYY-MM-DD, with the end date exclusive. Cancelled events, and meetings
+ * the mailbox owner declined, are left out.
  *
  * Reads the account's configured calendars, or the mailbox's default calendar
  * when it has none. `--to` is inclusive. On a failure it prints the reason to
@@ -18,6 +19,7 @@ export interface GraphEvent {
   subject?: string;
   isAllDay?: boolean;
   isCancelled?: boolean;
+  responseStatus?: { response?: string };
   start: { dateTime: string };
   end: { dateTime: string };
   location?: { displayName?: string };
@@ -48,7 +50,7 @@ export function nextDay(date: string): string {
 /** Map Graph events, fetched with times in UTC, to the output shape. */
 export function toEvents(raw: GraphEvent[]): CalendarEvent[] {
   return raw
-    .filter((e) => !e.isCancelled)
+    .filter((e) => !e.isCancelled && e.responseStatus?.response !== "declined")
     .map((e) => {
       const allDay = e.isAllDay === true;
       const location = (e.location?.displayName ?? "").trim();
@@ -94,7 +96,7 @@ async function main(argv: string[]): Promise<void> {
   const config = loadConfig(account);
   const range =
     `/calendarView?startDateTime=${from}T00:00:00Z&endDateTime=${nextDay(to)}T00:00:00Z` +
-    "&$select=subject,start,end,isAllDay,isCancelled,location&$top=100&$orderby=start/dateTime";
+    "&$select=subject,start,end,isAllDay,isCancelled,responseStatus,location&$top=100&$orderby=start/dateTime";
 
   const raw: GraphEvent[] = [];
   if (config.calendars.length === 0) {

@@ -1,12 +1,14 @@
 /**
  * The days the stories show: the two made-up fixtures, and the variants of
- * them that a story needs. Data only. scripts/pages.system.ts renders them.
+ * them that a story needs. Data only. A story gives a day to a part, and
+ * packages/day-report-storybook/scripts/pages.system.ts renders each day as a
+ * whole page.
  */
-import type { DayFile } from "../../../plugins/commander/scripts/day/io.ts";
+import type { DayFile } from "../io.ts";
 
-import { briefDay } from "../../../plugins/commander/scripts/day/fixtures/brief-day.ts";
-import { clientsOf } from "../../../plugins/commander/scripts/day/fixtures/shared.ts";
-import { wrapDay } from "../../../plugins/commander/scripts/day/fixtures/wrap-day.ts";
+import { briefDay } from "./brief-day.ts";
+import { clientsOf } from "./shared.ts";
+import { wrapDay } from "./wrap-day.ts";
 
 const keptOnLightDay = briefDay
   .brief!.planned.filter((task) => !task.moveTo)

@@ -18,13 +18,14 @@ bun run build    # a static site in storybook-static/
 
 ## How It Works
 
-| Part         | Path                                      |
-| ------------ | ----------------------------------------- |
-| Made-up days | `plugins/commander/scripts/day/fixtures/` |
-| Stories      | `plugins/commander/scripts/day/stories/`  |
-| Days shown   | `scripts/variants.ts`                     |
-| Renderer     | `scripts/pages.system.ts`                 |
-| Storybook    | `.storybook/`                             |
+| Part         | Path                                                 |
+| ------------ | ---------------------------------------------------- |
+| Made-up days | `plugins/commander/scripts/day/fixtures/`            |
+| Stories      | `plugins/commander/scripts/day/stories/`             |
+| Parts        | `plugins/commander/scripts/day/parts/`               |
+| Days shown   | `plugins/commander/scripts/day/fixtures/variants.ts` |
+| Renderer     | `scripts/pages.system.ts`                            |
+| Storybook    | `.storybook/`                                        |
 
 `scripts/pages.system.ts` renders the fixtures with the functions the plugin runs,
 `renderBrief` and `renderEvening`, and writes the pages to
@@ -32,9 +33,11 @@ bun run build    # a static site in storybook-static/
 first. Those functions read `page.css` from disk, so they run under Bun and
 not in the browser.
 
-A story shows one of these pages in a frame, or one part of it picked by a CSS
-selector. The page keeps its own styles and its tab script, and no story has
-render code of its own. A story therefore shows what the plugin serves.
+A story shows one of these pages in a frame, or one part of it. A part that
+has a function of its own in `parts/` is rendered by its story, which calls
+that function with a made-up day. The other parts are picked out of a
+rendered page by a CSS selector. Either way the frame takes its styles and its
+tab script from the rendered page, so a story shows what the plugin serves.
 
 ## Published Copy
 
@@ -90,11 +93,13 @@ text by a pixel. The pictures are then replaced in the same way.
 
 ## Add a Story
 
-1. Add the variant to `days` in `scripts/variants.ts` and to
-   `stories/pages.d.ts` when it needs different data.
-2. Add a `*.stories.ts` file beside the others that calls
-   `frame("<page>", "<selector>")`, or `frame("<page>", { heading: "<words>" })`
-   for a section, which is named by the start of its heading.
+1. Add the variant to `days` in the plugin's `fixtures/variants.ts`, and to
+   `stories/pages.d.ts`, when the story needs different data.
+2. Add a `*.stories.ts` file beside the others. For a part in `parts/`, call
+   `part("<page>", <the part's function>(days.<page>.day))`. For any other
+   part, call `frame("<page>", "<selector>")`, or
+   `frame("<page>", { heading: "<words>" })` for a section, which is named by
+   the start of its heading.
 3. Open the pull request. The picture check fails because the story has no
    saved picture. Save it from the artifact as described under Pictures.
 

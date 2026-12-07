@@ -25,6 +25,7 @@
     "scripts/*.ts",
     "tests/*.ts",
     "../../plugins/commander/scripts/day/stories/*.ts",
-    "../../plugins/commander/scripts/day/fixtures/*.ts"
+    "../../plugins/commander/scripts/day/fixtures/*.ts",
+    "../../plugins/commander/scripts/day/parts/*.ts"
   ]
 }

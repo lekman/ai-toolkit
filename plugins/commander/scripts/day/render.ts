@@ -1,23 +1,40 @@
 /**
  * The day pages: the morning brief and the evening report, as one HTML file
  * each, from a fixed template. Every value is escaped, so a task title or a
- * note cannot add markup. The styles are in page.css beside this file.
+ * note cannot add markup. The styles are in page.css beside this file, and
+ * the parts of a page are in parts/.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { BriefData, DayFile, WrapData } from "./io.ts";
-import type { Ask, Cluster, Decided } from "./waiting.ts";
+import type { DayFile, WrapData } from "./io.ts";
+import type { Standup } from "./model.ts";
 import type { TripWeather } from "./weather.ts";
 
 import { clashes } from "./agenda.ts";
 import { money, stackedBars, waterfall } from "./charts.ts";
 import { esc } from "./html.ts";
-import { addDays, longDate, shortDate, type Standup } from "./model.ts";
+import { addDays, longDate, shortDate } from "./model.ts";
+import { clientName } from "./parts/brief-data.ts";
+import { decideSection, waitingSection } from "./parts/decide.ts";
+import { doneSection, wrapClients } from "./parts/done.ts";
+import { briefHeader, eveningHeader, type Header, hero } from "./parts/hero.ts";
+import { type AdminRow, rows } from "./parts/loose.ts";
+import { effortSection, orderSection, proposedSection } from "./parts/order.ts";
+import { notes, section } from "./parts/section.ts";
+import {
+  BRIEF_TABS,
+  EVENING_TABS,
+  type Tab,
+  tabBar,
+  type TabDef,
+  tabScript,
+} from "./parts/tabs.ts";
 import { agenda } from "./render-agenda.ts";
 import { briefPrs, eveningPrs, prPointer } from "./render-prs.ts";
 
 export { esc };
+export type { Tab };
 
 const CSS = readFileSync(join(import.meta.dir, "page.css"), "utf8");
 
@@ -29,86 +46,16 @@ export interface Look {
   logo: boolean;
 }
 
-interface Tile {
-  k: string;
-  v: string;
-  s?: string;
-}
-
-const tile = (t: Tile) =>
-  `<div class="tile"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}</div><div class="s">${esc(t.s ?? "")}</div></div>`;
-
-/** One row of tiles under its own rule. Every tile in it has the same width. */
-const tileRow = (row: Tile[]) =>
-  `<div class="tiles" style="--cols:${row.length}">${row.map(tile).join("")}</div>`;
-
-export type Tab =
-  | "tasks"
-  | "prs"
-  | "outcome"
-  | "finance"
-  | "travel"
-  | "prep"
-  | "decide"
-  | "today"
-  | "standup"
-  | "admin";
-
-interface TabDef {
-  id: Tab;
-  label: string;
-}
-
-/** The evening page's tabs. */
-const EVENING_TABS: readonly TabDef[] = [
-  { id: "tasks", label: "Tasks" },
-  { id: "prs", label: "Pull requests" },
-  { id: "outcome", label: "Outcome" },
-  { id: "finance", label: "Finance" },
-  { id: "travel", label: "Meetings and travel" },
-  { id: "prep", label: "Preparation" },
-];
-
-/** The morning page's tabs. The whole brief is preparation, so it starts on the decision. */
-const BRIEF_TABS: readonly TabDef[] = [
-  { id: "decide", label: "Decide" },
-  { id: "today", label: "Today" },
-  { id: "prs", label: "Pull requests" },
-  { id: "standup", label: "Stand-up" },
-  { id: "admin", label: "Admin actions" },
-];
-
-function section(
-  tab: Tab,
-  eyebrow: string,
-  title: string,
-  lede: string,
-  body: string,
-): string {
-  return `<section data-tab="${tab}"><div class="wrap">
-  <span class="eyebrow">${esc(eyebrow)}</span>
-  <h2>${esc(title)}</h2>
-  ${lede ? `<p class="lede">${esc(lede)}</p>` : ""}
-  ${body}
-</div></section>`;
-}
-
-const notes = (lines: readonly string[] | undefined, cls = "note") =>
-  (lines ?? []).map((line) => `<p class="${cls}">${esc(line)}</p>`).join("\n");
-
 function page(input: {
-  title: string;
-  eyebrow: string;
-  heading: string;
-  lede: string;
-  /** The rows of tiles, top to bottom. A row with no tiles is left out. */
-  tiles: Tile[][];
+  /** What the top of the page says. */
+  header: Header;
   sections: string[];
   footer: string;
   look: Look;
   /** The page's tabs. The first shows when the address names none. */
   tabs: readonly TabDef[];
 }): string {
+  const { header } = input;
   const sections = input.sections.filter(Boolean);
   for (const tab of input.tabs)
     if (
@@ -129,7 +76,7 @@ function page(input: {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>${esc(input.title)}</title>
+<title>${esc(header.title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -139,40 +86,14 @@ function page(input: {
 <body>
 <nav class="top"><div class="wrap"><a class="home" href="#">${
     input.look.logo ? `<img src="img/logo.png" alt="">` : ""
-  }<span class="name">${esc(input.look.brand)}</span></a><span class="stamp">${esc(input.eyebrow)}</span></div></nav>
-<header class="hero">
-  <div class="wrap">
-    <span class="eyebrow">${esc(input.eyebrow)}</span>
-    <h1>${esc(input.heading)}</h1>
-    <p class="lead">${esc(input.lede)}</p>
-    ${input.tiles
-      .filter((row) => row.length)
-      .map(tileRow)
-      .join("\n    ")}
-  </div>
-</header>
-<nav class="tabbar" aria-label="Sections"><div class="wrap">${input.tabs
-    .map(
-      (tab) => `<a href="#${tab.id}" data-t="${tab.id}">${esc(tab.label)}</a>`,
-    )
-    .join("")}</div></nav>
+  }<span class="name">${esc(input.look.brand)}</span></a><span class="stamp">${esc(header.eyebrow)}</span></div></nav>
+${hero(header)}
+${tabBar(input.tabs)}
 <main>
 ${input.tabs.map((tab) => sections.filter((html) => html.startsWith(`<section data-tab="${tab.id}"`)).join("\n")).join("\n")}
 </main>
 <footer><div class="wrap">${esc(input.footer)}</div></footer>
-<script>
-(function(){
-  var ids=${JSON.stringify(input.tabs.map((tab) => tab.id))},first=${JSON.stringify(input.tabs[0]!.id)};
-  function show(t){
-    if(ids.indexOf(t)<0) t=first;
-    document.querySelectorAll('section[data-tab]').forEach(function(s){s.classList.toggle('on',s.dataset.tab===t)});
-    document.querySelectorAll('.tabbar a').forEach(function(a){if(a.dataset.t===t)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current')});
-  }
-  document.querySelectorAll('.tabbar a').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();history.replaceState(null,'','#'+a.dataset.t);show(a.dataset.t);window.scrollTo({top:document.querySelector('.tabbar').offsetTop-68,behavior:'smooth'})})});
-  window.addEventListener('hashchange',function(){show(location.hash.slice(1))});
-  show(location.hash.slice(1));
-})();
-</script>
+${tabScript(input.tabs)}
 </body>
 </html>
 `;
@@ -197,16 +118,6 @@ function standupBlock(standup: Standup | undefined): string {
     <dt>Today's promise</dt><dd>${standup.promises.length ? standup.promises.map((p) => esc(p.text)).join(" ") : "None."}</dd>
   </dl>`;
 }
-
-const VERDICT: Record<string, { word: string; cls: string }> = {
-  overloaded: { word: "Overloaded", cls: "held" },
-  full: { word: "Full", cls: "moved" },
-  room: { word: "Room", cls: "done" },
-  unknown: { word: "Unknown", cls: "" },
-};
-
-const clientName = (brief: BriefData, id: string) =>
-  brief.clients.find((c) => c.clientId === id)?.name ?? id;
 
 /** Trips in the next four weeks, each as a card with its rows and weather. */
 function travelSection(
@@ -237,160 +148,14 @@ function travelSection(
   );
 }
 
-/** What waits on the operator, one row per ask, with asks done today when given. */
-function waitingSection(
-  tab: Tab,
-  day: string,
-  waiting: readonly Cluster[] | undefined,
-  nameOf: (clientId: string) => string,
-  done: readonly { title: string; clientId: string }[] = [],
-): string {
-  if (!waiting?.length && !done.length) return "";
-  const age = (since: string) => {
-    const days = Math.round(
-      (Date.parse(`${day}T12:00:00Z`) - Date.parse(`${since}T12:00:00Z`)) /
-        86_400_000,
-    );
-    return Number.isFinite(days) ? `${Math.max(0, days)} d` : "";
-  };
-  return section(
-    tab,
-    "Waiting on you",
-    `Waiting on you: ${waiting?.length ?? 0}`,
-    "",
-    `<table><thead><tr><th>Client</th><th>Ask</th><th class="num">Age</th><th>Raised by</th></tr></thead><tbody>${(
-      waiting ?? []
-    )
-      .map(
-        (w) =>
-          `<tr><td>${esc(w.clientIds.map(nameOf).join(", "))}</td><td>${w.blocking ? `<span class="tag held">blocks</span> ` : ""}${esc(w.title)}</td><td class="num">${esc(age(w.since))}</td><td>${esc(w.raisedBy.join(", "))}</td></tr>`,
-      )
-      .join("")}${done
-      .map(
-        (d) =>
-          `<tr><td>${esc(nameOf(d.clientId))}</td><td><span class="tag done">done today</span> ${esc(d.title)}</td><td></td><td></td></tr>`,
-      )
-      .join("")}</tbody></table>`,
-  );
-}
-
-/** The chip for where an ask stands. */
-function askChip(ask: Pick<Ask, "status" | "movedTo">): string {
-  if (ask.status === "open") return `<span class="tag">open</span>`;
-  if (ask.status === "done") return `<span class="tag done">done</span>`;
-  if (ask.status === "moved")
-    return `<span class="tag moved">moved to ${esc(ask.movedTo ? shortDate(ask.movedTo) : "later")}</span>`;
-  return `<span class="tag">${ask.status}</span>`;
-}
-
-/** The brief's asks: open ones first, decided ones struck through below them. */
-function asksSection(
-  tab: Tab,
-  day: string,
-  asks: readonly Ask[],
-  nameOf: (clientId: string) => string,
-  readAt?: string,
-): string {
-  if (!asks.length) return "";
-  const open = asks.filter((a) => a.status === "open").length;
-  const age = (since: string) => {
-    const days = Math.round(
-      (Date.parse(`${day}T12:00:00Z`) - Date.parse(`${since}T12:00:00Z`)) /
-        86_400_000,
-    );
-    return Number.isFinite(days) ? `${Math.max(0, days)} d` : "";
-  };
-  return section(
-    tab,
-    "Waiting on you",
-    `Waiting on you: ${open} open, ${asks.length - open} decided`,
-    readAt ? `Read again at ${readAt}.` : "",
-    `<table class="asks"><thead><tr><th>Status</th><th>Client</th><th>Ask</th><th>Comment</th><th class="num">Age</th><th>Raised by</th></tr></thead><tbody>${asks
-      .map((a) => {
-        const decided = a.status !== "open";
-        return `<tr${decided ? ` class="decided"` : ""}><td>${askChip(a)}${a.added ? ` <span class="tag new">new</span>` : ""}</td><td>${esc(a.clientIds.map(nameOf).join(", "))}</td><td>${a.blocking && !decided ? `<span class="tag held">blocks</span> ` : ""}${decided ? `<s>${esc(a.title)}</s>` : esc(a.title)}</td><td>${esc(a.comment ?? "")}</td><td class="num">${esc(age(a.since))}</td><td>${esc(a.raisedBy.join(", "))}</td></tr>`;
-      })
-      .join("")}</tbody></table>`,
-  );
-}
-
 /** The morning page for a day that has a brief. */
 export function renderBrief(day: DayFile, look: Look): string {
   const brief = day.brief!;
-  const verdict = VERDICT[brief.load.verdict]!;
-  const keep = brief.planned.filter((p) => !p.moveTo);
-  const moves = brief.planned.filter((p) => p.moveTo);
   const keyDates = brief.planned.filter((p) => p.urgency === "now");
-  const maxEffort = Math.max(1, ...brief.clients.map((c) => c.effort));
   const clash = clashes(brief.meetings);
-  // A brief that was not read again shows every ask it started with as open.
-  const asks: Ask[] =
-    brief.asks ??
-    (brief.waiting ?? []).map((w) => ({ ...w, status: "open" as const }));
-  // A row of the order is decided when its task is, or when it is a decided ask.
-  const stands = new Map<string, Decided>(Object.entries(brief.order ?? {}));
-  for (const ask of asks)
-    if (ask.status !== "open")
-      for (const id of ask.ids)
-        if (!stands.has(id)) stands.set(id, { ...ask, status: ask.status });
-
-  const ordered = `<table>
-    <thead><tr><th class="num">#</th><th>Task</th><th>Client</th><th>Value</th><th>Effort</th><th>Plan</th></tr></thead>
-    <tbody>${brief.planned
-      .map((p) => {
-        const now = stands.get(p.id);
-        return `<tr${now ? ` class="decided"` : ""}>
-        <td class="num">${p.position}</td>
-        <td>${now ? `<s>${esc(p.title)}</s>` : esc(p.title)}${p.trackerKey ? ` <span class="muted mono">${esc(p.trackerKey)}</span>` : ""}${p.claimedBy ? ` <span class="muted">· held by ${esc(p.claimedBy)}</span>` : ""}${now?.comment ? `<div class="said">${esc(now.comment)}</div>` : ""}</td>
-        <td>${esc(clientName(brief, p.clientId))}</td>
-        <td class="mono">${esc(p.businessValue ?? "not set")}</td>
-        <td class="mono">${esc(p.effort ?? "not set")}</td>
-        <td>${now ? askChip(now) : p.moveTo ? `<span class="tag moved">move to ${esc(shortDate(p.moveTo))}</span>` : `<span class="tag done">today</span>`}</td>
-      </tr>`;
-      })
-      .join("")}</tbody>
-  </table>`;
 
   return page({
-    title: `Morning brief, ${shortDate(day.date)}`,
-    eyebrow: "Morning brief",
-    heading: longDate(day.date),
-    lede: brief.summary || brief.load.reason,
-    tiles: [
-      [
-        {
-          k: "Today is",
-          v: verdict.word,
-          s:
-            brief.load.ratio === null
-              ? "no usual day yet"
-              : `${Math.round(brief.load.ratio * 100)}% of a usual day`,
-        },
-        {
-          k: "Planned effort",
-          v: String(brief.load.planned),
-          s:
-            brief.load.capacity === null
-              ? "capacity unknown"
-              : `usual capacity ${brief.load.capacity}`,
-        },
-        {
-          k: "Keep today",
-          v: String(keep.length),
-          s: `${moves.length} proposed for later`,
-        },
-        {
-          k: "Meetings",
-          v: `${brief.meetingHours} h`,
-          s: `${brief.meetings.length} in the calendars`,
-        },
-        {
-          k: "Key dates",
-          v: String(keyDates.length),
-          s: "due within two working days",
-        },
-      ],
-    ],
+    header: briefHeader(day),
     sections: [
       brief.warnings.length ||
       brief.caughtUp.length ||
@@ -416,51 +181,10 @@ export function renderBrief(day: DayFile, look: Look): string {
                 : ""),
           )
         : "",
-      asksSection(
-        "decide",
-        day.date,
-        asks,
-        (id) => clientName(brief, id),
-        brief.asksAt,
-      ),
-      section(
-        "decide",
-        "Order",
-        "Today's work, in order",
-        "",
-        brief.planned.length
-          ? ordered
-          : `<p class="muted">Nothing is scheduled for today or earlier.</p>`,
-      ),
-      moves.length
-        ? section(
-            "decide",
-            "Move",
-            `Proposed for later: ${moves.length}`,
-            brief.order
-              ? "These are proposals. A row that is struck through has been decided in the task database."
-              : "These are proposals. Nothing has been moved in the task database.",
-            `<ul class="items">${moves
-              .map((p) =>
-                stands.has(p.id)
-                  ? `<li class="decided">${askChip(stands.get(p.id)!)}<s>${esc(p.title)}</s> <span class="muted">· ${esc(clientName(brief, p.clientId))}</span></li>`
-                  : `<li><span class="tag moved">${esc(shortDate(p.moveTo!))}</span>${esc(p.title)} <span class="muted">· ${esc(clientName(brief, p.clientId))} · ${esc(p.why)}</span></li>`,
-              )
-              .join("")}</ul>`,
-          )
-        : "",
-      section(
-        "decide",
-        "Clients",
-        "Effort kept today, per client",
-        "",
-        brief.clients
-          .map(
-            (c) =>
-              `<div class="bar"><span>${esc(c.name)}</span><div class="track"><div class="fill" style="width:${Math.round((c.effort / maxEffort) * 100)}%"></div></div><span class="num">${c.effort}${c.hours === null ? "" : ` · ${c.hours} h`}</span></div>`,
-          )
-          .join("") || `<p class="muted">No client has work today.</p>`,
-      ),
+      decideSection(day),
+      orderSection(day),
+      proposedSection(day),
+      effortSection(day),
       keyDates.length
         ? section(
             "decide",
@@ -527,13 +251,6 @@ export function renderBrief(day: DayFile, look: Look): string {
     footer: `Commander, ${brief.generatedAt}`,
   });
 }
-
-interface AdminRow {
-  [key: string]: unknown;
-}
-
-const rows = (value: unknown): AdminRow[] =>
-  Array.isArray(value) ? (value as AdminRow[]) : [];
 
 /** Bars for each month around a zero line, so a loss hangs below it. */
 export function profitChart(
@@ -791,10 +508,7 @@ function adminSections(admin: WrapData["admin"]): string[] {
 /** The evening page for a day that has a wrap. */
 export function renderEvening(day: DayFile, look: Look): string {
   const wrap = day.wrap!;
-  const clients = new Map<string, string>();
-  for (const item of [...wrap.done, ...wrap.moved, ...wrap.held])
-    clients.set(item.clientId, item.clientName);
-  const value = [...clients].map(([id, name]) => ({
+  const value = [...wrapClients(wrap)].map(([id, name]) => ({
     name,
     points: wrap.done
       .filter((d) => d.clientId === id)
@@ -802,77 +516,12 @@ export function renderEvening(day: DayFile, look: Look): string {
   }));
   value.sort((a, b) => b.points - a.points);
   const maxValue = Math.max(1, ...value.map((v) => v.points));
-  const movedTo = wrap.moved[0]?.to;
-
-  const cards = [...clients]
-    .sort((a, b) => a[1].localeCompare(b[1]))
-    .map(([id, name]) => {
-      const done = wrap.done.filter((d) => d.clientId === id);
-      const moved = wrap.moved.filter((d) => d.clientId === id);
-      const held = wrap.held.filter((d) => d.clientId === id);
-      const count = [
-        done.length ? `${done.length} done` : "",
-        moved.length ? `${moved.length} moved` : "",
-        held.length ? `${held.length} held` : "",
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      return `<div class="card"><h3>${esc(name)} <span class="n">${esc(count)}</span></h3><ul class="items">${[
-        ...done.map(
-          (d) => `<li><span class="tag done">done</span>${esc(d.title)}</li>`,
-        ),
-        ...moved.map(
-          (d) => `<li><span class="tag moved">moved</span>${esc(d.title)}</li>`,
-        ),
-        ...held.map(
-          (d) =>
-            `<li><span class="tag held">held</span>${esc(d.title)} <span class="muted">· ${esc(d.claimedBy)}</span></li>`,
-        ),
-      ].join("")}</ul></div>`;
-    })
-    .join("");
-
-  const adminTiles = rows(wrap.admin?.tiles).map((t) => ({
-    k: String(t.k ?? ""),
-    v: String(t.v ?? ""),
-    s: String(t.s ?? ""),
-  }));
 
   const promises = day.standup?.promises ?? [];
   const doneIds = new Set(wrap.done.map((d) => d.id));
 
   return page({
-    title: `Evening report, ${shortDate(day.date)}`,
-    eyebrow: "Evening report",
-    heading: longDate(day.date),
-    lede:
-      wrap.summary ||
-      `${wrap.done.length} tasks done over ${new Set(wrap.done.map((d) => d.clientId)).size} clients, worth ${wrap.row.valuePoints} value points.`,
-    tiles: [
-      [
-        {
-          k: "Tasks done",
-          v: String(wrap.done.length),
-          s: `effort ${wrap.row.effortSum}`,
-        },
-        {
-          k: movedTo ? `Moved to ${shortDate(movedTo)}` : "Moved",
-          v: String(wrap.moved.length),
-          s: `${wrap.held.length} held by other sessions`,
-        },
-        {
-          k: "Value closed",
-          v: String(wrap.row.valuePoints),
-          s: "points, low 1 to very high 4",
-        },
-        {
-          k: "Hours",
-          v: `${wrap.row.hours} h`,
-          s: `${wrap.row.meetingHours} h in meetings`,
-        },
-      ],
-      adminTiles,
-    ],
+    header: eveningHeader(day),
     sections: [
       wrap.notes.length || wrap.warnings.length
         ? section(
@@ -883,22 +532,8 @@ export function renderEvening(day: DayFile, look: Look): string {
             notes(wrap.notes) + notes(wrap.warnings, "note warn"),
           )
         : "",
-      waitingSection(
-        "tasks",
-        day.date,
-        wrap.waiting,
-        (id) => clients.get(id) ?? id,
-        wrap.waitingDone,
-      ),
-      section(
-        "tasks",
-        "Tasks",
-        "Done and moved, per client",
-        "",
-        cards
-          ? `<div class="cards">${cards}</div>`
-          : `<p class="muted">Nothing was done or moved.</p>`,
-      ),
+      waitingSection(day),
+      doneSection(day),
       section(
         "outcome",
         "Value",

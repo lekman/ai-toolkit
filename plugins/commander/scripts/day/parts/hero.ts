@@ -1,0 +1,157 @@
+/** The top of a day page: a small label, the day, a summary line and rows of number tiles. */
+import type { DayFile } from "../io.ts";
+
+import { esc } from "../html.ts";
+import { longDate, shortDate } from "../model.ts";
+import { rows } from "./loose.ts";
+
+export interface Tile {
+  k: string;
+  v: string;
+  s?: string;
+}
+
+/** What the top of a page says. The page's title and header use it too. */
+export interface Header {
+  /** The browser tab's title. */
+  title: string;
+  eyebrow: string;
+  heading: string;
+  lede: string;
+  /** The rows of tiles, top to bottom. A row with no tiles is left out. */
+  tiles: Tile[][];
+}
+
+const tile = (t: Tile) =>
+  `<div class="tile"><div class="k">${esc(t.k)}</div><div class="v">${esc(t.v)}</div><div class="s">${esc(t.s ?? "")}</div></div>`;
+
+/** One row of tiles under its own rule. Every tile in it has the same width. */
+const tileRow = (row: Tile[]) =>
+  `<div class="tiles" style="--cols:${row.length}">${row.map(tile).join("")}</div>`;
+
+/**
+ * The top of a page.
+ * @param header What it says.
+ * @returns The header's markup.
+ */
+export const hero = (header: Header) => `<header class="hero">
+  <div class="wrap">
+    <span class="eyebrow">${esc(header.eyebrow)}</span>
+    <h1>${esc(header.heading)}</h1>
+    <p class="lead">${esc(header.lede)}</p>
+    ${header.tiles
+      .filter((row) => row.length)
+      .map(tileRow)
+      .join("\n    ")}
+  </div>
+</header>`;
+
+const VERDICT: Record<string, { word: string; cls: string }> = {
+  overloaded: { word: "Overloaded", cls: "held" },
+  full: { word: "Full", cls: "moved" },
+  room: { word: "Room", cls: "done" },
+  unknown: { word: "Unknown", cls: "" },
+};
+
+/**
+ * The top of the morning brief: how loaded the day is, in one row of tiles.
+ * @param day A day that has a brief.
+ * @returns What the top of the page says.
+ */
+export function briefHeader(day: DayFile): Header {
+  const brief = day.brief!;
+  const verdict = VERDICT[brief.load.verdict]!;
+  const keep = brief.planned.filter((p) => !p.moveTo);
+  const moves = brief.planned.filter((p) => p.moveTo);
+  const keyDates = brief.planned.filter((p) => p.urgency === "now");
+  return {
+    title: `Morning brief, ${shortDate(day.date)}`,
+    eyebrow: "Morning brief",
+    heading: longDate(day.date),
+    lede: brief.summary || brief.load.reason,
+    tiles: [
+      [
+        {
+          k: "Today is",
+          v: verdict.word,
+          s:
+            brief.load.ratio === null
+              ? "no usual day yet"
+              : `${Math.round(brief.load.ratio * 100)}% of a usual day`,
+        },
+        {
+          k: "Planned effort",
+          v: String(brief.load.planned),
+          s:
+            brief.load.capacity === null
+              ? "capacity unknown"
+              : `usual capacity ${brief.load.capacity}`,
+        },
+        {
+          k: "Keep today",
+          v: String(keep.length),
+          s: `${moves.length} proposed for later`,
+        },
+        {
+          k: "Meetings",
+          v: `${brief.meetingHours} h`,
+          s: `${brief.meetings.length} in the calendars`,
+        },
+        {
+          k: "Key dates",
+          v: String(keyDates.length),
+          s: "due within two working days",
+        },
+      ],
+    ],
+  };
+}
+
+/**
+ * The top of the evening report: a row of work tiles, and a row of money
+ * tiles when the Admin session sent any.
+ * @param day A day that has a wrap.
+ * @returns What the top of the page says.
+ */
+export function eveningHeader(day: DayFile): Header {
+  const wrap = day.wrap!;
+  const movedTo = wrap.moved[0]?.to;
+  const adminTiles = rows(wrap.admin?.tiles).map((t) => ({
+    k: String(t.k ?? ""),
+    v: String(t.v ?? ""),
+    s: String(t.s ?? ""),
+  }));
+  return {
+    title: `Evening report, ${shortDate(day.date)}`,
+    eyebrow: "Evening report",
+    heading: longDate(day.date),
+    lede:
+      wrap.summary ||
+      `${wrap.done.length} tasks done over ${new Set(wrap.done.map((d) => d.clientId)).size} clients, worth ${wrap.row.valuePoints} value points.`,
+    tiles: [
+      [
+        {
+          k: "Tasks done",
+          v: String(wrap.done.length),
+          s: `effort ${wrap.row.effortSum}`,
+        },
+        {
+          k: movedTo ? `Moved to ${shortDate(movedTo)}` : "Moved",
+          v: String(wrap.moved.length),
+          s: `${wrap.held.length} held by other sessions`,
+        },
+        {
+          k: "Value closed",
+          v: String(wrap.row.valuePoints),
+          s: "points, low 1 to very high 4",
+        },
+        {
+          k: "Hours",
+          v: `${wrap.row.hours} h`,
+          s: `${wrap.row.meetingHours} h in meetings`,
+        },
+      ],
+      adminTiles,
+    ],
+  };
+}

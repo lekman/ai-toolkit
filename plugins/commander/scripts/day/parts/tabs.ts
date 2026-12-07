@@ -1,5 +1,6 @@
 /** The tab bar of a day page, and the script that shows one tab at a time. */
 import { esc } from "../html.ts";
+import { css } from "./css.ts";
 
 export type Tab =
   | "tasks"
@@ -68,3 +69,46 @@ export const tabScript = (tabs: readonly TabDef[]) => `<script>
   show(location.hash.slice(1));
 })();
 </script>`;
+
+/** The tab bar, and the rule that shows one tab at a time. */
+export const tabsStyles = css`
+  .tabbar {
+    position: sticky;
+    top: 68px;
+    z-index: 40;
+    background: var(--header-bg);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .tabbar .wrap {
+    display: flex;
+    gap: clamp(14px, 3vw, 36px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabbar a {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    text-decoration: none;
+    padding: 18px 0 16px;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+  }
+  .tabbar a:hover {
+    color: var(--ink);
+  }
+  .tabbar a[aria-current="true"] {
+    color: var(--ink);
+    border-bottom-color: var(--accent);
+  }
+  .js section[data-tab] {
+    display: none;
+  }
+  .js section[data-tab].on {
+    display: block;
+  }
+`;

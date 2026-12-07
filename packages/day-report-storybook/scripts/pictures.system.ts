@@ -96,7 +96,7 @@ try {
       frame.style.height = `${Math.ceil(Math.max(bottom + 24, doc.body.scrollHeight))}px`;
       return doc.body.textContent ?? "";
     });
-    if (text.includes("Nothing in this page matches")) empty.push(id);
+    if (text.includes("This part has nothing to show")) empty.push(id);
     await page.screenshot({ fullPage: true, path: join(out, `${id}.png`) });
   }
 } finally {

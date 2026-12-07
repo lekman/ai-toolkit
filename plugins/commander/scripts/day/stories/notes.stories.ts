@@ -1,36 +1,45 @@
 import type { Meta, StoryObj } from "@storybook/html-vite";
 
-import { frame } from "./frame.ts";
+import { days } from "../fixtures/variants.ts";
+import {
+  aboutTodaySection,
+  accountsSection,
+  beforeStartSection,
+  standupSection,
+  tomorrowSection,
+} from "../parts/notes.ts";
+import { promisesSection } from "../parts/outcome.ts";
+import { part } from "./frame.ts";
 
 const meta: Meta = { title: "Day report/Notes and stand-up" };
 export default meta;
 
 /** The notes and warnings at the top of the brief. */
 export const BeforeYouStart: StoryObj = {
-  render: () => frame("brief", { heading: "Before you start" }),
+  render: () => part(beforeStartSection(days.brief.day)),
 };
 
 /** The stand-up draft. */
 export const StandUp: StoryObj = {
-  render: () => frame("brief", { heading: "Internal stand-up" }),
+  render: () => part(standupSection(days.brief.day)),
 };
 
 /** What the operator must act on in the accounts. */
 export const AdminActions: StoryObj = {
-  render: () => frame("brief", { heading: "To act on" }),
+  render: () => part(accountsSection(days.brief.day)),
 };
 
 /** The evening check of the morning promise. */
 export const PromiseKept: StoryObj = {
-  render: () => frame("wrap", { heading: "Did I keep my word today?" }),
+  render: () => part(promisesSection(days.wrap.day)),
 };
 
 /** The notes about the day. */
 export const AboutToday: StoryObj = {
-  render: () => frame("wrap", { heading: "About today" }),
+  render: () => part(aboutTodaySection(days.wrap.day)),
 };
 
 /** What to prepare for the next working day. */
 export const PrepareForTomorrow: StoryObj = {
-  render: () => frame("wrap", { heading: "Prepare for the next working day" }),
+  render: () => part(tomorrowSection(days.wrap.day)),
 };

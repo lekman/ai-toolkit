@@ -6,6 +6,7 @@ import type { Tab } from "./tabs.ts";
 import { esc } from "../html.ts";
 import { shortDate } from "../model.ts";
 import { asksOf, clientName } from "./brief-data.ts";
+import { css } from "./css.ts";
 import { wrapClients } from "./done.ts";
 import { section } from "./section.ts";
 
@@ -91,3 +92,31 @@ export function waitingSection(day: DayFile, tab: Tab = "tasks"): string {
       .join("")}</tbody></table>`,
   );
 }
+
+/** Asks that were decided, and the Decide table. */
+export const decideStyles = css`
+  /* Asks that were decided, in the Decide tab. */
+  tr.decided s {
+    color: var(--ink-3);
+  }
+  tr.decided td {
+    color: var(--ink-3);
+  }
+  table.asks td:nth-child(4) {
+    min-width: 180px;
+  }
+  .tag.new {
+    color: var(--accent);
+    border-color: rgba(255, 70, 70, 0.5);
+  }
+  table.asks td.num {
+    white-space: nowrap;
+  }
+  tr.decided .said {
+    margin-top: 4px;
+    font-size: 13px;
+  }
+  li.decided s {
+    color: var(--ink-3);
+  }
+`;

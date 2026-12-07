@@ -205,6 +205,13 @@ around it. They are an event inbox, timers, memory, permissions and an outbox.
   measured baseline for context, messages and lost follow-ups, and a score
   for what to build first.
 
+## Running Agents Across Machines
+
+- [Herdr](herdr/README.md): run Claude Code sessions in terminals that stay
+  alive, across several machines, and watch or take them over from the laptop
+  or the phone. Setting up machines, one machine for each client, restarting
+  without losing Remote Control, and which machines may reach which.
+
 ## Diagrams
 
 Diagrams on these pages are drawn with the

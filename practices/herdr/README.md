@@ -2,33 +2,73 @@
 
 [ai-toolkit](../../README.md) / [Practices](../README.md)
 
-[Herdr](https://herdr.dev/) runs coding agents in terminals that keep running
-when you close the window. You see the agents of every machine in one list,
-take over any terminal, and answer an agent from your phone. This page is how
-I run Claude Code sessions in it across several machines.
+[Herdr](https://herdr.dev/) lets one person run many AI coding agents at
+once, on several computers, and check on them from anywhere. This page
+explains it in plain words first, then shows how I set it up.
 
 Checked against herdr-core 0.1.22 and Claude Code 2.1.329 on 29 November
 2026; the commands were checked again against `hc` 0.1.23 on 7 December 2026.
 Herdr was first released on 29 October 2026, so expect changes.
 
-## The Parts
+## Herdr in Plain Words
 
-| Part              | What it is                                                               | Where                   |
-| ----------------- | ------------------------------------------------------------------------ | ----------------------- |
-| Herdr app         | The window: spaces, tabs and the Agents list                             | The laptop              |
-| herdr-core (`hc`) | A small background server that owns the terminals. The agents live in it | Every machine, one each |
-| Mobile app        | The same agents. Open a terminal and type, paste or dictate              | The phone               |
+An agent here is Claude Code working on one task, such as fixing a bug. It
+works in a terminal, a window where you type text commands. Two things go
+wrong when you run many of them:
 
-Quitting or updating the app leaves the agents running. Restarting a machine,
-or stopping its herdr-core, stops that machine's agents.
+- **Close the window and the agent stops.** Shut the laptop lid and an hour
+  of work stops with it.
+- **You lose track.** With ten agents on three computers, you cannot see
+  which one is waiting for an answer.
+
+Herdr fixes both. A small program on each computer, herdr-core, keeps every
+agent's window open in the background, even when nobody is looking at it.
+The Herdr app on the laptop and the Herdr app on the phone show every agent
+from every computer in one list. You open any agent from that list, read
+what it did and type an answer.
+
+![Herdr overview](herdr-overview.svg)
+
+- **Where you watch.** The Herdr app on the laptop and Herdr mobile on the
+  phone show the same agents. When Claude Code starts with Remote Control
+  on, the Claude app shows the same conversation too.
+- **Where the agents run.** On any computer that runs herdr-core: an
+  always-on server for most agents, the laptop for the agents you work
+  beside, or another machine such as a spare computer. Quitting or updating
+  the Herdr app leaves the agents running. Restarting a computer, or
+  stopping its herdr-core, stops that computer's agents.
+- **How the machines connect.** Over [Tailscale](https://tailscale.com/), a
+  private network that joins your computers wherever they are, with nothing
+  open to the internet. One computer starts work on another over SSH, with a
+  key that computer trusts. Agents send each other messages by typing into
+  each other's terminals.
+- **Which model each uses.** Each computer signs in to Claude on its own. It
+  can use a Claude subscription on claude.ai, a second account to spread the
+  usage, or Claude models in your own AWS account through Bedrock.
+
+herdr-core also has a command line, `hc`, so other tools, such as your own
+dashboard, can list and steer the same agents.
+
+### My Setup
+
+Four computers on one Tailscale network, joined with SSH keys. Two of them
+use one claude.ai account, the laptop uses a second, and the fourth uses
+private models in AWS Bedrock. Together they run 30 to 40 agents. Each
+client has an orchestrator agent that plans its work, and one agent,
+Commander, holds the overall plan that I discuss with it. Every session
+starts with Remote Control on, so the Claude app shows it as well.
 
 ## Words
 
-- **Machine**: a computer that herdr-core reaches over SSH. The one the app
-  runs on is "This computer".
+![Herdr layers](herdr-layers.svg)
+
+- **Machine**: a computer that herdr-core reaches over SSH. Restarting it
+  stops its agents. The one the app runs on is "This computer".
+- **herdr-core**: one background program on each machine that owns its
+  terminals. Quitting the app does not stop it.
 - **Space**: one folder on one machine, usually a repository. Use one space
   for each repository.
-- **Tab**: one task in a space, usually one agent.
+- **Tab**: one task in a space, usually one agent, such as Claude Code.
 - **Terminal address**: `t7` on the same machine, or `server/t7` on another.
   A name given with `--name` works too.
 
@@ -90,18 +130,34 @@ credentials, and you always know where to look for it.
 Restart with a script, not the app's resume option. The app's resume drops
 `--remote-control` and `--name`. I saw this on 29 November 2026. The
 [commander](../../plugins/commander/README.md) plugin's `restart` and
-`restore` skills do it this way. For each idle session they:
+`restore` skills do it this way.
+
+![Restart workflow](herdr-restart.svg)
+
+<details>
+<summary>The five steps as text</summary>
+
+1. **Ask.** The person runs `/commander:restart idle`.
+2. **Plan.** The agent lists the sessions. It leaves busy sessions and
+   sessions outside Herdr, such as Claude Desktop, running.
+3. **Exit.** The scripts close each idle session and wait for the command
+   line.
+4. **Resume.** In the same window and folder, they start the same
+   conversation with its name and Remote Control.
+5. **Check.** The agent confirms each session is back and reports what it
+   did.
+
+</details>
+
+In detail, for each idle session the scripts:
 
 1. Type `/exit` into its terminal with `hc keys`, and wait for the shell.
 2. In the same terminal, start the same conversation with
    `cd <folder> && claude <its arguments> --resume <id>`, adding
    `--name <name>` and `--remote-control <name>` when it had them. The
    terminal stays, so the session stays in its Herdr space.
-3. Check that it is back.
 
-They leave busy sessions and sessions outside Herdr, such as Claude Desktop,
-running. Do not resume a session
-whose transcript is more than a day old, because resuming rolls it back.
+Do not resume a session whose transcript is more than a day old, because resuming rolls it back.
 Archive it, or start fresh with a handover.
 
 A session restarted this way shows in Claude Desktop's Code section through
@@ -139,11 +195,19 @@ ntfy.sh, and [observability](../observability/README.md) covers other ways.
 - **Limits.** An agent reaches only the machines added on its own machine's
   herdr-core. There is no inbox. Messages are text typed into terminals.
 
+![Machine reach](herdr-reach.svg)
+
 A helper started on another machine can report back to the agent that
 started it. So one or two hub machines, with the others added, can start and
 steer agents everywhere and collect their reports. The other machines reach
 only themselves and answer through reports. This comes from the manual; I have
 not tested it.
+
+In the diagram, the always-on server is a hub. It starts and steers agents
+on every machine, and they report back to it. The laptop is a hub too and
+reaches every machine. The CI runner has no agents of its own and reaches
+only itself. The client laptop has no links out and answers only through
+reports.
 
 The rules I keep:
 

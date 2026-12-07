@@ -9,6 +9,7 @@
     "dev": "bun run pages && storybook dev -p 6016 --no-open",
     "build": "bun run pages && storybook build -o storybook-static --quiet",
     "pictures": "bun scripts/pictures.system.ts",
+    "pictures:check": "bun scripts/pictures.system.ts --out .generated/pictures && bun scripts/compare.system.ts",
     "typecheck": "bun run pages && bun --bun tsc --noEmit",
     "test": "bun test",
     "check": "bun run typecheck && bun test"
@@ -17,6 +18,8 @@
     "@storybook/html-vite": "^11.0.2",
     "@types/bun": "^1.3.14",
     "@types/node": "^26.2.0",
+    "@types/pngjs": "^6.0.5",
+    "pngjs": "^7.0.0",
     "puppeteer-core": "^26.0.0",
     "storybook": "^11.0.2",
     "typescript": "^5.7.0",

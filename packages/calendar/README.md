@@ -55,6 +55,23 @@ Tokens live in `~/.claude/calendar-token.json` (mode 0600) and refresh
 themselves; you sign in again only if the refresh token is revoked or
 expires from disuse.
 
+### More Than One Tenant
+
+Each tenant gets its own app and its own named account. Sign in to that
+tenant with `az`, then name the account:
+
+```sh
+az login --tenant globex.example
+ACCOUNT=globex ./scripts/setup-entra.sh
+bun src/auth.ts start --account globex
+bun src/auth.ts finish --account globex
+```
+
+The script writes the ids under `accounts.globex` in the same config file,
+and the tokens go to `~/.claude/calendar-token-globex.json`. The default
+account, at the top level, keeps its file names. Every command takes
+`--account <name>`, or the `CALENDAR_ACCOUNT` environment variable.
+
 ## Configuration
 
 `~/.claude/calendar.json` is private, mode 0600, and never committed:
@@ -68,9 +85,16 @@ expires from disuse.
   "calendars": [
     { "name": "Calendar", "kind": "meetings" },
     { "name": "Administration", "kind": "admin" }
-  ]
+  ],
+  "accounts": {
+    "globex": { "tenant": "<tenant-guid>", "clientId": "<app-client-id>" }
+  }
 }
 ```
+
+A named account takes the same fields as the top level. Its `timezone`
+falls back to the top-level one, and with no `calendars` it reads the
+mailbox's default calendar.
 
 - `kind: "meetings"`: events split into Meetings (has attendees) and Todos
   (no attendees, subject is the task).
@@ -84,7 +108,15 @@ expires from disuse.
 ```sh
 bun src/auth.ts calendars       # list calendar names (verifies auth)
 bun src/day.ts --date 2026-04-27
+bun src/events.ts --from 2026-04-27 --to 2026-05-10 --account globex
 ```
+
+`events.ts` prints a JSON array of `{ title, start, end, allDay, location }`
+for another program to read. Timed events are in UTC; an all-day event gives
+dates, with the end date exclusive. Cancelled events are left out, and a
+failure exits 1 with the reason on stderr, so a caller never mistakes it for
+an empty calendar. The Atlas dashboard host reads a tenant's calendar this
+way when its feed is `{ "graph": "<account>" }` instead of an ICS link.
 
 Day view output, in order: Meetings (times), Todos from calendar
 (checkboxes, with first line of body as context when present), Admin

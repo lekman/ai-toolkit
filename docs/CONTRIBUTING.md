@@ -180,9 +180,20 @@ way.
    [scripts/release.ts](../scripts/release.ts) with `--ci` for the packages
    that release created.
 3. The script runs the same build and checks as a laptop release, then
-   publishes each package that is ahead of the registry. A package that fails
-   is reported by name, with the npmjs.com setting that fixes it, and the
-   others still publish. The job summary lists every package and its result.
+   publishes each package that is ahead of the registry. It first checks that
+   the package's folder is the same in the built commit as at its release tag,
+   such as `biome-config@v0.2.0`, so a version never ships files it was not
+   released with. A package that fails is reported by name, with the
+   npmjs.com setting that fixes it, and the others still publish. The job
+   summary lists every package and its result.
+
+When a publish fails, fix the cause, then open the failed run in the Actions
+tab and choose **Re-run failed jobs**. The re-run keeps the released paths and
+the commit, and skips any package that is already on npm. A new push does not
+retry it, because Release Please reports a release only once. If a later
+version of the package is already on npm, the script skips the missing one,
+so build it from its tag and run `npm publish --tag previous` by hand. A dist-tag
+other than `latest` keeps `latest` on the newer version.
 
 To try the CI mode without publishing, run `bun run release --ci --dry-run`.
 It needs npm 11.5.1 or later and Node 22.14.0 or later, as trusted publishing

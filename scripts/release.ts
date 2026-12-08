@@ -185,6 +185,31 @@ export function selectByPaths(
   };
 }
 
+/** The parts of .github/release-config.json that name a release tag. */
+export interface ReleaseConfig {
+  "include-component-in-tag"?: boolean;
+  "include-v-in-tag"?: boolean;
+  "tag-separator"?: string;
+  packages: Record<string, { component?: string }>;
+}
+
+/**
+ * The tag Release Please gives a package's release, for example
+ * `biome-config@v0.2.0`. Throws when the config does not list the path.
+ */
+export function releaseTag(
+  path: string,
+  version: string,
+  config: ReleaseConfig,
+): string {
+  const entry = config.packages[path];
+  if (!entry) throw new Error(`${path} is not in the Release Please config.`);
+  const v = config["include-v-in-tag"] === false ? "" : "v";
+  if (config["include-component-in-tag"] === false) return `${v}${version}`;
+  const component = entry.component ?? basename(path);
+  return `${component}${config["tag-separator"] ?? "-"}${v}${version}`;
+}
+
 /**
  * List what stops npm trusted publishing from working here. An empty list
  * means nothing does. A dry run does not need the OIDC token.
@@ -359,7 +384,9 @@ async function main(): Promise<void> {
     opts.paths,
   );
   for (const path of unmatched) {
-    console.log(`  ${path} — not a package this script publishes, skipping`);
+    const msg = `${path} was released, but this script does not publish it.`;
+    if (opts.ci) console.log(`::warning title=Not published::${msg}`);
+    else warn(msg);
   }
 
   step("Comparing workspace versions with the registry");
@@ -426,8 +453,39 @@ async function main(): Promise<void> {
 
   // --- 3. Build and verify each package -------------------------------------
 
+  const releaseConfig = JSON.parse(
+    readFileSync(join(repoRoot, ".github/release-config.json"), "utf8"),
+  ) as ReleaseConfig;
+
   const verify = async (pkg: Pkg): Promise<void> => {
     const id = `${pkg.name}@${pkg.version}`;
+
+    // CI builds the pushed commit, which can be later than the commit Release
+    // Please tagged. Publish only when the package's files are the same in
+    // both, so a version never ships sources it was not released with.
+    if (opts.ci) {
+      const dir = relative(repoRoot, pkg.dir);
+      const tag = releaseTag(dir, pkg.version, releaseConfig);
+      step(`[${pkg.name}] Comparing ${dir} with the release tag ${tag}`);
+      const fetched = capture("git", [
+        "fetch",
+        "--no-tags",
+        "--depth=1",
+        "origin",
+        `+refs/tags/${tag}:refs/tags/${tag}`,
+      ]);
+      if (fetched.code !== 0) {
+        const msg = `Release tag ${tag} not found. CI publishes only what Release Please tagged.`;
+        if (!opts.dryRun) throw new Error(msg);
+        warn(`${msg} A real CI run would stop here.`);
+      } else if (
+        capture("git", ["diff", "--quiet", tag, "HEAD", "--", dir]).code !== 0
+      ) {
+        throw new Error(
+          `${dir} differs between ${tag} and the commit this run built. Publish ${id} from the tag on a laptop instead.`,
+        );
+      }
+    }
 
     step(`[${pkg.name}] Typecheck and build`);
     if ((await stream("bun", ["run", "check"], pkg.dir)) !== 0)

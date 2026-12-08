@@ -5,6 +5,7 @@ import {
   parseArgs,
   type Pkg,
   publishEach,
+  releaseTag,
   selectByPaths,
   semverGt,
   summaryMarkdown,
@@ -187,4 +188,31 @@ test("the job summary lists each package with its result", () => {
 
 test("the job summary says so when nothing needed publishing", () => {
   expect(summaryMarkdown([])).toContain("Nothing to publish");
+});
+
+const RELEASE_CONFIG = {
+  "include-component-in-tag": true,
+  "include-v-in-tag": true,
+  packages: { "packages/biome-config": { component: "biome-config" } },
+  "tag-separator": "@",
+};
+
+test("the release tag matches Release Please's naming", () => {
+  expect(releaseTag("packages/biome-config", "0.2.0", RELEASE_CONFIG)).toBe(
+    "biome-config@v0.2.0",
+  );
+});
+
+test("the release tag follows the config's defaults when a field is absent", () => {
+  expect(
+    releaseTag("packages/claude-local", "1.0.0", {
+      packages: { "packages/claude-local": {} },
+    }),
+  ).toBe("claude-local-v1.0.0");
+});
+
+test("a path Release Please does not track has no release tag", () => {
+  expect(() => releaseTag("packages/other", "1.0.0", RELEASE_CONFIG)).toThrow(
+    /not in the Release Please config/,
+  );
 });

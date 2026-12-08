@@ -114,7 +114,9 @@ the repos over polls:
 - **Budget.** At a 60-second interval, the checks send about 900 REST
   requests per hour per account. Only the lists that changed, the lookups
   and the first read of each pair count against GitHub's 5,000 per hour.
-  Before conditional requests every one of them counted. Two machines that
+  A list of more than 1,000 open alerts, or one GitHub answers without an
+  ETag, is read in full on every check and counts each time, up to 10
+  requests. Before conditional requests every one of them counted. Two machines that
   poll the same account each spend their own share.
 - **Baseline per pair.** The first successful read of a repo and alert type
   stores the open alerts without events.

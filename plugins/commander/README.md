@@ -146,10 +146,12 @@ the roster's `notify.threshold_minutes` (default 30):
 - a `decision` row in the ledger;
 - a question the commander asked with `notify ask`.
 
-No session waits on `AskUserQuestion`. See
+A session in a Herdr terminal asks with `AskUserQuestion`. Atlas shows it as
+waiting on the operator, who answers the dialog in the terminal or from
+Atlas. No session outside Herdr waits on `AskUserQuestion`. See
 [Questions and Messages Across Accounts](#questions-and-messages-across-accounts).
-When Atlas cannot be reached, the commander and its roster workers fall back
-to the older way, which the refusal explains:
+When Atlas cannot be reached, the commander and its roster workers outside
+Herdr fall back to the older way, which the refusal explains:
 
 - **The commander** runs `notify ask`, with up to four choices in
   `--options`. The question goes to `pending.json`, which the Atlas sidebar
@@ -440,11 +442,20 @@ that sends a question to a person.
 
 | Hook               | Script                             | Does                                                                                        |
 | ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------- |
-| `PreToolUse`       | [no-ask.ts](scripts/no-ask.ts)     | Turns `AskUserQuestion` into an Atlas question, then refuses the call and says why          |
+| `PreToolUse`       | [no-ask.ts](scripts/no-ask.ts)     | Outside Herdr, turns `AskUserQuestion` into an Atlas question, then refuses the call        |
 | `SessionStart`     | [deliver.ts](scripts/deliver.ts)   | Adds new messages for this session as context                                               |
 | `UserPromptSubmit` | [deliver.ts](scripts/deliver.ts)   | The same, beside the prompt                                                                 |
 | `Stop`             | [deliver.ts](scripts/deliver.ts)   | Blocks the stop with new messages as its reason, so the agent reads them and goes on        |
 | `Stop`, background | `deliver.ts watch` (`asyncRewake`) | Waits while the session is idle, 55 minutes by default, and wakes it when a message arrives |
+
+**Herdr keeps the dialog.** A session in a Herdr terminal keeps
+`AskUserQuestion`, and the hook lets the call through before it reads Atlas
+or the roster. Atlas shows that session as waiting on the operator, who
+answers the real dialog in the terminal, or from Atlas through the host's
+`herdr_answer`. The hook knows a Herdr terminal by `HC_TERMINAL_ID`, which
+Herdr sets in the terminal and Claude Code passes on to its hooks. A
+session outside Herdr, such as one in the Claude desktop app, has no
+terminal the operator can answer in, so the hook converts its question.
 
 The refusal says the call was automated, names the Atlas question and the
 [ask](skills/ask/SKILL.md) skill, and tells the agent to keep working. The

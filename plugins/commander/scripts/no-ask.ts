@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
  * no-ask — a PreToolUse hook that turns `AskUserQuestion` into an Atlas
- * question, in every session on every account, so no session sits waiting
- * on the owner.
+ * question in every session outside a Herdr terminal, on every account, so
+ * no session sits waiting where the owner cannot see it.
  *
  * The hook posts the call's questions to Atlas (`ask_question`), then
  * refuses the call with a reason that says it was automated, names the
@@ -11,9 +11,12 @@
  * `deliver.ts` shows. A session whose client keeps questions inside its own
  * tools sends a card only: a fixed title, the task and a link, no text.
  *
- * A session keeps `AskUserQuestion` when it has opted out (`ASK_HOOK=off`,
- * `"hook": "off"` or its name in `optOut` in `ask.json`). When Atlas is not
- * configured or does not answer, the hook fails open: a session on the
+ * A session keeps `AskUserQuestion` when it runs in a Herdr terminal
+ * (`HC_TERMINAL_ID` set), because Atlas shows that session as waiting on
+ * the operator, who answers the dialog in the terminal or from Atlas. It
+ * also keeps it when it has opted out (`ASK_HOOK=off`, `"hook": "off"` or
+ * its name in `optOut` in `ask.json`). When Atlas is not configured or does
+ * not answer, the hook fails open: a session on the
  * Commander roster gets the older refusal that asks through Waiting on you,
  * so the Commander bridge stays the fallback, and any other session gets
  * `AskUserQuestion`. An unreadable input lets the call through.
@@ -30,7 +33,7 @@ import {
   atlasAsk,
   convertedReason,
   isCardOnly,
-  optedOut,
+  keepsAsk,
   questionsFrom,
 } from "./ask-logic.ts";
 import {
@@ -133,7 +136,7 @@ if (import.meta.main) {
   if (!input) process.exit(0);
   const sessionId = String(input.session_id ?? "");
   const context = sessionContext(sessionId, String(input.cwd ?? process.cwd()));
-  if (optedOut(process.env, context.config, context.addresses)) process.exit(0);
+  if (keepsAsk(process.env, context.config, context.addresses)) process.exit(0);
 
   const atlas = atlasEndpoint(context.config);
   const questions = questionsFrom(input.tool_input);

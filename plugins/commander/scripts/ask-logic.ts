@@ -291,7 +291,34 @@ export function messagesText(
   return lines.join("\n");
 }
 
-/** Why a session keeps `AskUserQuestion`, or null when the hook converts it. */
+/**
+ * Whether the session runs in a Herdr terminal. Herdr sets `HC_TERMINAL_ID`
+ * (with `HC_TERMINAL_SOCKET` and `HC_SCOPE`) in the terminal's shell, and
+ * Claude Code passes its environment on to every hook it runs. The other
+ * commander scripts find their own terminal by the same variable.
+ */
+export function inHerdr(env: Record<string, string | undefined>): boolean {
+  return (env.HC_TERMINAL_ID ?? "").trim() !== "";
+}
+
+/**
+ * Why a session keeps `AskUserQuestion`, or null when the hook converts or
+ * refuses it. A session in a Herdr terminal keeps it, because Atlas shows
+ * that session as waiting on the operator, who answers the dialog in the
+ * terminal or from Atlas. An explicit opt-out keeps it everywhere.
+ */
+export function keepsAsk(
+  env: Record<string, string | undefined>,
+  config: AskConfig,
+  addresses: readonly string[],
+): null | string {
+  return (
+    optedOut(env, config, addresses) ??
+    (inHerdr(env) ? "the session runs in a Herdr terminal" : null)
+  );
+}
+
+/** Why a session has opted out of the hook, or null when it has not. */
 export function optedOut(
   env: Record<string, string | undefined>,
   config: AskConfig,

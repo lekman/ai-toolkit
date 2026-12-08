@@ -196,6 +196,28 @@ describe("the ask hook", () => {
     expect(calls).toEqual([]);
   });
 
+  it("lets AskUserQuestion through in a Herdr terminal, roster session or not", async () => {
+    const herdr = { HC_TERMINAL_ID: "t3" };
+    const roster = await run("no-ask.ts", askInput(), herdr);
+    expect(roster.stdout).toBe("");
+    expect(roster.code).toBe(0);
+    const down = await run("no-ask.ts", askInput(), {
+      ...herdr,
+      ATLAS_MCP_URL: "http://127.0.0.1:9/atlas",
+    });
+    expect(down.stdout).toBe("");
+    expect(calls).toEqual([]);
+  });
+
+  it("converts the question when HC_TERMINAL_ID is empty, as outside Herdr", async () => {
+    const { stdout } = await run("no-ask.ts", askInput(), {
+      HC_TERMINAL_ID: "",
+    });
+    expect(
+      JSON.parse(stdout).hookSpecificOutput.permissionDecisionReason,
+    ).toContain("Atlas question q-1");
+  });
+
   it("fails open when Atlas does not answer, except for a roster session", async () => {
     const down = { ATLAS_MCP_URL: "http://127.0.0.1:9/atlas" };
     const other = await run("no-ask.ts", askInput("s-2", "/work/vault"), down);

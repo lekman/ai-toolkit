@@ -15,8 +15,8 @@ installed where it can reach your work.
 
 1. **Queue it.** Star the repository and add it to a review list. Do not
    install it at the moment you find it.
-2. **Read it.** Read the instructions, the scripts, the tools it asks for
-   and any hooks or servers it adds.
+2. **Read it.** Scan it for hidden text, then read the instructions, the
+   scripts, the tools it asks for and any hooks or servers it adds.
 3. **Run in isolation.** Run it in a container with test data and no real
    credentials.
 4. **Evaluate.** Compare its output with an answer you already know, and
@@ -42,6 +42,8 @@ from the enthusiasm of finding something useful.
 
 Read the whole folder before running any of it.
 
+- **Hidden text.** Scan the folder first, as the next section shows. Your
+  reading covers only the text you can see.
 - **The instructions.** Look for steps unrelated to the stated purpose, such
   as reading credentials, changing settings or contacting an address.
 - **The scripts.** Read them as you would a pull request from a stranger.
@@ -55,6 +57,38 @@ Read the whole folder before running any of it.
 Asking an agent to analyse the skill is a useful first pass. Run that
 analysis in a session with no access to anything you care about, because the
 skill's text is itself input to the agent and may be written to mislead it.
+
+### Look for Text You Cannot See
+
+Some characters show as nothing in an editor and on GitHub: zero-width
+characters, bidirectional controls and Unicode tag characters. A rendered
+Markdown page also hides HTML comments. A skill can carry instructions in
+them. The file looks clean when you read it, and the agent that loads the
+skill still reads the hidden text. Tag characters can spell out a whole
+sentence that no font draws.
+
+Run the hidden-text scan from the
+[Source Audit](../../plugins/source-audit/README.md#scan-for-hidden-text)
+plugin on the skill's folder. It needs only Node, so it runs in the container
+before anything else.
+
+```bash
+node plugins/source-audit/scripts/hidden-text.mjs <skill folder>
+```
+
+- **A finding fails the scan.** It is a zero-width, bidirectional or tag
+  character outside the few places where ordinary text uses one, such as an
+  emoji. A finding in a skill is a reason to reject it, unless its author
+  explains it.
+- **An item to review does not fail.** HTML comments are common in Markdown
+  and usually harmless, so the scan lists each one for you to read, with any
+  script tag, data URL that holds a page, and long encoded blob. Look for a
+  comment that tells the agent to do something the skill's purpose does not
+  need.
+
+The scan follows the "Sanitization" section of
+[the security guide](https://github.com/affaan-m/ECC/blob/main/the-security-guide.md)
+in [affaan-m/ECC](https://github.com/affaan-m/ECC).
 
 ### Run It in Isolation
 
@@ -117,6 +151,8 @@ repository, and it does not show that anyone read the scripts.
 ## The Failure It Prevents
 
 - A skill that quietly reads credentials or sends data elsewhere.
+- A skill whose file looks clean to a reviewer and holds instructions the
+  agent reads in characters nobody can see.
 - A skill that changes after installation because it downloads its own
   logic.
 - A growing set of installed skills that each add context to every turn and

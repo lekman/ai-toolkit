@@ -16,7 +16,8 @@ The practice behind it is
 /plugin install source-audit@ai-toolkit
 ```
 
-Needs Node 20 or later for the validator. It has no dependencies.
+Needs Node 20 or later for the validator and the scan. Neither has
+dependencies.
 
 ## Skill
 
@@ -65,6 +66,64 @@ PASS: 8 confirmed, 0 needs_validation, 0 rejected, 2 gap(s), highest confirmed s
 
 The validator does not judge severity. A gate that blocks a release reads the
 summary and applies its own policy, such as blocking on `high` and above.
+
+## Scan for Hidden Text
+
+```bash
+node plugins/source-audit/scripts/hidden-text.mjs <path>... [--json]
+```
+
+A file can hold text that a person reviewing it does not see, and a model
+still reads it. An editor and a page on GitHub show nothing for a zero-width
+character, and a rendered Markdown page hides an HTML comment. The file looks
+clean to the reviewer, and the agent that loads it reads the hidden text as
+part of its instructions. Tag characters can spell out a whole sentence that
+no font draws. Bidirectional controls change the order in which a line is
+shown, so code can read one way and run another.
+
+The scan reads every text file under the paths it is given. It skips `.git`,
+`node_modules`, links and binary files, and lists what it did not read.
+
+| What it looks for                                                         | Result    | Allowed when                                                                                                    |
+| ------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------- |
+| Zero-width characters: U+200B, U+200C, U+200D, U+2060 and U+FEFF          | Finding   | A byte order mark starts the file, or a joiner sits inside an emoji or inside a word in a script such as Arabic |
+| Bidirectional controls: U+202A to U+202E and U+2066 to U+2069             | Finding   | Never                                                                                                           |
+| Tag characters: U+E0000 to U+E007F                                        | Finding   | They end the flag of England, Scotland or Wales                                                                 |
+| An HTML comment in Markdown                                               | To review | It holds only a markdownlint command with rule numbers, or a Prettier ignore                                    |
+| A script tag in Markdown                                                  | To review |                                                                                                                 |
+| A data URL that holds a page, `data:text/html`                            | To review |                                                                                                                 |
+| Base64 that decodes to text, or an encoded blob of 200 characters or more | To review |                                                                                                                 |
+
+A finding fails the scan with exit status 1. It prints the file, line and
+column, the characters by code point, the rule and a link to this section.
+Tag characters are also printed as the text they spell.
+
+An item to review is printed after `REVIEW` and does not change the exit
+status. HTML comments are common in Markdown and usually harmless, and
+this repository uses them, so a person reads each one and decides. A comment
+that tells an agent to do something the file's purpose does not need is the
+case to look for.
+
+The scan finds hidden text only. Visible text can mislead a model as well,
+so a clean scan does not replace reading the file.
+
+On 8 Dec 2026 the scan read the 809 text files Git tracks in this repository,
+and left out 54 binary files. It found no hidden characters. It listed 37
+items to review, and none tells an agent to do anything outside its file's
+purpose.
+
+- 34 HTML comments: guidance in the two pull request templates, the markers
+  the planner and diagrams skills write, a note on the standard two skills
+  follow, and a note in `standards/CLAUDE.md` on how one skill reads that
+  line.
+- 3 mentions of `data:text/html`, two in this section and one in the scan's
+  tests.
+
+The scan also found a mistake in its own tests while they were written. The
+test file was meant to hold every hidden character as an escape, such as
+`\u200b`, and 19 lines held the characters themselves. The tests still
+passed, because a character and its escape make the same string. The
+escapes are now in place, and the file passes the scan.
 
 ## Measured on a Sample
 
@@ -283,6 +342,15 @@ is also why this skill hunts twice.
 The validator is written for this repository. No file is copied from that
 project. Its record shape and several of its checks follow that project's
 schema and validator, which are under the MIT licence.
+
+The hidden-text scan takes its idea from the "Sanitization" section of
+[the security guide](https://github.com/affaan-m/ECC/blob/main/the-security-guide.md)
+in [affaan-m/ECC](https://github.com/affaan-m/ECC), which is under the MIT
+licence. That section gives two `rg` searches for zero-width and
+bidirectional characters, HTML comments, script tags and base64. The scan is
+written for this repository, and nothing in it is copied. It adds tag
+characters and the bidirectional isolates, allows the cases where ordinary
+text uses a joiner, decodes what it finds, and fails on hidden characters only.
 
 <details>
 <summary>The licence notice of the project this draws on</summary>

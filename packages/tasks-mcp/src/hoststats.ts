@@ -91,7 +91,9 @@ export const ALWAYS_ON: readonly string[] = ["server"];
  */
 export const LIMITS = {
   memFreePct: { warn: 20, crit: 10 },
-  swapUsedMb: { warn: 8192, crit: 24576 },
+  // No warn level: macOS keeps swap in use after a memory spike has passed,
+  // so swap alone says little while memory pressure is normal.
+  swapUsedMb: { crit: 24576 },
   diskFreeGb: { warn: 50, crit: 20 },
   cpuPct: { warn: 90, windowMinutes: 15 },
   // Three 5-minute samples missing, plus 2 minutes' grace for a late one.
@@ -195,14 +197,14 @@ export function breaches(
   const judge = (
     metric: Breach["metric"],
     value: null | number,
-    limits: { crit?: number; warn: number },
+    limits: { crit?: number; warn?: number },
     past: (value: number, limit: number) => boolean,
     shown = value,
   ) => {
     if (value === null || shown === null) return;
     if (limits.crit !== undefined && past(value, limits.crit)) {
       out.push({ metric, level: "crit", value: shown, limit: limits.crit });
-    } else if (past(value, limits.warn)) {
+    } else if (limits.warn !== undefined && past(value, limits.warn)) {
       out.push({ metric, level: "warn", value: shown, limit: limits.warn });
     }
   };

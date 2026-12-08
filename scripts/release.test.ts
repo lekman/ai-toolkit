@@ -3,12 +3,15 @@ import { expect, test } from "bun:test";
 import {
   ciPreflight,
   parseArgs,
+  parseManifest,
   type Pkg,
   publishEach,
+  registryState,
   releaseTag,
   selectByPaths,
   semverGt,
   summaryMarkdown,
+  tarballName,
   trustedPublisherHint,
 } from "./release";
 
@@ -38,14 +41,43 @@ test("the laptop flow keeps its defaults", () => {
 test("--ci reads release-please's paths_released", () => {
   const opts = parseArgs([
     "--ci",
+    "--pack",
+    "out",
     "--paths",
     '["packages/biome-config","packages/claude-local/"]',
   ]);
   expect(opts.ci).toBe(true);
+  expect(opts.pack).toBe("out");
   expect(opts.paths).toEqual([
     "packages/biome-config",
     "packages/claude-local",
   ]);
+});
+
+test("--ci needs exactly one of --pack and --publish", () => {
+  expect(() => parseArgs(["--ci"])).toThrow(/--pack <dir>/);
+  expect(() => parseArgs(["--ci", "--pack", "a", "--publish", "a"])).toThrow(
+    /one of/,
+  );
+  expect(parseArgs(["--ci", "--publish", "a"]).publish).toBe("a");
+});
+
+test("--pack and --publish need a folder", () => {
+  expect(() => parseArgs(["--ci", "--pack"])).toThrow(/needs a folder/);
+  expect(() => parseArgs(["--ci", "--publish", "--dry-run"])).toThrow(
+    /needs a folder/,
+  );
+});
+
+test("--pack and --publish are refused outside CI", () => {
+  expect(() => parseArgs(["--pack", "a"])).toThrow(/only with --ci/);
+  expect(() => parseArgs(["--publish", "a"])).toThrow(/only with --ci/);
+});
+
+test("--publish reads the manifest, not --paths", () => {
+  expect(() => parseArgs(["--ci", "--publish", "a", "--paths", "[]"])).toThrow(
+    /only with --pack/,
+  );
 });
 
 test("--ci refuses a one-time password", () => {
@@ -124,7 +156,7 @@ test("the failure hint names the fix on npmjs.com", () => {
   expect(hint).toContain("Trusted Publisher");
   expect(hint).toContain("repository lekman/ai-toolkit");
   expect(hint).toContain("workflow cd.yml");
-  expect(hint).toContain("no environment");
+  expect(hint).toContain("environment npm");
   expect(hint).toContain(
     "https://www.npmjs.com/package/@lekman/claude-docker, then Settings",
   );
@@ -190,6 +222,37 @@ test("the job summary says so when nothing needed publishing", () => {
   expect(summaryMarkdown([])).toContain("Nothing to publish");
 });
 
+test("the build job's summary has its own title", () => {
+  expect(summaryMarkdown([], "npm pack")).toStartWith("### npm pack\n");
+});
+
+test("the tarball name follows npm pack's naming", () => {
+  expect(tarballName("@lekman/biome-config", "0.2.0")).toBe(
+    "lekman-biome-config-0.2.0.tgz",
+  );
+  expect(tarballName("plain", "1.0.0")).toBe("plain-1.0.0.tgz");
+});
+
+test("the manifest lists the packed tarballs", () => {
+  const packed = [
+    {
+      name: "@lekman/biome-config",
+      tarball: "lekman-biome-config-0.2.0.tgz",
+      version: "0.2.0",
+    },
+  ];
+  expect(parseManifest(JSON.stringify(packed))).toEqual(packed);
+  expect(parseManifest("[]")).toEqual([]);
+});
+
+test("a manifest entry cannot point outside the pack folder", () => {
+  const entry = (tarball: string) =>
+    JSON.stringify([{ name: "x", tarball, version: "1.0.0" }]);
+  expect(() => parseManifest(entry("../x-1.0.0.tgz"))).toThrow(/tarballs/);
+  expect(() => parseManifest(entry("x-1.0.0.zip"))).toThrow(/tarballs/);
+  expect(() => parseManifest('{"packed":[]}')).toThrow(/tarballs/);
+});
+
 const RELEASE_CONFIG = {
   "include-component-in-tag": true,
   "include-v-in-tag": true,
@@ -215,4 +278,22 @@ test("a path Release Please does not track has no release tag", () => {
   expect(() => releaseTag("packages/other", "1.0.0", RELEASE_CONFIG)).toThrow(
     /not in the Release Please config/,
   );
+});
+
+test("a version publishes only when it is new or ahead of the registry", () => {
+  expect(registryState("0.2.0", undefined)).toEqual({ state: "first" });
+  expect(registryState("0.2.0", ["0.1.0", "0.2.0"])).toEqual({
+    state: "published",
+  });
+  expect(registryState("0.2.0", ["0.1.0"])).toEqual({
+    latest: "0.1.0",
+    state: "ahead",
+  });
+});
+
+test("a version a later one has overtaken is behind, so a retry skips it", () => {
+  expect(registryState("0.2.0", ["0.1.0", "0.3.0"])).toEqual({
+    latest: "0.3.0",
+    state: "behind",
+  });
 });

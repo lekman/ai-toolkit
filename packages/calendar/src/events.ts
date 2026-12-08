@@ -4,8 +4,8 @@
  *
  *   bun src/events.ts --from 2026-08-10 --to 2026-08-24 [--account <name>]
  *
- * Prints a JSON array of { title, start, end, allDay, location }, sorted by
- * start. Timed events are ISO times in UTC. An all-day event gives its dates
+ * Prints a JSON array of { title, start, end, allDay, location, attendees },
+ * sorted by start. `attendees` holds the names of the people invited. Timed events are ISO times in UTC. An all-day event gives its dates
  * as YYYY-MM-DD, with the end date exclusive. Cancelled events, and meetings
  * the mailbox owner declined, are left out.
  *
@@ -32,6 +32,7 @@ export interface GraphEvent {
   start: { dateTime: string };
   end: { dateTime: string };
   location?: { displayName?: string };
+  attendees?: { emailAddress?: { name?: string; address?: string } }[];
 }
 
 export interface CalendarEvent {
@@ -40,6 +41,8 @@ export interface CalendarEvent {
   end: string;
   allDay: boolean;
   location: string | null;
+  /** The invited people's names, or the address of one who has no name. */
+  attendees: string[];
 }
 
 /** Graph gives UTC times without a zone when asked for UTC; mark them as UTC. */
@@ -67,6 +70,11 @@ export function toEvents(raw: GraphEvent[]): CalendarEvent[] {
         end: allDay ? e.end.dateTime.slice(0, 10) : utc(e.end.dateTime),
         allDay,
         location: location || null,
+        attendees: (e.attendees ?? [])
+          .map((a) =>
+            (a.emailAddress?.name || a.emailAddress?.address || "").trim(),
+          )
+          .filter(Boolean),
       };
     })
     .sort((a, b) => a.start.localeCompare(b.start));
@@ -95,7 +103,7 @@ async function main(argv: string[]): Promise<void> {
   const config = loadConfig(account);
   const range =
     `/calendarView?startDateTime=${from}T00:00:00Z&endDateTime=${nextDay(to)}T00:00:00Z` +
-    "&$select=subject,start,end,isAllDay,isCancelled,responseStatus,location&$top=100&$orderby=start/dateTime";
+    "&$select=subject,start,end,isAllDay,isCancelled,responseStatus,location,attendees&$top=100&$orderby=start/dateTime";
 
   const raw: GraphEvent[] = [];
   if (config.calendars.length === 0) {

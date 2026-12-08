@@ -162,13 +162,18 @@ test("a missing account or app fails with what to run", () => {
   expect(() => loadConfig("half")).toThrow(/no tenant or clientId/);
 });
 
-test("events are mapped to UTC, cancelled ones dropped, sorted by start", () => {
+test("events are mapped to UTC with the names of the people invited, cancelled ones dropped, sorted by start", () => {
   const got = toEvents([
     {
       subject: "Review",
       start: { dateTime: "2026-12-08T13:00:00.0000000" },
       end: { dateTime: "2026-12-08T14:00:00.0000000" },
       location: { displayName: " Room 4 " },
+      attendees: [
+        { emailAddress: { name: " Robin Ek ", address: "robin@example.com" } },
+        { emailAddress: { address: "sam@example.com" } },
+        {},
+      ],
     },
     {
       subject: "Gone",
@@ -195,6 +200,7 @@ test("events are mapped to UTC, cancelled ones dropped, sorted by start", () => 
       end: "2026-12-09",
       allDay: true,
       location: null,
+      attendees: [],
     },
     {
       title: "Review",
@@ -202,6 +208,7 @@ test("events are mapped to UTC, cancelled ones dropped, sorted by start", () => 
       end: "2026-12-08T14:00:00.000Z",
       allDay: false,
       location: "Room 4",
+      attendees: ["Robin Ek", "sam@example.com"],
     },
     {
       title: "(no title)",
@@ -209,6 +216,7 @@ test("events are mapped to UTC, cancelled ones dropped, sorted by start", () => 
       end: "2026-12-09T09:00:00.000Z",
       allDay: false,
       location: null,
+      attendees: [],
     },
   ]);
 });

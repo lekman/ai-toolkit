@@ -111,12 +111,14 @@ bun src/day.ts --date 2026-04-27
 bun src/events.ts --from 2026-04-27 --to 2026-05-10 --account globex
 ```
 
-`events.ts` prints a JSON array of `{ title, start, end, allDay, location }`
-for another program to read. Timed events are in UTC; an all-day event gives
+`events.ts` prints a JSON array of
+`{ title, start, end, allDay, location, attendees }` for another program to
+read. `attendees` holds the names of the people invited. Timed events are in UTC; an all-day event gives
 dates, with the end date exclusive. Cancelled events are left out, and a
 failure exits 1 with the reason on stderr, so a caller never mistakes it for
 an empty calendar. The Atlas dashboard host reads a tenant's calendar this
-way when its feed is `{ "graph": "<account>" }` instead of an ICS link.
+way when its feed is `{ "graph": "<account>" }` instead of an ICS link, and
+so does the planner plugin's day view for a feed with `"graph"`.
 
 Day view output, in order: Meetings (times), Todos from calendar
 (checkboxes, with first line of body as context when present), Admin

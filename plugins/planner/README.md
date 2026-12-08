@@ -155,3 +155,11 @@ Calendars marked `"kind": "travel"` render in a Travel section that leads
 the day view. Copy [calendars.example.json](calendars.example.json) to
 `~/.claude/calendars.json` and add your feed URLs (they are secrets; the
 config never enters a repo).
+
+A published ICS feed often gives busy blocks with no titles. A feed written
+as `{ "name": "Office", "graph": "globex" }` is read through Microsoft Graph
+instead, by the [calendar](../../packages/calendar/README.md) package's
+`events.ts` for that signed-in account, and shows each meeting's title and
+the people invited. The script finds `events.ts` beside the `cli` named in
+`~/.claude/calendar.json`, or at `graphCli` in `calendars.json`. A read that
+fails prints a warning that the day view is incomplete.

@@ -11,6 +11,7 @@ import {
   selectByPaths,
   semverGt,
   summaryMarkdown,
+  tarballMismatch,
   tarballName,
   trustedPublisherHint,
 } from "./release";
@@ -296,4 +297,16 @@ test("a version a later one has overtaken is behind, so a retry skips it", () =>
     latest: "0.3.0",
     state: "behind",
   });
+});
+
+test("a tarball must hold the package and version the manifest names", () => {
+  const want = { name: "@lekman/biome-config", version: "0.2.0" };
+  expect(
+    tarballMismatch(want, '{"name":"@lekman/biome-config","version":"0.2.0"}'),
+  ).toBeUndefined();
+  expect(
+    tarballMismatch(want, '{"name":"@lekman/biome-config","version":"0.1.0"}'),
+  ).toContain("@lekman/biome-config@0.1.0");
+  expect(tarballMismatch(want, "")).toContain("no readable");
+  expect(tarballMismatch(want, "null")).toContain("no readable");
 });

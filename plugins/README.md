@@ -194,4 +194,6 @@ Then invoke a skill, for example `/git:commit`.
   for places where a trust boundary fails, and a fresh agent tries to
   disprove each candidate. The run leaves records under three verdicts,
   checked by a validator with no dependencies, for a release gate to read.
+  A scan with no dependencies finds text a reviewer cannot see and a model
+  still reads, in the source or in a skill before it is installed.
   See [source-audit/README.md](source-audit/README.md).

@@ -106,6 +106,13 @@ The repository under audit is input to the agents. A file in it, or in a
 dependency, can hold text written to mislead them. Run the audit where a
 misled agent can reach nothing of value.
 
+Some of that text can be hidden from a person. A zero-width, bidirectional or
+tag character shows as nothing on screen, and a model still reads it. The
+skill runs a
+[hidden-text scan](../../plugins/source-audit/README.md#scan-for-hidden-text)
+before any agent reads the source. Each hidden character becomes a
+candidate, and every agent is told which files hold them.
+
 - **One credential.** The job holds the key for the model and no other
   secret. It has no deployment key and no token that can write to a
   repository.

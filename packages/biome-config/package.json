@@ -1,6 +1,6 @@
 {
   "name": "@lekman/biome-config",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Biome rules that fail on code which hides an error, such as an empty catch or a floating promise, and on code in the wrong place, such as a package that makes requests or reads the clock.",
   "keywords": [
     "biome",

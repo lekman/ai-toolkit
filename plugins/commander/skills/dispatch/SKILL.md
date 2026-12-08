@@ -34,8 +34,9 @@ matches, ask the operator which agent takes it, with up to four roster agents
 as options, and hold the task until the answer arrives. In a Herdr terminal,
 ask with `AskUserQuestion`, which the operator answers in the terminal or
 from Atlas. Outside Herdr, the `no-ask` hook turns that call into an Atlas
-question, so ask with `/commander:ask`, or with `/commander:notify` `ask`
-when Atlas cannot be reached (see `/commander:notify`).
+question, so ask with `/commander:notify` `ask` and the agents in
+`--options`, which also reminds the operator by phone while the question
+waits (see `/commander:notify`).
 
 Work in an agent's `serial` list (for example deployments and releases) always
 goes to that agent and is never split across sessions, because two sessions

@@ -5,3 +5,7 @@ function helper() { return rate + count; } // expect: plugin/barrel-only-reexpor
 class Helper { value = 1; } // expect: plugin/barrel-only-reexports
 export default Helper; // expect: plugin/barrel-only-reexports
 helper(); // expect: plugin/barrel-only-reexports
+export enum State { Ready } // expect: plugin/barrel-only-reexports
+export namespace Rates { // expect: plugin/barrel-only-reexports
+  export const base = 1; // expect: plugin/barrel-only-reexports
+}

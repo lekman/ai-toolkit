@@ -1,7 +1,7 @@
 // Logic is grouped as static methods on a class named for what it does, such
 // as Invoices.total, so related rules sit together. An exported function
-// fails in every form: a declaration, a default export, or a const that holds
-// an arrow function or a function expression. Syntax nodes are matched, not
+// fails in every form: a declaration, a default export of a function or an
+// arrow, or a const that holds an arrow function or a function expression. Syntax nodes are matched, not
 // code snippets, so a return type, a generic or a bare parameter such as
 // x => x does not slip past. configs/architecture.json applies this rule to
 // .ts files in packages/*/src, not to specs or tests.
@@ -12,6 +12,10 @@ JsExport(export_clause=$clause) as $loose where {
   $clause <: or {
     JsFunctionDeclaration(),
     JsExportDefaultDeclarationClause(declaration=JsFunctionExportDefaultDeclaration()),
+    JsExportDefaultExpressionClause(expression=or {
+      JsArrowFunctionExpression(),
+      JsFunctionExpression()
+    }),
     JsVariableDeclarationClause() where {
       $clause <: contains JsVariableDeclarator(initializer=JsInitializerClause(expression=or {
         JsArrowFunctionExpression(),

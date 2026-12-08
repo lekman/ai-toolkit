@@ -1,6 +1,7 @@
 // A barrel (index.ts) lists what a folder exposes and holds no code of its
-// own, so a reader finds each rule in the file named for it. A declaration, a
-// default export, a call or a new expression fails.
+// own, so a reader finds each rule in the file named for it. A declaration
+// that produces code (a variable, function, class, enum or namespace), a
+// default export, a call or a new expression fails. A type passes.
 // configs/architecture.json applies this rule to index.ts files in
 // packages/*/src and packages/*/views.
 // Docs: packages/biome-config/README.md#barrel-only-reexports
@@ -10,6 +11,8 @@ or {
   JsVariableDeclaration(),
   JsFunctionDeclaration(),
   JsClassDeclaration(),
+  TsEnumDeclaration(),
+  TsModuleDeclaration(),
   JsExportDefaultDeclarationClause(),
   JsExportDefaultExpressionClause(),
   JsCallExpression(),

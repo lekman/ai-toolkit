@@ -7,3 +7,5 @@ export function Card(props: CardProps) {
 
 // A type whose name does not end in Props is not checked.
 export type CardState = { open: boolean };
+
+export type ListProps<T> = Readonly<{ items: T[] }>;

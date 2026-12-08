@@ -19,3 +19,14 @@ export class Requests {
     return axios.get(url); // expect: plugin/no-requests
   }
 }
+
+// Type arguments do not hide a call.
+export class TypedRequests {
+  static call(url: string): Promise<unknown> {
+    return axios<unknown>(url); // expect: plugin/no-requests
+  }
+
+  static get(url: string): Promise<unknown> {
+    return axios.get<unknown>(url); // expect: plugin/no-requests
+  }
+}

@@ -1,14 +1,7 @@
-// Specs are exempt from every architecture rule.
-import { expect, test } from "bun:test";
-
-export function totalOf(values: number[]): number {
-  return values.reduce((sum, value) => sum + value, 0);
-}
-
-test("a long spec reads the clock and makes a request", async () => {
+// Specs are exempt from every architecture rule. This file defines no test,
+// so bun test loads it and runs nothing.
+export function longCheck(): Promise<Response> {
   const started = Date.now();
-  const response = await fetch("https://example.com");
-  expect(response).toBeDefined();
   const v0 = 0;
   const v1 = 1;
   const v2 = 2;
@@ -90,5 +83,9 @@ test("a long spec reads the clock and makes a request", async () => {
   const v78 = 78;
   const v79 = 79;
   const v80 = 80;
-  expect(Date.now()).toBeGreaterThanOrEqual(started);
-});
+  return fetch(`https://example.com/?since=${started}`);
+}
+
+export function totalOf(values: number[]): number {
+  return values.reduce((sum, value) => sum + value, 0);
+}

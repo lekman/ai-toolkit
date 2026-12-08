@@ -11,6 +11,8 @@ paths-ignore:
   - "evidence"
   - "**/*.test.js"
   - "**/*.test.ts"
+  # Lint fixtures: code that is wrong on purpose, never run
+  - "packages/biome-config/tests/fixtures"
   # JavaScript Frameworks/Libraries
   - "**/bootstrap.js"
   - "**/boostrap.min.js"

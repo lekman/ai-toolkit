@@ -1,14 +1,17 @@
 // A view is a function of its props and never changes them, so the props type
 // says so: type CardProps = Readonly<{ ... }>. An interface cannot be wrapped,
-// so a props interface fails too.
+// so a props interface fails too. Declaration nodes are matched, so a type
+// parameter or an extends clause does not hide a props type.
 // configs/architecture.json applies this rule to .tsx files in
 // packages/*/views.
 // Docs: packages/biome-config/README.md#props-readonly
 language js
 
 or {
-  `interface $name { $body }`,
-  `type $name = $shape` where { not $shape <: `Readonly<$inner>` }
+  TsInterfaceDeclaration(id=$name),
+  TsTypeAliasDeclaration(binding_identifier=$name, ty=$shape) where {
+    not $shape <: `Readonly<$inner>`
+  }
 } as $props where {
   $name <: r".*Props$",
   register_diagnostic(span=$props, message="Props are read-only. Write type NameProps = Readonly<{ ... }> (architecture/props-readonly: https://github.com/lekman/ai-toolkit/tree/main/packages/biome-config#props-readonly).", severity="error")

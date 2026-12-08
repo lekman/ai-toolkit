@@ -31,6 +31,11 @@ writeFileSync(
   JSON.stringify({ sessionId: "s-2", name: "Atlas" }),
 );
 
+// The tests may run in a Herdr terminal, where the hook lets every call through.
+const outsideHerdr = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith("HC_")),
+);
+
 describe("no-ask", () => {
   it("reads the commander and agents from the roster", () => {
     expect(rosterNames(roster)).toEqual({
@@ -80,7 +85,7 @@ describe("no-ask", () => {
         ),
         stdout: "pipe",
         env: {
-          ...process.env,
+          ...outsideHerdr,
           COMMANDER_ROSTER: roster,
           CLAUDE_SESSIONS_DIR: sessions,
         },

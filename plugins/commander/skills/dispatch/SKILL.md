@@ -30,9 +30,12 @@ Pick the agent in this order:
    owns it in the roster.
 
 If the client is in `out_of_scope_clients`, stop and say so. If nothing
-matches, ask the operator with `/commander:notify` `ask`, with up to four
-roster agents in `--options`, and hold the task until the answer arrives (see
-`/commander:notify`). Never `AskUserQuestion`; the `no-ask` hook refuses it.
+matches, ask the operator which agent takes it, with up to four roster agents
+as options, and hold the task until the answer arrives. In a Herdr terminal,
+ask with `AskUserQuestion`, which the operator answers in the terminal or
+from Atlas. Outside Herdr, the `no-ask` hook turns that call into an Atlas
+question, so ask with `/commander:ask`, or with `/commander:notify` `ask`
+when Atlas cannot be reached (see `/commander:notify`).
 
 Work in an agent's `serial` list (for example deployments and releases) always
 goes to that agent and is never split across sessions, because two sessions

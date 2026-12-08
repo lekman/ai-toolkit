@@ -10,7 +10,9 @@ import {
   convertedReason,
   deliveryOutput,
   idAddress,
+  inHerdr,
   isCardOnly,
+  keepsAsk,
   messagesText,
   optedOut,
   parseAskArguments,
@@ -101,6 +103,28 @@ describe("the opt-out", () => {
     expect(optedOut({}, { optOut: ["Build"] }, ["build-3"])).not.toBeNull();
     expect(optedOut({}, { optOut: ["Build"] }, ["builder"])).toBeNull();
     expect(optedOut({ ASK_HOOK: "on" }, {}, ["builder"])).toBeNull();
+  });
+  it("keeps AskUserQuestion in a Herdr terminal, and converts it outside", () => {
+    const herdr = { HC_TERMINAL_ID: "t3" };
+    expect(inHerdr(herdr)).toBe(true);
+    expect(inHerdr({})).toBe(false);
+    expect(inHerdr({ HC_TERMINAL_ID: " " })).toBe(false);
+    expect(keepsAsk(herdr, {}, ["builder"])).toBe(
+      "the session runs in a Herdr terminal",
+    );
+    expect(keepsAsk({}, {}, ["builder"])).toBeNull();
+    expect(keepsAsk({ HC_SCOPE: "s", HC_TERMINAL_SOCKET: "/x" }, {}, [])).toBe(
+      null,
+    );
+  });
+  it("still honours an opt-out, inside Herdr and outside", () => {
+    expect(keepsAsk({ ASK_HOOK: "off" }, {}, ["builder"])).toBe(
+      "ASK_HOOK is off",
+    );
+    expect(
+      keepsAsk({ ASK_HOOK: "off", HC_TERMINAL_ID: "t3" }, {}, ["builder"]),
+    ).toBe("ASK_HOOK is off");
+    expect(keepsAsk({}, { optOut: ["Build"] }, ["build-3"])).not.toBeNull();
   });
   it("of the watcher is ASK_WATCH=off or watch false", () => {
     expect(watchOn({}, {})).toBe(true);

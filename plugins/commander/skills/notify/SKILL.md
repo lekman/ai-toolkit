@@ -43,11 +43,13 @@ which needs retry handling the script does not do.
 
 ## Questions the Operator Has Not Answered
 
-The commander never asks with `AskUserQuestion`: it blocks the session, and
-while it waits nothing is relayed. Ask with [`/commander:ask`](../ask/SKILL.md)
-first. When Atlas cannot be reached, the plugin's `no-ask` hook refuses
-`AskUserQuestion` in the commander and its roster workers and points here:
-ask through the pending list instead, and carry on with other work:
+In a Herdr terminal, the commander asks with `AskUserQuestion`. Atlas shows
+the session as waiting on the operator, who answers in the terminal or from
+Atlas. Outside Herdr, the plugin's `no-ask` hook turns `AskUserQuestion` into
+an Atlas question, so ask with [`/commander:ask`](../ask/SKILL.md) there.
+When Atlas cannot be reached, the hook refuses `AskUserQuestion` in the
+commander and its roster workers outside Herdr and points here. Ask through
+the pending list instead, and carry on with other work:
 
 ```bash
 $NOTIFY ask --key <key> --question "<the question in one line>" \

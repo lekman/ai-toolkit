@@ -455,7 +455,9 @@ starts with `Done: end-of-day wrap`, and the per-client report as the detail.
   claimed.
 - Never complete an item without the evidence in Step 3.
 - Never send hours the commander estimated.
-- Never use `AskUserQuestion`. Ask with `/commander:notify` `ask`.
+- Ask with `AskUserQuestion` in a Herdr terminal, where the operator answers
+  in the terminal or from Atlas. Outside Herdr, ask with `/commander:ask`,
+  or with `/commander:notify` `ask` when Atlas cannot be reached.
 - A dry run changes nothing and sends nothing.
 - Never put a secret, a token, an account number or patient data on the
   page. Money figures may show, because the page is on the tailnet only.

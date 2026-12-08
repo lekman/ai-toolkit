@@ -88,8 +88,8 @@ The scan reads every text file under the paths it is given. It skips `.git`,
 | ------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------- |
 | Zero-width characters: U+200B, U+200C, U+200D, U+2060 and U+FEFF          | Finding   | A byte order mark starts the file, or a joiner sits inside an emoji or inside a word in a script such as Arabic |
 | Bidirectional controls: U+202A to U+202E and U+2066 to U+2069             | Finding   | Never                                                                                                           |
-| Tag characters: U+E0000 to U+E007F                                        | Finding   | They end a flag emoji, such as the flag of England                                                              |
-| An HTML comment in Markdown                                               | To review | It holds only a markdownlint or Prettier directive                                                              |
+| Tag characters: U+E0000 to U+E007F                                        | Finding   | They end the flag of England, Scotland or Wales                                                                 |
+| An HTML comment in Markdown                                               | To review | It holds only a markdownlint command with rule numbers, or a Prettier ignore                                    |
 | A script tag in Markdown                                                  | To review |                                                                                                                 |
 | A data URL that holds a page, `data:text/html`                            | To review |                                                                                                                 |
 | Base64 that decodes to text, or an encoded blob of 200 characters or more | To review |                                                                                                                 |

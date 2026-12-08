@@ -64,11 +64,14 @@ const PICTOGRAPH = /^\p{Extended_Pictographic}$/u;
 const EMOJI_MODIFIER = /^\p{Emoji_Modifier}$/u;
 
 /**
- * A tool directive in a Markdown comment. Its only arguments are rule
- * numbers such as MD041 or hyphenated rule names, so it cannot carry prose.
+ * A tool directive in a Markdown comment: a markdownlint command with rule
+ * numbers such as MD041, or a Prettier ignore. Rule names are not accepted,
+ * because a hyphenated phrase would pass as one and carry prose.
  */
 const DIRECTIVE =
-  /^\s*(markdownlint-[a-z-]+(\s+(MD\d{3}|[a-z]+(-[a-z]+)+))*|prettier-ignore(-start|-end)?)\s*$/;
+  /^\s*(markdownlint-(disable|enable|disable-line|disable-next-line|disable-file|enable-file|capture|restore)(\s+MD\d{3})*|prettier-ignore(-start|-end)?)\s*$/;
+/** The tag letters of the only flags Unicode recommends: England, Scotland, Wales. */
+const FLAG_TAGS = new Set(["gbeng", "gbsct", "gbwls"]);
 // Base64 text of at least 40 characters. Shorter runs are words and hashes.
 const BASE64_RUN = /[A-Za-z0-9+/]{40,}={0,2}/g;
 const LONG_BLOB = 200;
@@ -158,19 +161,19 @@ function isOrdinaryJoiner(cp, before, after) {
 }
 
 /**
- * Tell whether a run of tag characters is the tail of a flag emoji, such as
- * the flag of England: a black flag, tag letters, then a cancel tag.
+ * Tell whether a run of tag characters is the tail of the flag of England,
+ * Scotland or Wales: a black flag, five tag letters, then a cancel tag.
  * @param {number[]} run the tag characters
  * @param {number | undefined} before the code point before the run
- * @returns {boolean} true for a flag sequence
+ * @returns {boolean} true for one of those flags
  */
 function isFlagTail(run, before) {
-  return (
-    before === BLACK_FLAG &&
-    run.length >= 2 &&
-    run.at(-1) === CANCEL_TAG &&
-    run.slice(0, -1).every((cp) => cp >= 0xe0020 && cp <= 0xe007e)
-  );
+  if (before !== BLACK_FLAG || run.at(-1) !== CANCEL_TAG) return false;
+  const letters = run
+    .slice(0, -1)
+    .map((cp) => String.fromCodePoint(cp - 0xe0000))
+    .join("");
+  return FLAG_TAGS.has(letters);
 }
 
 /**
@@ -313,6 +316,9 @@ export function scanText(text, file) {
     starts.push(offset);
     offset += line.length + 1;
   }
+  // Matches come in order, so the column counts on from the last match on
+  // the same line. Each line is then walked once for each pattern.
+  let last = { column: 1, index: -1, line: -1 };
   const at = (index) => {
     let lo = 0;
     let hi = starts.length - 1;
@@ -321,21 +327,35 @@ export function scanText(text, file) {
       if (starts[mid] <= index) lo = mid;
       else hi = mid - 1;
     }
-    const column = [...text.slice(starts[lo], index)].length + 1;
+    const resume = last.line === lo && last.index <= index;
+    let column = resume ? last.column : 1;
+    for (let i = resume ? last.index : starts[lo]; i < index; i += 1) {
+      const unit = text.charCodeAt(i);
+      // The second half of a surrogate pair is part of the character before.
+      if (unit < 0xdc00 || unit > 0xdfff) column += 1;
+    }
+    last = { column, index, line: lo };
     return { column, line: lo + 1 };
   };
 
   const out = [];
-  lines.forEach((line, n) => out.push(...scanLine(file, line, n + 1, n === 0)));
+  const add = (results) => {
+    for (const r of results) out.push(r);
+  };
+  lines.forEach((line, n) => add(scanLine(file, line, n + 1, n === 0)));
 
   const markdown = MARKDOWN.test(file);
-  if (markdown) out.push(...scanComments(file, text, at));
+  if (markdown) {
+    last = { column: 1, index: -1, line: -1 };
+    add(scanComments(file, text, at));
+  }
 
   const patterns = [
     ...(markdown ? [{ kind: "script", re: /<script\b/gi }] : []),
     { kind: "data-html", re: /data:text\/html/gi },
   ];
   for (const { kind, re } of patterns) {
+    last = { column: 1, index: -1, line: -1 };
     for (const m of text.matchAll(re)) {
       const where = at(m.index);
       const rest = text.slice(m.index, m.index + 80);
@@ -350,6 +370,7 @@ export function scanText(text, file) {
       );
     }
   }
+  last = { column: 1, index: -1, line: -1 };
   for (const m of text.matchAll(BASE64_RUN)) {
     const detail = describeBlob(m[0]);
     if (!detail) continue;
@@ -437,7 +458,7 @@ export function scanPaths(paths) {
       continue;
     }
     read += 1;
-    results.push(...scanText(content.text, file));
+    for (const r of scanText(content.text, file)) results.push(r);
   }
   return { read, results, skipped };
 }
@@ -482,6 +503,8 @@ export function main(argv) {
   return findings.length > 0 ? 1 : 0;
 }
 
+// Set the exit code and let Node exit on its own. process.exit() can cut
+// off output that is still being written to a pipe.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exit(main(process.argv.slice(2)));
+  process.exitCode = main(process.argv.slice(2));
 }

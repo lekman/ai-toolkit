@@ -484,12 +484,43 @@ type Run = (
   cwd?: string,
 ) => { code: number; out: string; err: string };
 
-/** The versions of a package on the registry, or undefined when it has none. */
+/**
+ * The versions of a package on the registry, or undefined when npm answers
+ * that the package does not exist. Any other failure throws, so a registry
+ * that cannot be reached never reads as a first publish.
+ */
 function publishedVersions(npmRun: Run, name: string): string[] | undefined {
   const published = npmRun(["view", name, "versions", "--json"]);
-  if (published.code !== 0) return undefined;
+  if (published.code !== 0) {
+    if (/\bE404\b/.test(`${published.out}\n${published.err}`)) return undefined;
+    throw new Error(
+      `Could not read ${name}'s versions from the registry: ${published.err || published.out}`,
+    );
+  }
   const parsed = JSON.parse(published.out) as string[] | string;
   return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+/**
+ * Check that a tarball holds the package and version the manifest names. npm
+ * publishes what the tarball's package.json says, so the registry check above
+ * is only valid when the two agree. Returns a problem, or undefined.
+ */
+export function tarballMismatch(
+  expected: { name: string; version: string },
+  packageJson: string,
+): string | undefined {
+  let found: unknown;
+  try {
+    found = JSON.parse(packageJson);
+  } catch {
+    found = undefined;
+  }
+  if (typeof found !== "object" || found === null)
+    return "The tarball has no readable package/package.json.";
+  const { name, version } = found as { name?: unknown; version?: unknown };
+  if (name === expected.name && version === expected.version) return undefined;
+  return `The tarball holds ${String(name)}@${String(version)}, not ${expected.name}@${expected.version}.`;
 }
 
 /**
@@ -526,9 +557,21 @@ async function publishPacked(
   const toPublish: Packed[] = [];
   for (const p of packed) {
     const id = `${p.name}@${p.version}`;
-    if (!existsSync(join(dir, p.tarball)))
+    const tarball = join(dir, p.tarball);
+    if (!existsSync(tarball))
       fail(`${p.tarball} is in ${MANIFEST} but not in ${dir}.`);
-    const where = registryState(p.version, publishedVersions(npmRun, p.name));
+    const inside = capture("tar", ["-xzOf", tarball, "package/package.json"]);
+    const mismatch = tarballMismatch(p, inside.code === 0 ? inside.out : "");
+    let where: RegistryState;
+    try {
+      if (mismatch) throw new Error(mismatch);
+      where = registryState(p.version, publishedVersions(npmRun, p.name));
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      annotate(`Not published: ${p.name}`, detail);
+      results.push({ ...p, outcome: "failed", detail });
+      continue;
+    }
     if (where.state === "published") {
       console.log(`  ${id} — already published, skipping`);
       results.push({ ...p, outcome: "skipped", detail: "Already on npm." });

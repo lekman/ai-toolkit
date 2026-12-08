@@ -74,8 +74,8 @@ async function poll(): Promise<number> {
   const source: Source = {
     alert: (account, repo, type, number) =>
       fetchAlert(auth(account.login), repo, type, number),
-    alerts: (account, repo, type) =>
-      fetchAlerts(auth(account.login), repo, type),
+    alerts: (account, repo, type, known) =>
+      fetchAlerts(auth(account.login), repo, type, known),
     contains: (account, repo, base, head) =>
       contains(auth(account.login), repo, base, head),
     nodes: (account, ids) => fetchNodes(account, auth(account.login), ids),

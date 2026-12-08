@@ -16,6 +16,7 @@ import {
   type AlertEventName,
   type AlertFetch,
   alertKey,
+  type AlertPage,
   type AlertsState,
   type AlertType,
   alertUrl,
@@ -117,7 +118,12 @@ export interface Source {
     number: number,
   ): Promise<Alert | null>;
   /** The open alerts of one type in one repo. */
-  alerts(account: Account, repo: string, type: AlertType): Promise<AlertFetch>;
+  alerts(
+    account: Account,
+    repo: string,
+    type: AlertType,
+    known?: readonly AlertPage[],
+  ): Promise<AlertFetch>;
   /** True when commit `head` contains commit `base`. */
   contains(
     account: Account,
@@ -333,10 +339,15 @@ async function pollAlerts(
     checks++;
     let fetched: AlertFetch;
     try {
-      fetched = await source.alerts(account, repo, type);
+      fetched = await source.alerts(account, repo, type, last?.pages);
     } catch {
       errors++;
       state.checked[key] = { at, ...(last?.read ? { read: true } : {}) };
+      continue;
+    }
+    // Nothing changed since the last read, so the stored alerts stand.
+    if (!fetched.denied && "unchanged" in fetched) {
+      state.checked[key] = { ...last, at };
       continue;
     }
     for (const alert of before) delete state.open[alertKey(alert)];
@@ -348,10 +359,13 @@ async function pollAlerts(
     const diff = diffAlerts(before, fetched.alerts, !last?.read, at);
     for (const alert of diff.next) state.open[alertKey(alert)] = alert;
     for (const alert of diff.opened) emit(alert, "opened");
+    // An alert left waiting needs a full read next time, not an "unchanged".
+    let waiting = false;
     for (const alert of diff.gone) {
       // Past the lookup limit, or on an error, the alert waits for the next check.
       if (lookups >= ALERT_LOOKUPS_PER_POLL) {
         state.open[alertKey(alert)] = alert;
+        waiting = true;
         continue;
       }
       lookups++;
@@ -359,13 +373,21 @@ async function pollAlerts(
         const found = await source.alert(account, repo, type, alert.number);
         const event = closedEvent(found);
         if (event) emit(alert, event);
-        else if (found?.state === "OPEN") state.open[alertKey(alert)] = alert;
+        else if (found?.state === "OPEN") {
+          state.open[alertKey(alert)] = alert;
+          waiting = true;
+        }
       } catch {
         errors++;
         state.open[alertKey(alert)] = alert;
+        waiting = true;
       }
     }
-    state.checked[key] = { at, read: true };
+    state.checked[key] = {
+      at,
+      read: true,
+      ...(fetched.pages && !waiting ? { pages: fetched.pages } : {}),
+    };
   }
   const denied = Object.values(state.checked).filter((c) => c.denied).length;
   return { checks, denied, dropped, errors, state };

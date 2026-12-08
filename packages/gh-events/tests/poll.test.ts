@@ -523,6 +523,74 @@ describe("alerts", () => {
     expect(registry(f.registry).items.map((i) => i.kind)).toEqual(["alert"]);
   });
 
+  test("a list that answers unchanged keeps the open alerts, with no event", async () => {
+    const f = files();
+    const page = { etag: 'W/"one"', url: "https://api.github.com/x" };
+    const seen: (readonly unknown[] | undefined)[] = [];
+    const first: Source = {
+      ...alertSource({}),
+      alerts: async (_a, _r, type, known) => {
+        seen.push(known);
+        return type === "dependabot"
+          ? { alerts: [alert()], denied: false, dropped: 0, pages: [page] }
+          : { alerts: [], denied: false, dropped: 0 };
+      },
+    };
+    await runPoll(config, first, f);
+    const same: Source = {
+      ...alertSource({}),
+      alerts: async (_a, _r, type, known) => {
+        seen.push(known);
+        return type === "dependabot"
+          ? { denied: false, unchanged: true }
+          : { alerts: [], denied: false, dropped: 0 };
+      },
+    };
+    const [report] = await runPoll(config, same, f);
+    expect(report?.alertErrors).toBe(0);
+    expect(() => readFileSync(f.events)).toThrow();
+    expect(registry(f.registry).items.map((i) => i.kind)).toEqual(["alert"]);
+    // The second poll sends the pages of the first read, for that pair only.
+    expect(seen.filter(Boolean)).toEqual([[page]]);
+    // A third poll still has them to send.
+    await runPoll(config, same, f);
+    expect(seen.filter(Boolean)).toEqual([[page], [page]]);
+  });
+
+  test("an alert that waits for its lookup gets a full read next time", async () => {
+    const f = files();
+    const page = { etag: 'W/"one"', url: "https://api.github.com/x" };
+    const withPages =
+      (open: Alert[]): Source["alerts"] =>
+      async (_a, _r, type) =>
+        type === "dependabot"
+          ? { alerts: open, denied: false, dropped: 0, pages: [page] }
+          : { alerts: [], denied: false, dropped: 0 };
+    await runPoll(
+      config,
+      { ...alertSource({}), alerts: withPages([alert()]) },
+      f,
+    );
+    const seen: unknown[] = [];
+    const failing: Source = {
+      ...alertSource({}),
+      alert: async () => {
+        throw new Error("GitHub alert HTTP 502");
+      },
+      alerts: withPages([]),
+    };
+    await runPoll(config, failing, f);
+    const after: Source = {
+      ...alertSource({}),
+      alerts: async (_a, _r, type, known) => {
+        if (type === "dependabot") seen.push(known);
+        return { alerts: [], denied: false, dropped: 0 };
+      },
+    };
+    await runPoll(config, after, f);
+    expect(seen).toEqual([undefined]);
+  });
+
   test("an alert that cannot be looked up is dropped without an event", async () => {
     const f = files();
     await runPoll(config, alertSource({ dependabot: [alert()] }), f);

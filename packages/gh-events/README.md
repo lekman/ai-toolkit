@@ -105,9 +105,17 @@ the repos over polls:
   Dependabot and code scanning, 404 for secret scanning.
 - **Errors never fail the account.** A failed alert request is counted in
   the log line and leaves that pair's alerts as they were.
-- **Budget.** At a 60-second interval, the checks make about 900 REST
-  requests per hour per account, plus one per extra page and per lookup,
-  against GitHub's 5,000 per hour.
+- **Unchanged lists cost nothing.** A read keeps the ETag of each page, and
+  the next check of that pair sends them as `If-None-Match`. When every page
+  answers 304 the stored alerts stand, and GitHub does not count a 304
+  against the hourly allowance. Measured on 8 December 2026: a list of 832
+  alerts on 9 pages, read again unchanged, cost no requests. A pair with an
+  alert that still waits for its lookup is read in full instead.
+- **Budget.** At a 60-second interval, the checks send about 900 REST
+  requests per hour per account. Only the lists that changed, the lookups
+  and the first read of each pair count against GitHub's 5,000 per hour.
+  Before conditional requests every one of them counted. Two machines that
+  poll the same account each spend their own share.
 - **Baseline per pair.** The first successful read of a repo and alert type
   stores the open alerts without events.
 

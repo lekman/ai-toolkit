@@ -57,6 +57,11 @@ fails at download time with a confusing error rather than at review time.
 
 ## Release
 
+Merging the Release Please pull request publishes the package from CI with npm
+trusted publishing; see
+[Releasing](../../docs/CONTRIBUTING.md#releasing). The commands below are the
+laptop fallback.
+
 ```bash
 bun run release --dry-run   # everything except the publish call
 bun run release             # publish
@@ -72,8 +77,9 @@ must still carry its shebang, still be executable, and still run `--help` under
 plain Node. That last check is the only thing standing between a Bun-only API in
 the bundle and a package that installs fine and then crashes for every user.
 
-It prints the tarball contents for you to read, asks once, publishes, and tags
-`claude-local-v<version>` locally for you to push.
+On a laptop it prints the tarball contents for you to read, asks once,
+publishes, and tags `claude-local-v<version>` locally for you to push. In CI it
+asks nothing and creates no tag, because Release Please has tagged the release.
 
 Bump the version in `package.json` **and** the `VERSION` constant in
 [src/cli.ts](src/cli.ts), which is what `--version` prints.

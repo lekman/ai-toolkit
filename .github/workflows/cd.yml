@@ -18,9 +18,8 @@ jobs:
       contents: write
       pull-requests: write
     outputs:
-      # Which packages released, for a later publish job to consume. Publishing
-      # still runs from a maintainer machine via scripts/release.ts; this is
-      # the seam for moving it into CI without changing the release flow.
+      # The folders of the packages this run released, as a JSON array. The
+      # publish job below publishes those, and "[]" means nothing released.
       paths_released: ${{ steps.release.outputs.paths_released }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,3 +56,50 @@ jobs:
           target-branch: ${{ github.ref_name }}
           config-file: .github/release-config.json
           manifest-file: .github/release-manifest.json
+
+  # Publishes the packages release-please just released, with npm trusted
+  # publishing: npm exchanges the job's OIDC token for a short-lived publish
+  # token and attaches provenance. No npm token exists anywhere.
+  #
+  # npm matches the trusted publisher on this file's name, cd.yml, so renaming
+  # it, or moving the publish into a reusable workflow, breaks publishing.
+  # The job sets no `environment`, which matches a trusted publisher
+  # configured with none.
+  publish:
+    name: Publish to npm
+    needs: release
+    if: ${{ needs.release.outputs.paths_released != '' && needs.release.outputs.paths_released != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.14
+
+      # Trusted publishing needs Node 22.14.0 and npm 11.5.1 or later.
+      # scripts/release.ts checks both before it publishes; Node 24.23.0
+      # ships npm 11.21.3. No registry-url, because setup-node then writes an
+      # .npmrc that reads a token from NODE_AUTH_TOKEN, and npm's default
+      # registry is the one we publish to. No cache in a release build.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      # Same build, checks and tarball listing as a laptop release. Each
+      # package publishes on its own; a failure is reported per package with
+      # the npmjs.com setting that fixes it, and fails the job at the end.
+      - name: Build, verify and publish
+        env:
+          PATHS_RELEASED: ${{ needs.release.outputs.paths_released }}
+        run: bun run release --ci --paths "$PATHS_RELEASED"

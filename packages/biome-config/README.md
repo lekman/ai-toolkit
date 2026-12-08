@@ -91,6 +91,23 @@ Every GritQL rule in the [Rules](#rules) table can be named the same way,
 `@lekman/biome-config/<rule>`. The `silent-failures` preset loads its two
 rules together.
 
+### A Shared Config That Extends This One
+
+Biome looks for a plugin package from the repository root, not from the
+package that extends it. So a shared config package that extends
+`@lekman/biome-config` must list it in `peerDependencies`, not only in
+`dependencies`, and every repository that uses the shared config must install
+`@lekman/biome-config` directly as well:
+
+```sh
+npm install --save-dev --save-exact @your-scope/biome-config @lekman/biome-config
+```
+
+Without the direct install, a package manager that isolates dependencies, such
+as Bun with isolated installs, keeps `@lekman/biome-config` out of the root
+`node_modules`, and Biome stops with "couldn't find the plugin package
+@lekman/biome-config".
+
 ## Rules
 
 `packages/*` stands for any package folder. A rule that names `src/` or

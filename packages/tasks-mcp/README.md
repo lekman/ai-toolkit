@@ -70,7 +70,7 @@ Two tools carry load numbers for the machines, so Atlas can show them:
   | Metric       | Warn                 | Crit                 | Judged on                       |
   | ------------ | -------------------- | -------------------- | ------------------------------- |
   | `memFreePct` | below 20             | below 10             | the newest sample               |
-  | `swapUsedMb` | above 8192           | above 24576          | the newest sample               |
+  | `swapUsedMb` |                      | above 24576          | the newest sample               |
   | `diskFreeGb` | below 50             | below 20             | the newest sample               |
   | `cpuPct`     | 90 or more           |                      | the mean of the last 15 minutes |
   | `lastSeen`   | more than 17 minutes | more than 60 minutes | always-on hosts only (`server`) |

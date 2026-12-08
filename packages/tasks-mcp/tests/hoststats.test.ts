@@ -314,9 +314,9 @@ describe("breaches", () => {
     expect(levels({ memFreePct: 9.9 })).toEqual(["memFreePct:crit:10"]);
   });
 
-  test("swap above 8192 MB warns and above 24576 MB is critical", () => {
-    expect(levels({ swapUsedMb: 8192 })).toEqual([]);
-    expect(levels({ swapUsedMb: 8193 })).toEqual(["swapUsedMb:warn:8192"]);
+  test("swap never warns, and above 24576 MB is critical", () => {
+    expect(levels({ swapUsedMb: 8193 })).toEqual([]);
+    expect(levels({ swapUsedMb: 24576 })).toEqual([]);
     expect(levels({ swapUsedMb: 24577 })).toEqual(["swapUsedMb:crit:24576"]);
   });
 

@@ -38,6 +38,8 @@ export function returnsNothing(): void {
 export const toEmptyArray = load().catch(() => []); // expect: plugin/promise-catch-fallback
 export const toNull = load().catch(() => { return null; }); // expect: plugin/promise-catch-fallback
 export const toEmptyObject = load().catch(() => ({})); // expect: plugin/promise-catch-fallback
+export const toEmptyObjectInBlock = load().catch(() => { return {}; }); // expect: plugin/promise-catch-fallback
+export const fromFunction = load().catch(function () { return {}; }); // expect: plugin/promise-catch-fallback
 
 export function lostCause(): number {
   try {

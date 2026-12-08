@@ -12,6 +12,6 @@ language js
     JsFunctionBody(statements=[JsReturnStatement(argument=$value)]),
     $value
   },
-  $value <: or { `null`, `undefined`, `[]`, `({})`, `false`, `""`, `0` },
+  $value <: or { `null`, `undefined`, `[]`, `({})`, JsObjectExpression(members=[]), `false`, `""`, `0` },
   register_diagnostic(span=$call, message="This .catch handler returns an empty value and drops the rejection, so the caller cannot tell a failure from an empty result. Log or report the error in the handler, or let the rejection reach a caller that handles it (silent-failures/promise-catch-fallback: https://github.com/lekman/ai-toolkit/tree/main/packages/biome-config#promise-catch-fallback).", severity="error")
 }

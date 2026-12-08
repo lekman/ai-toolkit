@@ -34,6 +34,8 @@ export const logged = load().catch((error: unknown) => {
   return [];
 });
 
+export const withValue = load().catch(() => ({ items: [] }));
+
 export const wrapped = load().catch((error: unknown) => {
   throw new Error("load failed", { cause: error });
 });

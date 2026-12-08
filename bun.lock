@@ -21,7 +21,7 @@
         "typescript": "^5.7.0",
       },
       "peerDependencies": {
-        "@biomejs/biome": ">=2.6.9 <3",
+        "@biomejs/biome": ">=2.6.9 <2.7.0",
       },
     },
     "packages/calendar": {

@@ -10,8 +10,8 @@ why a lint rule is preferred to a review rule.
 
 ## Use
 
-Requires Biome 2.6.9 or later. Biome 2.6 added the package manifest that
-this package uses.
+Requires Biome 2.6.9 or a later 2.6 release. Biome 2.6 added the package
+manifest that this package uses.
 
 ```sh
 npm install --save-dev --save-exact @lekman/biome-config
@@ -74,8 +74,10 @@ saying why it is empty also passes.
 
 Four of the rules are in Biome's nursery group. Biome can rename or move a
 nursery rule in a minor release, and a rule name it does not know stops it
-with a configuration error. The tests run against the Biome version in
-`devDependencies`, so raise that version and the peer range together.
+with a configuration error. So the peer range accepts only the Biome minor
+version the tests run against, now 2.6. To support a new minor version, raise
+the version in `devDependencies` and the peer range together, and run the
+tests.
 
 ### `catch-returns-fallback`
 
@@ -143,8 +145,11 @@ fail, and [tests/fixtures/passes.ts](tests/fixtures/passes.ts) must pass
 clean. A new rule needs a failing line in one and a passing case in the
 other.
 
-The GritQL rules are in [rules/](rules/), the config in [configs/](configs/),
-and [biome-manifest.json](biome-manifest.json) names both for Biome.
+The GritQL rules are
+[catch-returns-fallback.grit](rules/catch-returns-fallback.grit) and
+[promise-catch-fallback.grit](rules/promise-catch-fallback.grit). The config is
+[silent-failures.json](configs/silent-failures.json), and
+[biome-manifest.json](biome-manifest.json) names all three for Biome.
 
 [noEmptyBlockStatements]: https://biomejs.dev/linter/rules/no-empty-block-statements
 [useErrorCause]: https://biomejs.dev/linter/rules/use-error-cause

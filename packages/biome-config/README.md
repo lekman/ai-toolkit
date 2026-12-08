@@ -116,8 +116,8 @@ as Bun with isolated installs, keeps `@lekman/biome-config` out of the root
 
 | Rule                                                         | Config            | Fails on                                                                | Files                                                               | Why                                                      |
 | ------------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------- |
-| [`catch-returns-fallback`](#catch-returns-fallback)          | `silent-failures` | `catch { return null; }`, and `[]`, `{}`, `false`, `""`, `0`            | All                                                                 | A failure looks like an empty result                     |
-| [`promise-catch-fallback`](#promise-catch-fallback)          | `silent-failures` | `.catch(() => [])`, and `null`, `{}`, `false`, `""`, `0`                | All                                                                 | A rejected promise resolves, and the reason is lost      |
+| [`catch-returns-fallback`](#catch-returns-fallback)          | `silent-failures` | An undeclared `catch { return null; }`, `[]`, `{}`, `false`, `""`, `0`  | All                                                                 | A failure looks like an empty result                     |
+| [`promise-catch-fallback`](#promise-catch-fallback)          | `silent-failures` | An undeclared `.catch(() => [])`, `null`, `{}`, `false`, `""`, `0`      | All                                                                 | A rejected promise resolves, and the reason is lost      |
 | [`noEmptyBlockStatements`][noEmptyBlockStatements]           | `silent-failures` | `catch {}` and any other empty block                                    | All                                                                 | The error is dropped with no trace                       |
 | [`useErrorCause`][useErrorCause]                             | `silent-failures` | `throw new Error(msg)` inside a catch, without the error                | All                                                                 | The original stack trace is lost                         |
 | [`noUselessCatch`][noUselessCatch]                           | `silent-failures` | A catch that only rethrows                                              | All                                                                 | It adds a block that does nothing                        |
@@ -180,6 +180,55 @@ rule only fires when the return is the whole block, so any logging or other
 handling passes. A fallback with a real value, such as a default setting, also
 passes.
 
+**Declared contracts pass.** Two shapes pass. In each, the empty value is the
+answer the function declares for a failure, so the caller has to handle it.
+
+- **Parse, or return nothing.** The function's declared return type names
+  `undefined` or `null`, the catch returns that same value, and the try block
+  calls `JSON.parse`, `new TextDecoder(...).decode` or `importKey`. These
+  platform parsers report input in the wrong format only by throwing. So for
+  untrusted input, "not in the format" is the whole answer, and the empty
+  value carries it.
+- **Whether it worked.** The function's declared return type is `boolean`,
+  and the catch returns `false`.
+
+`Promise<...>` around the type counts. The nearest enclosing function decides,
+so a catch in an arrow function without a return type still fails inside a
+method that has one.
+
+```ts
+// Passes: the type names undefined, and the try block parses
+function claims(text: string): Record<string, unknown> | undefined {
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+}
+
+// Fails: unknown does not name undefined, so the failure is not declared
+function stored(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+// Fails: the try block reads storage, so a storage failure reads as "none"
+function level(storage: Storage): number | undefined {
+  try {
+    const raw = storage.getItem("level");
+    return raw === null ? undefined : Number(raw);
+  } catch {
+    return undefined;
+  }
+}
+```
+
+An empty array, object, string or `0` never passes this way. A declared type
+of `T[]` describes a list, not a failure.
+
 ### `promise-catch-fallback`
 
 **Fix.** Log or report the error in the handler, or remove the handler and let
@@ -200,6 +249,12 @@ const items = await load().catch((error: unknown) => {
 handler that only returns an empty value turns a rejected promise into a
 resolved one, and the reason is lost. An empty handler, `.catch(() => {})`,
 already fails `noEmptyBlockStatements`.
+
+The same [declared contracts](#catch-returns-fallback) pass. The handler may
+return `undefined` or `null` when the enclosing function's declared return type
+names that value and the promise the handler is chained to parses, as in
+`crypto.subtle.importKey(...).catch(() => undefined)`. It may return `false`
+when the declared return type is `boolean`.
 
 ### `no-requests`
 

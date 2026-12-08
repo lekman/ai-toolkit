@@ -41,6 +41,65 @@ export const toEmptyObject = load().catch(() => ({})); // expect: plugin/promise
 export const toEmptyObjectInBlock = load().catch(() => { return {}; }); // expect: plugin/promise-catch-fallback
 export const fromFunction = load().catch(function () { return {}; }); // expect: plugin/promise-catch-fallback
 
+// The declared return type is unknown, so it does not name the empty value:
+// a corrupt stored record reads as "no record".
+export function parsesToUnknown(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch { // expect: plugin/catch-returns-fallback
+    return undefined;
+  }
+}
+
+// The type names undefined, but the try block reads storage instead of
+// parsing, so a storage failure reads as "nothing stored".
+export function readsStorage(storage: Storage): number | undefined {
+  try {
+    const raw = storage.getItem("level");
+    return raw === null ? undefined : Number(raw);
+  } catch { // expect: plugin/catch-returns-fallback
+    return undefined;
+  }
+}
+
+// An empty array is never a declared answer for a failure.
+export function parsesToEmptyArray(text: string): number[] {
+  try {
+    return JSON.parse(text) as number[];
+  } catch { // expect: plugin/catch-returns-fallback
+    return [];
+  }
+}
+
+// The type names undefined, and the catch returns null.
+export function returnsOtherEmptyValue(text: string): number | undefined {
+  try {
+    return JSON.parse(text) as number;
+  } catch { // expect: plugin/catch-returns-fallback
+    return null;
+  }
+}
+
+// The nearest function decides, and the inner arrow declares no type.
+export function nestedWithoutType(text: string): number | undefined {
+  const read = () => {
+    try {
+      return JSON.parse(text) as number;
+    } catch { // expect: plugin/catch-returns-fallback
+      return undefined;
+    }
+  };
+  return read();
+}
+
+export function bodyOrNothing(response: Response): Promise<unknown> {
+  return response.json().catch(() => undefined); // expect: plugin/promise-catch-fallback
+}
+
+export function loadsOrNothing(): Promise<number[] | undefined> {
+  return load().catch(() => undefined); // expect: plugin/promise-catch-fallback
+}
+
 export function lostCause(): number {
   try {
     return parse("1");

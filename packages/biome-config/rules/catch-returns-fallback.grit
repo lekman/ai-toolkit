@@ -1,10 +1,62 @@
 // A catch block whose only statement returns an empty value hides the error:
 // the caller gets null, [] or nothing, and cannot tell a failure from an
-// empty result. Docs: packages/biome-config/README.md#catch-returns-fallback
+// empty result. Two contracts pass, because there the empty value is the
+// declared answer for a failure. A function declared to return boolean may
+// return false. A function whose declared return type names undefined or null
+// may return that value when its try block parses with JSON.parse, a
+// TextDecoder's decode or importKey. The nearest enclosing function decides.
+// Docs: packages/biome-config/README.md#catch-returns-fallback
 language js
 
-JsCatchClause(body=$body) as $catch where {
+pattern function_body($returns, $code) {
+  or {
+    JsFunctionDeclaration(return_type_annotation=TsReturnTypeAnnotation(ty=$returns), body=$code),
+    JsFunctionExportDefaultDeclaration(return_type_annotation=TsReturnTypeAnnotation(ty=$returns), body=$code),
+    JsFunctionExpression(return_type_annotation=TsReturnTypeAnnotation(ty=$returns), body=$code),
+    JsArrowFunctionExpression(return_type_annotation=TsReturnTypeAnnotation(ty=$returns), body=$code),
+    JsMethodClassMember(return_type_annotation=TsReturnTypeAnnotation(ty=$returns), body=$code),
+    JsMethodObjectMember(return_type_annotation=TsReturnTypeAnnotation(ty=$returns), body=$code)
+  }
+}
+
+pattern any_function() {
+  or {
+    JsFunctionDeclaration(),
+    JsFunctionExportDefaultDeclaration(),
+    JsFunctionExpression(),
+    JsArrowFunctionExpression(),
+    JsMethodClassMember(),
+    JsMethodObjectMember()
+  }
+}
+
+pattern declares($type) {
+  or { $type, TsUnionType(types=$types) where { $types <: some $type } }
+}
+
+pattern parses() {
+  or { `JSON.parse($...)`, `new TextDecoder($...).decode($...)`, `$_.importKey($...)` }
+}
+
+or {
+  JsTryStatement(body=$try, catch_clause=$catch),
+  JsTryFinallyStatement(body=$try, catch_clause=$catch)
+} as $statement where {
+  $catch <: JsCatchClause(body=$body),
   $body <: or { `{ return; }`, `{ return $value; }` },
   $value <: or { undefined, `null`, `undefined`, `[]`, `{}`, `false`, `""`, `0` },
+  not $statement <: within $function where {
+    $function <: function_body($returns, $code),
+    $code <: contains $statement until any_function(),
+    $returns <: or {
+      TsReferenceType(name=`Promise`, type_arguments=TsTypeArguments(ts_type_argument_list=[$declared])),
+      $declared
+    },
+    or {
+      and { $value <: `false`, $declared <: declares(TsBooleanType()) },
+      and { $value <: `undefined`, $declared <: declares(TsUndefinedType()), $try <: contains parses() },
+      and { $value <: `null`, $declared <: declares(TsNullLiteralType()), $try <: contains parses() }
+    }
+  },
   register_diagnostic(span=$catch, message="This catch block returns an empty value and drops the error, so the caller cannot tell a failure from an empty result. Rethrow with { cause }, or log the error before the fallback (silent-failures/catch-returns-fallback: https://github.com/lekman/ai-toolkit/tree/main/packages/biome-config#catch-returns-fallback).", severity="error")
 }

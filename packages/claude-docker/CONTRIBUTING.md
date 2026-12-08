@@ -7,12 +7,15 @@ Consumer documentation is in [README.md](README.md) and stays that way.
 
 ## Layout
 
-| Path                 | What it is                                                       |
-| -------------------- | ---------------------------------------------------------------- |
-| `src/cli.ts`         | The only entrypoint. Argument parsing and orchestration.         |
-| `src/lib/engine.ts`  | Finding a container engine, and starting it when it is idle.     |
-| `src/lib/image.ts`   | The Dockerfile and entrypoint, as strings, plus the build.       |
-| `src/lib/session.ts` | Task naming, repo and key resolution, and the `docker run` args. |
+| Path                  | What it is                                                                     |
+| --------------------- | ------------------------------------------------------------------------------ |
+| `src/cli.ts`          | The only entrypoint. Argument parsing and orchestration.                       |
+| `src/lib/engine.ts`   | Choosing Docker or Apple container, finding it, and starting it when idle.     |
+| `src/lib/commands.ts` | Every engine argument list, as pure functions, plus the Apple preflight.       |
+| `src/lib/paths.ts`    | Paths and the user inside the container.                                       |
+| `src/lib/image.ts`    | The Dockerfile and entrypoint, as strings, plus the build.                     |
+| `src/lib/session.ts`  | Task naming, repo and key resolution, and the engine-neutral run description.  |
+| `tests/`              | `bun test`. Command lists for both engines, and detection with a fake machine. |
 
 Build and release scripts are shared by every package and live at the repo root
 in [scripts/build.ts](../../scripts/build.ts) and
@@ -22,7 +25,7 @@ in [scripts/build.ts](../../scripts/build.ts) and
 
 ```bash
 bun install        # at the repo root — one lockfile for all packages
-bun run check      # typecheck, then build
+bun run check      # typecheck, test, then build
 bun src/cli.ts     # run from source
 ```
 
@@ -62,12 +65,21 @@ exactly like a hang. `ssh-keyscan` at build time is what avoids that.
 sandbox uses bubblewrap, which creates a user namespace; Docker's default
 seccomp profile blocks those syscalls, and bubblewrap fails with "No permissions
 to create new namespace". `--cap-add SYS_ADMIN` does not fix it: it fails later
-on `pivot_root` instead. So `runArgs` adds `--security-opt seccomp=unconfined`,
+on `pivot_root` instead. So the Docker run adds `--security-opt seccomp=unconfined`,
 but only when `sandbox.enabled` is true in the settings file, because it trades
 part of the outer boundary for the inner one. Reading the setting rather than
 taking a flag is deliberate: Claude Code's own fallback when the sandbox cannot
 start is a warning and unsandboxed execution, so a user who set `enabled: true`
 and got no sandbox would not notice.
+
+**Apple container gets the same image and the same mounts, and a preflight.**
+`container` is not Docker-CLI compatible, so `commands.ts` builds each engine's
+argument lists side by side. The Docker lists are pinned by a test against the
+lists from before the Apple engine existed; change them only on purpose. The
+Apple engine runs a preflight before each session because its mount ownership
+and nesting differ from Docker's (see the README's gap table). A gap that cannot
+be closed fails the run with the gap named. Do not loosen a host file's mode or
+drop a mount to make the preflight pass.
 
 ## The Isolation Model Is the Product
 

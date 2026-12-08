@@ -93,9 +93,11 @@ Be precise about the boundary, or it becomes a comfort rather than a control.
 - **The task's own contents are still exposed.** With egress open, a
   prompt-injected agent can send anything in the container out. The container
   protects the rest of your machine; it does not protect the repository it holds.
-- **A container is not a virtual machine.** It is a strong boundary against
-  accident and a good one against misuse, but kernel-level escapes exist. A
-  genuinely hostile workload belongs in a disposable VM.
+- **A shared-kernel container is not a virtual machine.** It is a strong
+  boundary against accident and a good one against misuse, but kernel-level
+  escapes exist. An engine that gives each container its own VM and kernel,
+  such as Apple container, closes that gap and leaves the hypervisor as the
+  boundary.
 - **The dedicated account is a real account.** Everything it can reach, the agent
   can reach. Scoping it is not paperwork; it is the control.
 

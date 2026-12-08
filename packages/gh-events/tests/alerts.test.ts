@@ -11,6 +11,7 @@ import {
   parseRepos,
   pickChecks,
 } from "../src/alerts";
+import { fetchAlerts } from "../src/alerts.system";
 import {
   owners,
   rawCodeScanning,
@@ -260,5 +261,84 @@ describe("pickChecks", () => {
       ).map((c) => c.type);
     expect(checks("2026-01-01T12:00:00.000Z")).not.toContain("code_scanning");
     expect(checks("2025-12-31T23:00:00.000Z")).toContain("code_scanning");
+  });
+});
+
+describe("fetchAlerts", () => {
+  const body = [
+    {
+      number: 7,
+      state: "open",
+      html_url: "https://github.com/acme/api/security/dependabot/7",
+      created_at: "2026-01-01T00:00:00Z",
+      security_advisory: { severity: "high" },
+      dependency: { package: { name: "left-pad" } },
+    },
+  ];
+  /** A stand-in for fetch that answers 304 to a matching ETag and records each call. */
+  function server(etag: null | string, calls: string[]): typeof fetch {
+    return (async (url: string | URL | Request, init?: RequestInit) => {
+      const sent = new Headers(init?.headers).get("if-none-match");
+      calls.push(`${sent ? "conditional" : "plain"} ${String(url)}`);
+      if (etag && sent === etag) return new Response(null, { status: 304 });
+      return new Response(JSON.stringify(body), {
+        headers: etag ? { etag } : {},
+        status: 200,
+      });
+    }) as typeof fetch;
+  }
+
+  test("a full read gives the page's ETag, and the next read with it is unchanged", async () => {
+    const calls: string[] = [];
+    const send = server('W/"abc"', calls);
+    const first = await fetchAlerts("t", "acme/api", "dependabot", [], send);
+    if (first.denied || "unchanged" in first)
+      throw new Error("not a full read");
+    expect(first.pages).toEqual([
+      { etag: 'W/"abc"', url: expect.stringContaining("/dependabot/alerts?") },
+    ]);
+    const second = await fetchAlerts(
+      "t",
+      "acme/api",
+      "dependabot",
+      first.pages,
+      send,
+    );
+    expect(second).toEqual({ denied: false, unchanged: true });
+    expect(calls.map((c) => c.split(" ")[0])).toEqual(["plain", "conditional"]);
+  });
+
+  test("a changed list is read in full again", async () => {
+    const calls: string[] = [];
+    const known = [
+      {
+        etag: 'W/"old"',
+        url: "https://api.github.com/repos/acme/api/dependabot/alerts?state=open&per_page=100",
+      },
+    ];
+    const got = await fetchAlerts(
+      "t",
+      "acme/api",
+      "dependabot",
+      known,
+      server('W/"new"', calls),
+    );
+    expect("unchanged" in got).toBe(false);
+    expect(calls.map((c) => c.split(" ")[0])).toEqual(["conditional", "plain"]);
+  });
+
+  test("a page off the API host is never asked, and a read without an ETag gives no pages", async () => {
+    const calls: string[] = [];
+    const got = await fetchAlerts(
+      "t",
+      "acme/api",
+      "dependabot",
+      [{ etag: 'W/"x"', url: "https://example.com/alerts" }],
+      server(null, calls),
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toStartWith("plain https://api.github.com/");
+    if (got.denied || "unchanged" in got) throw new Error("not a full read");
+    expect(got.pages).toBeUndefined();
   });
 });

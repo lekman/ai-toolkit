@@ -40,9 +40,22 @@ export interface Alert {
   state: AlertStatus;
 }
 
-/** What one list call returned. `denied` is a 403 or 404 from GitHub. */
+/** One page of a list as GitHub last answered it: its URL and ETag. */
+export interface AlertPage {
+  etag: string;
+  url: string;
+}
+
+/**
+ * What one list call returned. `denied` is a 403 or 404 from GitHub.
+ * `unchanged` means every page answered 304 to the ETags of the last read,
+ * so the open alerts are the ones already stored. `pages` holds the ETags of
+ * a full read, for the next call to send.
+ */
 export type AlertFetch =
-  { alerts: Alert[]; denied: false; dropped: number } | { denied: true };
+  | { alerts: Alert[]; denied: false; dropped: number; pages?: AlertPage[] }
+  | { denied: false; unchanged: true }
+  | { denied: true };
 
 /** The last check of one repo and alert type. */
 export interface AlertCheck {
@@ -51,6 +64,8 @@ export interface AlertCheck {
   denied?: true;
   /** A list has been read since the pair was first seen or last refused. */
   read?: true;
+  /** The pages of the last full read, sent as conditional requests next time. */
+  pages?: AlertPage[];
 }
 
 /** What the poller remembers about one account's alerts. */

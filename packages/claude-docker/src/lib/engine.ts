@@ -119,7 +119,7 @@ export const realHost: Host = {
  */
 export function parseEngineChoice(
   flag: string | undefined,
-  env: string | undefined = process.env.CLAUDE_DOCKER_ENGINE,
+  env: string | undefined,
 ): EngineChoice {
   const value = (flag ?? env ?? "auto").trim().toLowerCase();
   if (value === "auto" || value === "apple" || value === "docker") return value;

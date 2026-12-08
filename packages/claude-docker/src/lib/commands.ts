@@ -228,6 +228,24 @@ const PREFLIGHT = [
   `echo "preflight:$missing"`,
 ].join("\n");
 
+/** Lists the running Apple containers, one name per line. */
+export const APPLE_RUNNING = ["list", "--quiet"];
+
+/**
+ * Running session containers, from `APPLE_RUNNING` output.
+ *
+ * Apple container attaches a named volume to one VM at a time: its 0.4.1
+ * release notes say a named volume cannot be read-write in more than one
+ * running container. Every session mounts the config volume read-write, so a
+ * second session cannot start while one of these is running.
+ */
+export function appleSessionsRunning(stdout: string): string[] {
+  return stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("claude-docker-"));
+}
+
 /**
  * The preflight run: the session's mounts, no env, the image's own user, and
  * the checks above in place of the entrypoint.

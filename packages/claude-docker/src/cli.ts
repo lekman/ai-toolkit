@@ -353,7 +353,10 @@ async function clean(choice: EngineChoice): Promise<void> {
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   // Read first, so a mistyped value fails before anything else happens.
-  const choice = parseEngineChoice(args.engine);
+  const choice = parseEngineChoice(
+    args.engine,
+    process.env.CLAUDE_DOCKER_ENGINE,
+  );
 
   if (args.config) return config();
   if (args.status) return status(args, choice);

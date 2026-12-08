@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   APPLE,
   APPLE_MEMORY,
+  APPLE_RUNNING,
   applePreflightArgs,
+  appleSessionsRunning,
   appleVolumeSetupArgs,
   commandsFor,
   DOCKER,
@@ -297,6 +299,16 @@ describe("apple container commands", () => {
     expect(args).toContain("/o.json:/home/claude/.claude/obsidian.json:ro");
     expect(args.slice(-2)).toEqual(["preflight", "1"]);
     expect(applePreflightArgs(runSpec(bare)).at(-1)).toBe("0");
+  });
+});
+
+describe("concurrent Apple sessions", () => {
+  test("running session containers are found by name", () => {
+    expect(APPLE_RUNNING).toEqual(["list", "--quiet"]);
+    expect(
+      appleSessionsRunning("buildkit\nclaude-docker-acme-api-PROJ-1\nweb\n"),
+    ).toEqual(["claude-docker-acme-api-PROJ-1"]);
+    expect(appleSessionsRunning("")).toEqual([]);
   });
 });
 

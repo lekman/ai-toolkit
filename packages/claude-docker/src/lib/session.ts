@@ -26,7 +26,9 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
 import {
+  APPLE_RUNNING,
   applePreflightArgs,
+  appleSessionsRunning,
   appleVolumeSetupArgs,
   commandsFor,
   DOCKER,
@@ -602,9 +604,12 @@ export function ensureConfigVolume(engine: Engine, image: string): void {
     capture(engine.cli, appleVolumeSetupArgs(CONFIG_VOLUME, image), 120_000) ===
     undefined
   ) {
+    // The volume is new and empty, so removing it loses nothing, and the next
+    // run creates and prepares it again instead of finding a root-owned one.
+    capture(engine.cli, commands.volumeRemove(CONFIG_VOLUME));
     throw new UserError(
       `Could not prepare the config volume ${CONFIG_VOLUME} for the container user.\n` +
-        `Remove it with \`container volume delete ${CONFIG_VOLUME}\` and try again.`,
+        `It was removed again; run this once more. If it repeats, use --engine docker.`,
     );
   }
 }
@@ -617,6 +622,20 @@ export function ensureConfigVolume(engine: Engine, image: string): void {
  */
 export function applePreflight(engine: Engine, spec: RunSpec): void {
   if (engine.name !== "apple") return;
+
+  const running = appleSessionsRunning(
+    capture(engine.cli, APPLE_RUNNING) ?? "",
+  );
+  if (running.length > 0) {
+    throw new UserError(
+      `Another claude-docker session is running on Apple container: ${running.join(", ")}.\n\n` +
+        `  Every session mounts the config volume ${CONFIG_VOLUME} read-write, and\n` +
+        `  Apple container attaches a named volume read-write to one VM at a time.\n` +
+        `  Workaround: wait for that session to end, or run this task with\n` +
+        `  --engine docker, where sessions can share the volume.`,
+    );
+  }
+
   const result = spawnSync(engine.cli, applePreflightArgs(spec), {
     encoding: "utf8",
     timeout: 120_000,

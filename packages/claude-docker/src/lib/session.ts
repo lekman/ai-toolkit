@@ -25,13 +25,24 @@ import {
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-import { docker, UserError } from "./engine.js";
+import {
+  APPLE_RUNNING,
+  applePreflightArgs,
+  appleSessionsRunning,
+  appleVolumeSetupArgs,
+  commandsFor,
+  DOCKER,
+  type Mount,
+  preflightGaps,
+  type RunSpec,
+} from "./commands.js";
+import { capture, type Engine, UserError } from "./engine.js";
 import {
   CONTAINER_HOME,
   CONTAINER_VAULT,
   MANAGED_SETTINGS,
   WORKDIR,
-} from "./image.js";
+} from "./paths.js";
 
 /** Everything this tool keeps on the host lives under one directory. */
 export const ROOT = join(homedir(), ".claude", "docker");
@@ -453,30 +464,32 @@ export function pluginList(vaultMounted: boolean): string[] {
   return vaultMounted ? [...BASE_PLUGINS, ...VAULT_PLUGINS] : [...BASE_PLUGINS];
 }
 
-/** The full `docker run` argument list. Split out so --status can print it. */
-export function runArgs(options: RunOptions): string[] {
+/**
+ * The run, described once for every engine.
+ *
+ * The comments on each mount are the reasons for the boundary, and they hold
+ * whichever engine runs it.
+ */
+export function runSpec(options: RunOptions): RunSpec {
   const { session } = options;
 
-  const args = [
-    "run",
-    "--rm",
-    "--interactive",
-    // Only when there is a terminal to allocate. `docker run -t` fails outright
-    // when stdin is a pipe, which is how this runs from a script or in CI.
-    ...(process.stdin.isTTY ? ["--tty"] : []),
-    "--name",
-    session.container,
+  const mounts: Mount[] = [
     // The session directory is the only host path the container can see.
-    "--volume",
-    `${session.dir}:${WORKDIR}`,
+    { source: session.dir, target: WORKDIR, readOnly: false },
     // Read-only: the container authenticates with the key but must not be able
     // to alter or replace it.
-    "--volume",
-    `${options.keyPath}:${CONTAINER_HOME}/.ssh/id_key:ro`,
+    {
+      source: options.keyPath,
+      target: `${CONTAINER_HOME}/.ssh/id_key`,
+      readOnly: true,
+    },
     // Claude Code's own config, so one login survives across tasks and rebuilds
     // without ever touching your host ~/.claude.
-    "--volume",
-    `${CONFIG_VOLUME}:${CONTAINER_HOME}/.claude`,
+    {
+      source: CONFIG_VOLUME,
+      target: `${CONTAINER_HOME}/.claude`,
+      readOnly: false,
+    },
     // Settings go in as *managed* settings, not user settings.
     //
     // The checkout is writable by design — that is the work — so a project-level
@@ -485,66 +498,58 @@ export function runArgs(options: RunOptions): string[] {
     // root-owned inside a container running as `claude`. Mounted read-only so
     // it stays an ordinary host file you can edit, diff, and commit, while the
     // agent has no path to it at all.
-    "--volume",
-    `${SETTINGS_FILE}:${MANAGED_SETTINGS}:ro`,
+    { source: SETTINGS_FILE, target: MANAGED_SETTINGS, readOnly: true },
     // Memory is advice, so the agent may reasonably rewrite it. It is still
     // mounted read-only: a change made inside would be invisible on the host
     // and silently discarded with the container.
-    "--volume",
-    `${MEMORY_FILE}:${CONTAINER_HOME}/.claude/CLAUDE.md:ro`,
-    "--env",
+    {
+      source: MEMORY_FILE,
+      target: `${CONTAINER_HOME}/.claude/CLAUDE.md`,
+      readOnly: true,
+    },
+  ];
+
+  const env = [
     `CD_REPO=${session.repo}`,
-    "--env",
     `CD_BRANCH=${session.slug}`,
-    "--env",
     `CD_BASE=${session.base}`,
-    "--env",
     `CD_GIT_NAME=${options.gitName}`,
-    "--env",
     `CD_GIT_EMAIL=${options.gitEmail}`,
-    "--env",
     `CD_PLUGINS=${pluginList(Boolean(options.vault)).join(",")}`,
   ];
+
+  const optionalMounts: Mount[] = [];
 
   // Shared instructions, so an `@standards/...` import in CLAUDE.md resolves.
   // Read-only: they are the same files your other sessions read, and a
   // container is not the place they should be edited from.
   if (options.standards) {
-    args.push("--volume", `${options.standards}:${CONTAINER_STANDARDS}:ro`);
+    optionalMounts.push({
+      source: options.standards,
+      target: CONTAINER_STANDARDS,
+      readOnly: true,
+    });
   }
 
   // The vault, so a handover written for this agent can actually be read.
   // Read-only unless --vault-write: see VAULT_LINK.
   if (options.vault) {
-    args.push(
-      "--volume",
-      `${options.vault}:${CONTAINER_VAULT}${options.vaultWrite ? "" : ":ro"}`,
-    );
+    optionalMounts.push({
+      source: options.vault,
+      target: CONTAINER_VAULT,
+      readOnly: !options.vaultWrite,
+    });
   }
 
   // The derived vault/client mapping the obsidian and planner skills read.
   // Always read-only — it is generated per run, so an edit inside would be
   // discarded with the container.
   if (options.obsidianConfig) {
-    args.push(
-      "--volume",
-      `${options.obsidianConfig}:${CONTAINER_OBSIDIAN_CONFIG}:ro`,
-    );
-  }
-
-  // Claude Code's sandbox uses bubblewrap, which needs to create a user
-  // namespace. Docker's default seccomp profile blocks the syscalls that takes,
-  // so a sandbox nested in a container cannot start without relaxing it. Only
-  // done when the sandbox is actually switched on: it trades a little of the
-  // outer boundary for the inner one, and that is only worth it if the inner
-  // one exists.
-  if (options.sandbox) {
-    args.push("--security-opt", "seccomp=unconfined");
-  }
-
-  if (options.shell) {
-    args.push(options.image, "bash", "-l");
-    return args;
+    optionalMounts.push({
+      source: options.obsidianConfig,
+      target: CONTAINER_OBSIDIAN_CONFIG,
+      readOnly: true,
+    });
   }
 
   // Remote Control is always on. A containerised task is an unattended task by
@@ -554,20 +559,100 @@ export function runArgs(options: RunOptions): string[] {
   // The permission mode is not passed here. It comes from the managed settings
   // file, which the container cannot edit — a CLI flag sits below managed
   // settings in the precedence order and would only be noise.
-  args.push(
-    options.image,
-    "claude",
-    "--remote-control",
-    remoteControlName(session),
-  );
-  args.push(...options.passthrough);
-  return args;
+  const command = options.shell
+    ? ["bash", "-l"]
+    : [
+        "claude",
+        "--remote-control",
+        remoteControlName(session),
+        ...options.passthrough,
+      ];
+
+  return {
+    name: session.container,
+    tty: Boolean(process.stdin.isTTY),
+    mounts,
+    env,
+    optionalMounts,
+    sandbox: options.sandbox,
+    image: options.image,
+    command,
+  };
 }
 
-/** Make sure the config volume exists, so the first run is not a bare mount. */
-export function ensureConfigVolume(): void {
-  if (docker(["volume", "inspect", CONFIG_VOLUME]) === undefined) {
-    docker(["volume", "create", CONFIG_VOLUME]);
+/** The full `docker run` argument list. */
+export function runArgs(options: RunOptions): string[] {
+  return DOCKER.run(runSpec(options));
+}
+
+/**
+ * Make sure the config volume exists, so the first run is not a bare mount.
+ *
+ * On Apple container a new volume is owned by root, so it is handed to the
+ * container user before first use. See `appleVolumeSetupArgs`.
+ */
+export function ensureConfigVolume(engine: Engine, image: string): void {
+  const commands = commandsFor(engine);
+  if (
+    capture(engine.cli, commands.volumeInspect(CONFIG_VOLUME)) !== undefined
+  ) {
+    return;
+  }
+  capture(engine.cli, commands.volumeCreate(CONFIG_VOLUME));
+  if (engine.name !== "apple") return;
+  if (
+    capture(engine.cli, appleVolumeSetupArgs(CONFIG_VOLUME, image), 120_000) ===
+    undefined
+  ) {
+    // The volume is new and empty, so removing it loses nothing, and the next
+    // run creates and prepares it again instead of finding a root-owned one.
+    capture(engine.cli, commands.volumeRemove(CONFIG_VOLUME));
+    throw new UserError(
+      `Could not prepare the config volume ${CONFIG_VOLUME} for the container user.\n` +
+        `It was removed again; run this once more. If it repeats, use --engine docker.`,
+    );
+  }
+}
+
+/**
+ * Check, on Apple container, that the session's mounts work for the container
+ * user before the session starts. See `applePreflightArgs` for what is checked
+ * and why. Docker needs no such check: its mounts have run this way since the
+ * first release.
+ */
+export function applePreflight(engine: Engine, spec: RunSpec): void {
+  if (engine.name !== "apple") return;
+
+  const running = appleSessionsRunning(
+    capture(engine.cli, APPLE_RUNNING) ?? "",
+  );
+  if (running.length > 0) {
+    throw new UserError(
+      `Another claude-docker session is running on Apple container: ${running.join(", ")}.\n\n` +
+        `  Every session mounts the config volume ${CONFIG_VOLUME} read-write, and\n` +
+        `  Apple container attaches a named volume read-write to one VM at a time.\n` +
+        `  Workaround: wait for that session to end, or run this task with\n` +
+        `  --engine docker, where sessions can share the volume.`,
+    );
+  }
+
+  const result = spawnSync(engine.cli, applePreflightArgs(spec), {
+    encoding: "utf8",
+    timeout: 120_000,
+  });
+  const gaps = preflightGaps(result.stdout ?? "");
+  if (gaps === undefined) {
+    throw new UserError(
+      `The Apple container preflight did not run.\n` +
+        `${(result.stderr ?? "").trim() || "No output."}\n` +
+        `Workaround: --engine docker.`,
+    );
+  }
+  if (gaps.length > 0) {
+    throw new UserError(
+      `Apple container cannot run this session as it stands:\n\n  ` +
+        gaps.join("\n\n  "),
+    );
   }
 }
 

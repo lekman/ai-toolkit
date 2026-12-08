@@ -19,9 +19,12 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import pc from "picocolors";
 
+import { commandsFor } from "./lib/commands.js";
 import {
-  dockerInherit,
+  type Engine,
+  type EngineChoice,
   ensureEngine,
+  parseEngineChoice,
   run,
   UserError,
   which,
@@ -34,6 +37,7 @@ import {
   verifiedAccount,
 } from "./lib/key.js";
 import {
+  applePreflight,
   CONFIG_VOLUME,
   DEFAULT_KEY,
   defaultTask,
@@ -50,7 +54,7 @@ import {
   resolveStandards,
   resolveVault,
   ROOT,
-  runArgs,
+  runSpec,
   sandboxEnabled,
   SETTINGS_FILE,
   STANDARDS_LINK,
@@ -90,6 +94,7 @@ ${pc.dim("repository's own name is used and the same checkout is reused.")}
   --git-email <addr> commit author email
   --shell            open a shell in the container instead of Claude Code
   --rm               delete the session directory afterwards
+  --engine <name>    apple, docker, or auto ${pc.dim("(default: auto; also CLAUDE_DOCKER_ENGINE)")}
   --no-start         fail rather than starting the container engine
   --rebuild          rebuild the image before starting
 
@@ -106,6 +111,8 @@ interface Args {
   clean: boolean;
   config: boolean;
   setupKey: boolean;
+  /** As typed; checked by parseEngineChoice. */
+  engine?: string;
   standards?: string;
   vault?: string;
   vaultWrite: boolean;
@@ -151,6 +158,7 @@ function parseArgs(argv: string[]): Args {
     else if (arg === "--vault-write") args.vaultWrite = true;
     else if (arg === "--clean") args.clean = true;
     else if (arg === "--no-start") args.start = false;
+    else if (arg === "--engine") args.engine = argv[++i] ?? "";
     else if (arg === "--rebuild") args.rebuild = true;
     else if (arg === "--shell") args.shell = true;
     else if (arg === "--rm") args.remove = true;
@@ -196,21 +204,26 @@ function parseArgs(argv: string[]): Args {
   return args;
 }
 
-async function status(args: Args): Promise<void> {
+async function status(args: Args, choice: EngineChoice): Promise<void> {
   console.log(pc.bold("\nclaude-docker\n"));
 
-  const engine = await ensureEngine({ start: false }).catch(
+  const engine = await ensureEngine({ choice, start: false }).catch(
     (error: unknown) => error as UserError,
   );
   if (engine instanceof Error) {
     console.log(`  engine   ${pc.yellow("not running")}`);
     console.log(pc.dim(`           ${engine.message.split("\n")[0]}`));
   } else {
-    console.log(`  engine   ${engine.provider} ${pc.dim(engine.version)}`);
+    console.log(
+      `  engine   ${engine.provider} ${pc.dim(engine.version)} ` +
+        pc.dim(
+          `(${engine.name === "apple" ? "a VM per container" : "shared kernel"}; --engine ${choice})`,
+        ),
+    );
   }
 
   const tag = imageTag();
-  const built = !(engine instanceof Error) && imageExists(tag);
+  const built = !(engine instanceof Error) && imageExists(engine, tag);
   console.log(
     `  image    ${tag} ${built ? pc.green("built") : pc.dim("not built")}`,
   );
@@ -320,9 +333,9 @@ async function config(): Promise<void> {
   for (const file of files) await run(editor, [file]);
 }
 
-async function clean(): Promise<void> {
-  await ensureEngine({ start: false });
-  const removed = await pruneImages();
+async function clean(choice: EngineChoice): Promise<void> {
+  const engine = await ensureEngine({ choice, start: false });
+  const removed = await pruneImages(engine);
   console.log(
     removed
       ? `Removed ${removed} image${removed === 1 ? "" : "s"}.`
@@ -331,7 +344,7 @@ async function clean(): Promise<void> {
   console.log(
     pc.dim(
       `The config volume ${CONFIG_VOLUME} holds your container login and is kept.\n` +
-        `Remove it with: docker volume rm ${CONFIG_VOLUME}\n` +
+        `Remove it with: ${engine.cli} ${commandsFor(engine).volumeRemove(CONFIG_VOLUME).join(" ")}\n` +
         `Session checkouts are under ${ROOT} and are kept too.`,
     ),
   );
@@ -339,10 +352,15 @@ async function clean(): Promise<void> {
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
+  // Read first, so a mistyped value fails before anything else happens.
+  const choice = parseEngineChoice(
+    args.engine,
+    process.env.CLAUDE_DOCKER_ENGINE,
+  );
 
   if (args.config) return config();
-  if (args.status) return status(args);
-  if (args.clean) return clean();
+  if (args.status) return status(args, choice);
+  if (args.clean) return clean(choice);
   if (args.setupKey) {
     await setupKey(args.sshKey ?? DEFAULT_KEY);
     return;
@@ -398,11 +416,11 @@ async function main(): Promise<void> {
     base: args.base,
   });
 
-  await ensureEngine({ start: args.start });
+  const engine: Engine = await ensureEngine({ choice, start: args.start });
 
   const tag = imageTag();
-  if (args.rebuild || !imageExists(tag)) await buildImage(tag);
-  ensureConfigVolume();
+  if (args.rebuild || !imageExists(engine, tag)) await buildImage(engine, tag);
+  ensureConfigVolume(engine, tag);
   ensureConfigFiles();
 
   // Read after seeding, so a first run sees the file that was just written.
@@ -466,31 +484,41 @@ async function main(): Promise<void> {
       `[claude-docker] plugins ${pluginList(Boolean(vault)).join(", ")} from the baked marketplace`,
     ),
   );
+  if (engine.name === "apple") {
+    console.error(
+      pc.dim(
+        `[claude-docker] Apple container ${engine.version} — this task runs in its own VM with its own kernel.`,
+      ),
+    );
+  }
   if (sandbox) {
     console.error(
       pc.dim(
-        `[claude-docker] sandbox on — running with seccomp=unconfined so` +
-          ` bubblewrap can start. Egress follows sandbox.network in settings.json.`,
+        engine.name === "apple"
+          ? `[claude-docker] sandbox on — Apple container applies no seccomp filter,` +
+              ` so nothing is relaxed. Egress follows sandbox.network in settings.json.`
+          : `[claude-docker] sandbox on — running with seccomp=unconfined so` +
+              ` bubblewrap can start. Egress follows sandbox.network in settings.json.`,
       ),
     );
   }
 
-  const code = await dockerInherit(
-    runArgs({
-      session,
-      image: tag,
-      keyPath,
-      gitName: args.gitName,
-      gitEmail: args.gitEmail,
-      sandbox,
-      standards,
-      vault,
-      vaultWrite: args.vaultWrite,
-      obsidianConfig,
-      shell: args.shell,
-      passthrough: args.passthrough,
-    }),
-  );
+  const spec = runSpec({
+    session,
+    image: tag,
+    keyPath,
+    gitName: args.gitName,
+    gitEmail: args.gitEmail,
+    sandbox,
+    standards,
+    vault,
+    vaultWrite: args.vaultWrite,
+    obsidianConfig,
+    shell: args.shell,
+    passthrough: args.passthrough,
+  });
+  applePreflight(engine, spec);
+  const code = await run(engine.cli, commandsFor(engine).run(spec));
 
   if (args.remove) {
     rmSync(session.dir, { recursive: true, force: true });

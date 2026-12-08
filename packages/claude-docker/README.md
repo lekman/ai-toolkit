@@ -69,7 +69,7 @@ What the container can reach:
 | -------------------------- | ----------------------------------------------- |
 | One checkout of one branch | Cloned by the container itself, from the remote |
 | One SSH key, read-only     | A dedicated account's key, not yours            |
-| Its own`~/.claude`         | A Docker volume, never your host config         |
+| Its own`~/.claude`         | An engine volume, never your host config        |
 
 What it cannot reach: your working copy, your other repos, your SSH agent, your
 `~/.claude`, your shell history, your cloud credentials.
@@ -86,10 +86,11 @@ claude-docker PROJ-123
    into the clone, as an SSH error that never mentions the key. The answer is
    cached against the key's modification time, so this costs a round trip once
    rather than on every launch.
-2. **Finds a container engine.** If OrbStack or Docker Desktop is installed but
-   not running, it starts it and waits: a stopped engine is the most common
-   reason a container command fails, and it fails with a socket error that says
-   nothing about the app being closed.
+2. **Finds a container engine.** Apple container when it is installed on a Mac
+   that supports it, Docker otherwise ([details](#apple-container-a-vm-per-task)).
+   If the engine is installed but not running, it starts it and waits: a stopped
+   engine is the most common reason a container command fails, and it fails with
+   a socket error that says nothing about the app being closed.
 3. **Builds the image** on first run. The tag is a hash of the image definition,
    so editing it invalidates the build automatically.
 4. **Clones inside the container.** `git@github.com:acme/api.git` is read from
@@ -158,7 +159,7 @@ when you point `--ssh-key` at it.
 Claude Code's config lives in a Docker volume (`claude-docker-config`), separate
 from your host `~/.claude`. The first run asks you to log in:
 
-```
+```text
 Not logged in · Please run /login
 ```
 
@@ -401,13 +402,15 @@ mistakes, all of which look like they work:
 Do not add `//` comment keys inside `sandbox` or `network` either, for the same
 reason. Comments at the top level are fine.
 
-`claude-docker` reads that file and, when the sandbox is on, runs the container
-with `--security-opt seccomp=unconfined`. That is not optional: the sandbox uses
+`claude-docker` reads that file and, when the sandbox is on, runs a Docker
+container with `--security-opt seccomp=unconfined`. That is not optional: the sandbox uses
 bubblewrap, bubblewrap creates a user namespace, and Docker's default seccomp
 profile blocks the syscalls it needs, so without it the sandbox cannot start,
 and Claude Code's fallback is to warn once and run **unsandboxed**, which is the
 worst outcome. Note the trade: this relaxes the outer boundary to enable the
-inner one. It is only worth it because the inner one then exists.
+inner one. It is only worth it because the inner one then exists. Apple
+container applies no seccomp filter, so nothing is relaxed there; instead, a
+check before the session confirms that bubblewrap can start in the VM's kernel.
 
 Five things are worth knowing before you rely on it:
 
@@ -453,6 +456,7 @@ claude-docker --clean             # remove built images
 | `--git-name`, `--git-email` | Commit author. Also `CLAUDE_DOCKER_GIT_NAME` / `_EMAIL`                      |
 | `--shell`                   | Open a shell in the container instead of Claude Code                         |
 | `--rm`                      | Delete the session checkout afterwards                                       |
+| `--engine <name>`           | `apple`, `docker`, or `auto` (default). Also `CLAUDE_DOCKER_ENGINE`          |
 | `--no-start`                | Fail rather than starting the container engine                               |
 | `--rebuild`                 | Rebuild the image first                                                      |
 
@@ -479,6 +483,111 @@ branch, and the pull request all read as the same string.
 Task names keep their case for the same reason, so `feat/JIRA-12345` stays
 uppercase rather than becoming `feat/jira-12345`.
 
+## Apple Container: a VM per Task
+
+[Apple container](https://github.com/apple/container) runs each container in
+its own lightweight VM, with its own Linux kernel. `claude-docker` drives it as a
+third engine, next to OrbStack and Docker Desktop. The image, the mounts, the
+managed settings, and the rest of the flow are the same.
+
+### What It Adds
+
+With OrbStack or Docker Desktop, every container shares one Linux kernel in one
+VM. A kernel exploit inside a container lands in that VM, next to every other
+container and every folder shared into it. Apple's
+[technical overview](https://github.com/apple/container/blob/main/docs/technical-overview.md)
+makes the point for its own design: a shared VM must have all the data any
+container might use mounted into it, while a VM per container has only that
+container's mounts.
+
+With Apple container, the same exploit lands in a VM that holds this task's
+checkout, its key, its config volume, and nothing else. To go further it has to
+get past Apple's Virtualization framework, a smaller surface than a Linux
+kernel's system calls.
+
+### Choosing It
+
+```bash
+claude-docker PROJ-123 --engine apple     # this run
+export CLAUDE_DOCKER_ENGINE=apple         # every run
+```
+
+`--engine` wins over `CLAUDE_DOCKER_ENGINE`. Left at `auto`, the order is:
+
+1. **Apple container**, when the `container` command is installed and the Mac
+   supports it. Installing it is a deliberate act, and the stronger boundary is
+   the point of this tool, so having it is read as wanting it.
+2. **Docker** otherwise: OrbStack, then Docker Desktop, then a Linux Docker
+   Engine, as before.
+
+The choice depends on what is installed, not on what happens to be running, so
+the same machine always gets the same engine. If Apple container is installed
+but stopped, `claude-docker` runs `container system start` and waits, as it does
+for OrbStack. `--no-start` fails instead. On the first start, `container`
+asks whether to download its default Linux kernel; that question is shown in the
+terminal.
+
+Apple container needs a Mac with Apple silicon and macOS 26 or later. Its README
+says it does not support older releases. `--engine apple` refuses on anything
+else, and `auto` falls back to Docker.
+
+### What Is Checked Before Each Session
+
+Before the session starts, a short preflight run uses the session's own mounts
+and runs as the container user. It checks that the checkout is writable, the
+key and the managed settings are readable, and the config volume is intact. When
+the sandbox is on, it also checks that bubblewrap can start. If a check fails,
+the run stops with the gap named and the workaround. It does not fall back
+quietly. The preflight costs one extra VM start per run.
+
+### Limits and Gaps
+
+`container` is not Docker-CLI compatible. These are the differences that
+matter here, and how each is handled.
+
+| Gap                                                                                                                                                 | Handling                                                                                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No seccomp filter inside the VM ([#1915](https://github.com/apple/container/issues/1915)), and no `--security-opt`                                  | The VM is the boundary instead of a syscall filter. The workload can reach every system call of its own guest kernel, which holds only this task. Nothing to relax for the sandbox.                  |
+| Host folders are shared over virtiofs with no uid mapping ([#165](https://github.com/apple/container/issues/165)), so they can appear owned by root | **Unverified.** If the container user cannot write the checkout or read the 0600 key, the preflight stops with that message. Workaround: `--engine docker`. Loosening the key's mode is not offered. |
+| A named volume can be read-write in only one running VM ([0.4.1 notes](https://github.com/apple/container/releases/tag/0.4.1))                      | Every session mounts the config volume, so one Apple session runs at a time. A second one stops with the running session named. Workaround: `--engine docker`, where sessions share the volume.      |
+| A new named volume is owned by root ([#729](https://github.com/apple/container/issues/729))                                                         | On creation, one short run as root hands the config volume to the container user and leaves a marker.                                                                                                |
+| A file mounted inside another mount can hide that mount ([#2148](https://github.com/apple/container/issues/2148))                                   | The preflight checks the config volume's marker is still visible under the mounted `CLAUDE.md`.                                                                                                      |
+| A single-file mount is a link or copy in a private folder ([#1251](https://github.com/apple/container/issues/1251))                                 | Every file mount here is read-only, so nothing written inside is lost. An edit on the host during a session may not show until the next run.                                                         |
+| No build context on stdin                                                                                                                           | The three build files go into a private temporary folder, removed when the build ends.                                                                                                               |
+| The 1.7.1 builder starts with Rosetta even for arm64 ([#2550](https://github.com/apple/container/issues/2550))                                      | A failed build says to run `softwareupdate --install-rosetta --agree-to-license`.                                                                                                                    |
+| 1 GiB of memory per container by default                                                                                                            | Runs get `--memory 4g`. The VM takes only what the guest uses, but memory the guest frees is not returned to macOS until the container stops.                                                        |
+| `container system status` can report a running server as unregistered ([#2614](https://github.com/apple/container/issues/2614))                     | A server listed by `container system version` also counts as running.                                                                                                                                |
+
+The rest of [What This Does Not Protect Against](#what-this-does-not-protect-against)
+applies unchanged. The network is still open, the dedicated account is still a
+real account, and a mounted vault is still inside the boundary.
+
+### Checking It on Your Mac
+
+This engine has been unit-tested with fakes, not run against a real
+`container`. After installing, check it once:
+
+```bash
+# 1. Install the signed package (asks for your admin password).
+gh release download 1.7.1 -R apple/container \
+  -p container-1.7.1-installer-signed.pkg -D /tmp/container-pkg
+sudo installer -pkg /tmp/container-pkg/container-1.7.1-installer-signed.pkg -target /
+
+# 2. Start the service; accept the default kernel when asked.
+container system start
+container system status
+
+# 3. Run a task on Apple container.
+cd ~/Repo/acme/api
+claude-docker --engine apple --status
+claude-docker smoke-test --engine apple --shell --rm
+#   inside: id; ls -ld /work ~/.ssh/id_key ~/.claude; git -C /work status; exit
+claude-docker smoke-test --engine apple --rm
+```
+
+If the preflight stops on `work` or `key`, the uid gap above is real on your
+version, and the task runs with `--engine docker` until it is closed.
+
 ## What This Does Not Protect Against
 
 Be clear about the boundary, because a container is not a sandbox in the
@@ -492,9 +601,13 @@ strongest sense.
   only: `WebFetch` and MCP need a proxy.
 - **The dedicated account is a real account.** Anything it can reach, the agent
   can reach. Scope it to the repos you actually want touched.
-- **A container is not a VM.** It is a strong boundary for accident and a good
-  one for misuse, but kernel-level escapes exist. For a genuinely hostile
-  workload, use a disposable VM.
+- **With Docker, a container is not a VM.** OrbStack and Docker Desktop run
+  every container on one shared Linux kernel. That is a strong boundary for
+  accident and a good one for misuse, but kernel-level escapes exist, and an
+  escape reaches the other containers and every folder shared into that VM.
+  Apple container closes this gap: each task gets its own VM and kernel
+  ([details](#apple-container-a-vm-per-task)). What remains there is the
+  hypervisor boundary, which is narrower but not absent.
 - **The guard hook is not the guarantee.** Tool-scoped deny rules stop the Write
   and Edit tools, not `echo x > .claude/settings.local.json`, which is a Bash
   call. The `PreToolUse` guard covers the ordinary shell forms, but shell is not
@@ -516,9 +629,11 @@ strongest sense.
 ## Requirements
 
 - Node 20 or later.
-- A container engine: [OrbStack](https://orbstack.dev) (lighter and faster on a
-  Mac) or [Docker Desktop](https://docker.com/products/docker-desktop). Either
-  is started automatically if installed but not running.
+- A container engine: [Apple container](https://github.com/apple/container)
+  1.7 or later (a VM per task; Apple silicon and macOS 26 or later),
+  [OrbStack](https://orbstack.dev) (lighter and faster on a Mac), or
+  [Docker Desktop](https://docker.com/products/docker-desktop). Each is started
+  automatically if installed but not running.
 - `git` on your PATH, to read the repository's `origin`.
 - A dedicated GitHub account and key, as above.
 
@@ -527,7 +642,8 @@ strongest sense.
 ```bash
 npm uninstall -g @lekman/claude-docker
 claude-docker --clean                      # built images
-docker volume rm claude-docker-config      # the container's Claude login
+docker volume rm claude-docker-config      # the container's Claude login (Docker)
+container volume delete claude-docker-config  # the same, on Apple container
 rm -rf ~/.claude/docker                    # sessions, the key, generated configs
 ```
 

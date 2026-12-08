@@ -13,24 +13,31 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { docker, dockerInherit, UserError } from "./engine.js";
+import { commandsFor } from "./commands.js";
+import { capture, type Engine, run, UserError } from "./engine.js";
+import {
+  CONTAINER_HOME,
+  CONTAINER_UID,
+  CONTAINER_USER,
+  CONTAINER_VAULT,
+  MANAGED_DIR,
+  WORKDIR,
+} from "./paths.js";
 
-/** The user inside the container. Never root — see the Dockerfile comment. */
-export const CONTAINER_USER = "claude";
-export const CONTAINER_UID = 1001;
-export const CONTAINER_HOME = `/home/${CONTAINER_USER}`;
-/** Where the repo is cloned, inside the container. */
-export const WORKDIR = "/work";
-/**
- * Claude Code's managed settings location on Linux.
- *
- * Managed settings sit at the top of the precedence list and cannot be
- * overridden by user, project, or local settings — which is the whole point
- * here, because the checkout at ${WORKDIR} is writable by design.
- */
-export const MANAGED_DIR = "/etc/claude-code";
-export const MANAGED_SETTINGS = `${MANAGED_DIR}/managed-settings.json`;
+export {
+  CONTAINER_HOME,
+  CONTAINER_UID,
+  CONTAINER_USER,
+  CONTAINER_VAULT,
+  MANAGED_DIR,
+  MANAGED_SETTINGS,
+  WORKDIR,
+} from "./paths.js";
+
 /**
  * The plugin marketplace, cloned into the image at build time.
  *
@@ -47,8 +54,6 @@ export const MANAGED_SETTINGS = `${MANAGED_DIR}/managed-settings.json`;
 export const MARKETPLACE_REPO = "https://github.com/lekman/ai-toolkit.git";
 export const MARKETPLACE_NAME = "ai-toolkit";
 export const MARKETPLACE_DIR = "/opt/ai-toolkit";
-/** Where a mounted Obsidian vault appears inside the container. */
-export const CONTAINER_VAULT = `${CONTAINER_HOME}/vault`;
 
 /**
  * Clone on first run, then hand over to Claude Code.
@@ -262,18 +267,30 @@ export function marketplaceRef(): string {
 }
 
 /** Is the tagged image already built? */
-export function imageExists(tag: string): boolean {
-  return docker(["image", "inspect", tag, "--format", "{{.Id}}"]) !== undefined;
+export function imageExists(engine: Engine, tag: string): boolean {
+  return (
+    capture(engine.cli, commandsFor(engine).imageExists(tag)) !== undefined
+  );
+}
+
+/** The files the build needs, in the order they go into the context. */
+function contextFiles(): TarEntry[] {
+  return [
+    { name: "Dockerfile", body: DOCKERFILE, mode: 0o644 },
+    { name: "entrypoint.sh", body: ENTRYPOINT, mode: 0o755 },
+    { name: "guard.sh", body: GUARD, mode: 0o755 },
+  ];
 }
 
 /**
- * Build the image, feeding the context in over stdin.
+ * Build the image.
  *
- * A tar on stdin avoids writing a build directory anywhere on the host, which
- * keeps the whole thing to one temporary construct that docker consumes and
- * discards.
+ * Docker reads the context as a tar on stdin, which avoids writing a build
+ * directory anywhere on the host. Apple container only takes a directory, so
+ * for it the same three files go into a private temporary directory that is
+ * removed once the build ends, whether it passed or not.
  */
-export async function buildImage(tag: string): Promise<void> {
+export async function buildImage(engine: Engine, tag: string): Promise<void> {
   console.error(`[claude-docker] building ${tag} (first run takes a minute)`);
 
   const ref = marketplaceRef();
@@ -281,41 +298,51 @@ export async function buildImage(tag: string): Promise<void> {
     `[claude-docker] marketplace at ${ref === "main" ? "main (remote unreachable, cache may hold)" : ref.slice(0, 12)}`,
   );
 
-  // A minimal uncompressed tar, written by hand: two small files do not justify
-  // a dependency, and this keeps the published bundle free of one.
-  const context = tar([
-    { name: "Dockerfile", body: DOCKERFILE, mode: 0o644 },
-    { name: "entrypoint.sh", body: ENTRYPOINT, mode: 0o755 },
-    { name: "guard.sh", body: GUARD, mode: 0o755 },
-  ]);
-
-  const result = spawnSync(
-    "docker",
-    ["build", "-t", tag, "--build-arg", `MARKETPLACE_REF=${ref}`, "-"],
-    {
-      input: context,
+  const commands = commandsFor(engine);
+  let status: null | number;
+  if (engine.name === "docker") {
+    // A minimal uncompressed tar, written by hand: two small files do not
+    // justify a dependency, and this keeps the published bundle free of one.
+    status = spawnSync(engine.cli, commands.build(tag, ref, "-"), {
+      input: tar(contextFiles()),
       stdio: ["pipe", "inherit", "inherit"],
       timeout: 900_000,
-    },
-  );
-  if (result.status !== 0) {
+    }).status;
+  } else {
+    const dir = mkdtempSync(join(tmpdir(), "claude-docker-build-"));
+    try {
+      for (const file of contextFiles()) {
+        writeFileSync(join(dir, file.name), file.body, { mode: file.mode });
+      }
+      status = spawnSync(engine.cli, commands.build(tag, ref, dir), {
+        stdio: "inherit",
+        timeout: 900_000,
+      }).status;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  if (status !== 0) {
     throw new UserError(
-      `Building the image failed.\nRerun with --rebuild once the cause is fixed.`,
+      `Building the image failed.\nRerun with --rebuild once the cause is fixed.` +
+        (engine.name === "apple"
+          ? `\n\nApple container 1.7.1 starts its builder with Rosetta even for arm64\n` +
+            `builds (apple/container#2550). If the error says "Rosetta is not\n` +
+            `installed", install it with:\n` +
+            `  softwareupdate --install-rosetta --agree-to-license`
+          : ""),
     );
   }
 }
 
 /** Remove every image this tool has built. Used by --clean. */
-export async function pruneImages(): Promise<number> {
-  const listed = docker([
-    "images",
-    "claude-docker",
-    "--format",
-    "{{.Repository}}:{{.Tag}}",
-  ]);
-  const tags = (listed ?? "").split("\n").filter(Boolean);
+export async function pruneImages(engine: Engine): Promise<number> {
+  const commands = commandsFor(engine);
+  const listed = capture(engine.cli, commands.listImages());
+  const tags = commands.parseImages(listed ?? "");
   if (tags.length === 0) return 0;
-  await dockerInherit(["image", "rm", "-f", ...tags]);
+  await run(engine.cli, commands.removeImages(tags));
   return tags.length;
 }
 

@@ -35,9 +35,10 @@
   "scripts": {
     "build": "bun run ../../scripts/build.ts",
     "typecheck": "bun --bun tsc --noEmit",
-    "check": "bun run typecheck && bun run build",
+    "check": "bun run typecheck && bun test && bun run build",
     "release": "bun run ../../scripts/release.ts",
-    "prepublishOnly": "bun run check"
+    "prepublishOnly": "bun run check",
+    "test": "bun test"
   },
   "devDependencies": {
     "@clack/prompts": "^1.7.0",

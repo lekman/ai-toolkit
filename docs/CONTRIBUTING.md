@@ -175,29 +175,42 @@ way.
 
 1. Merge a pull request to `main`. Release Please opens or updates a release
    pull request with the version bumps and changelogs.
-2. Merge the release pull request. The `publish` job in
-   [cd.yml](../.github/workflows/cd.yml) runs
-   [scripts/release.ts](../scripts/release.ts) with `--ci` for the packages
-   that release created.
-3. The script runs the same build and checks as a laptop release, then
-   publishes each package that is ahead of the registry. It first checks that
-   the package's folder is the same in the built commit as at its release tag,
-   such as `biome-config@v0.2.0`, so a version never ships files it was not
-   released with. A package that fails is reported by name, with the
-   npmjs.com setting that fixes it, and the others still publish. The job
-   summary lists every package and its result.
+2. Merge the release pull request. [cd.yml](../.github/workflows/cd.yml)
+   then runs two jobs for the packages that release created.
+3. The `build` job runs [scripts/release.ts](../scripts/release.ts) with
+   `--ci --pack`. It has read-only access and cannot request an OIDC token.
+   It runs the same build and checks as a laptop release for each package
+   that is ahead of the registry, and packs it with `npm pack`. It first
+   checks that the package's folder is the same in the built commit as at its
+   release tag, such as `biome-config@v0.2.0`, so a version never ships files
+   it was not released with. It uploads the tarballs as the `npm-tarballs`
+   artifact.
+4. The `publish` job runs in the GitHub environment `npm`, which only the
+   `main` branch can deploy to. It downloads the tarballs and runs the script
+   with `--ci --publish`, which runs `npm publish <tarball>` for each one. It
+   installs nothing and builds nothing, so only npm runs while the job can
+   request an OIDC token.
+
+In both jobs a package that fails is reported by name, with the npmjs.com
+setting that fixes it where there is one, and the others go on. Each job's
+summary lists every package and its result.
 
 When a publish fails, fix the cause, then open the failed run in the Actions
-tab and choose **Re-run failed jobs**. The re-run keeps the released paths and
-the commit, and skips any package that is already on npm. A new push does not
-retry it, because Release Please reports a release only once. If a later
-version of the package is already on npm, the script skips the missing one,
-so build it from its tag and run `npm publish --tag previous` by hand. A dist-tag
-other than `latest` keeps `latest` on the newer version.
+tab and choose **Re-run failed jobs**. The re-run keeps the released paths, the
+commit and the tarballs, and skips any package that is already on npm. A new
+push does not retry it, because Release Please reports a release only once.
+When the run is too old to re-run, open **Actions**, then **Continuous
+Deployment**, choose **Run workflow** on `main`, and tick
+**publish_unpublished**. That run builds and publishes every package whose
+version is ahead of npm, with the same checks and the same environment. If a
+later version of the package is already on npm, the script skips the missing
+one, so build it from its tag and run `npm publish --tag previous` by hand. A
+dist-tag other than `latest` keeps `latest` on the newer version.
 
-To try the CI mode without publishing, run `bun run release --ci --dry-run`.
-It needs npm 11.5.1 or later and Node 22.14.0 or later, as trusted publishing
-does.
+To try the CI mode without publishing, run
+`bun run release --ci --pack .tmp/npm-pack --dry-run`, then
+`bun run release --ci --publish .tmp/npm-pack --dry-run`. The second needs npm
+11.5.1 or later and Node 22.14.0 or later, as trusted publishing does.
 
 #### Setting Up a Package on npmjs.com
 
@@ -207,8 +220,9 @@ Do this once per package, for `@lekman/biome-config`, `@lekman/claude-docker`,
 1. On npmjs.com open the package, then **Settings**, and find the **Trusted
    Publisher** section. Choose **GitHub Actions**.
 2. Enter organization or user `lekman`, repository `ai-toolkit`, workflow
-   filename `cd.yml`. Leave **Environment name** empty. The publish job sets no
-   environment.
+   filename `cd.yml`, and **Environment name** `npm`. The publish job runs in
+   that environment, and npm then accepts no job that runs outside it. The
+   values are case-sensitive.
 3. Under **Allowed actions**, allow **npm publish**. A trusted publisher created
    after 3 September 2026 allows only `npm stage publish` until you do, and the
    job runs `npm publish`.
@@ -221,7 +235,10 @@ Do this once per package, for `@lekman/biome-config`, `@lekman/claude-docker`,
    token can publish the package any more.
 
 npm does not check these values when you save them. A mistake shows up only as
-a failed publish, usually `ENEEDAUTH`. The package's `repository.url` in
+a failed publish, usually `ENEEDAUTH`. npm's documentation lists the
+environment only as optional, and does not say whether a trusted publisher with
+no environment accepts a job that runs in one. Change the environment in
+cd.yml and on all five packages together. The package's `repository.url` in
 `package.json` must match `github.com/lekman/ai-toolkit` exactly, as it does
 today.
 

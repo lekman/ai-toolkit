@@ -17,16 +17,24 @@
  *   bun run release --tag next   # publish under a different dist-tag
  *   bun run release --otp 123456 # pass a 2FA code non-interactively
  *
- * In GitHub Actions (.github/workflows/cd.yml), npm trusted publishing
- * authenticates with a short-lived OIDC token and attaches provenance by
- * itself. Nothing asks a question, and no token or one-time password is used.
+ * In GitHub Actions (.github/workflows/cd.yml) the work is split over two
+ * jobs, so no code from a dependency runs while the job can request an OIDC
+ * token. Nothing asks a question, and no token or one-time password is used.
  *
- *   bun run release --ci --paths '["packages/biome-config"]'
- *   bun run release --ci --dry-run   # try the CI mode on a laptop
+ *   bun run release --ci --pack <dir> --paths '["packages/biome-config"]'
+ *   bun run release --ci --publish <dir>
  *
- * `--paths` takes release-please's `paths_released` output and limits the run
- * to those packages. In CI a package that fails to build or publish is
- * reported, the others still publish, and the run then exits non-zero.
+ * `--pack` builds, checks and packs each released package into <dir>, with a
+ * manifest of the tarballs. It needs no npm credentials. `--paths` takes
+ * release-please's `paths_released` output and limits the run to those
+ * packages.
+ *
+ * `--publish` reads that manifest and runs `npm publish <tarball>` for each
+ * package. npm trusted publishing authenticates with a short-lived OIDC token
+ * and attaches provenance by itself. It needs no install and no build.
+ *
+ * In both, a package that fails is reported, the others go on, and the run
+ * then exits non-zero. Add `--dry-run` to try either on a laptop.
  */
 
 import { spawn, spawnSync } from "node:child_process";
@@ -34,11 +42,13 @@ import {
   appendFileSync,
   copyFileSync,
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 
 const repoRoot = join(import.meta.dir, "..");
@@ -47,14 +57,31 @@ const packagesDir = join(repoRoot, "packages");
 /** Minimum versions npm documents for trusted publishing. */
 export const TRUSTED_PUBLISHING_MINIMUM = { node: "22.14.0", npm: "11.5.1" };
 
+/** The GitHub environment the publish job runs in. npm's trusted publisher names it. */
+export const PUBLISH_ENVIRONMENT = "npm";
+
+/**
+ * The registry CI publishes to. It is passed on the command line, because npm
+ * lets a tarball's publishConfig choose the registry for any setting the
+ * command line leaves unset, and the OIDC token must go only to npm over HTTPS.
+ */
+export const REGISTRY = "https://registry.npmjs.org/";
+
+/** The file in a pack folder that lists its tarballs. */
+export const MANIFEST = "manifest.json";
+
 /** Parsed command-line options. */
 export interface Options {
   ci: boolean;
   distTag: string;
   dryRun: boolean;
   otp?: string;
-  /** Repo-relative package folders to limit the run to. CI mode only. */
+  /** Repo-relative package folders to limit the run to. With --pack only. */
   paths?: string[];
+  /** CI build job: the folder to write the tarballs and manifest to. */
+  pack?: string;
+  /** CI publish job: the folder that holds the tarballs and manifest. */
+  publish?: string;
 }
 
 /** One publishable workspace package. */
@@ -70,8 +97,16 @@ export interface Pkg {
 export interface Result {
   name: string;
   version: string;
-  outcome: "published" | "failed" | "would publish";
+  outcome: "packed" | "published" | "failed" | "would publish" | "skipped";
   detail?: string;
+}
+
+/** One tarball in a pack folder, as the manifest lists it. */
+export interface Packed {
+  name: string;
+  version: string;
+  /** The tarball's file name, inside the pack folder. */
+  tarball: string;
 }
 
 /**
@@ -87,6 +122,8 @@ export function parseArgs(argv: string[]): Options {
     else if (arg === "--tag") opts.distTag = argv[++i] ?? "latest";
     else if (arg === "--otp") opts.otp = argv[++i];
     else if (arg === "--paths") opts.paths = parsePaths(argv[++i]);
+    else if (arg === "--pack") opts.pack = folderArg(arg, argv[++i]);
+    else if (arg === "--publish") opts.publish = folderArg(arg, argv[++i]);
     else throw new Error(`Unknown argument: ${arg}`);
   }
   if (opts.ci && opts.otp !== undefined) {
@@ -97,7 +134,26 @@ export function parseArgs(argv: string[]): Options {
   if (!opts.ci && opts.paths !== undefined) {
     throw new Error("--paths applies only with --ci.");
   }
+  if (!opts.ci && (opts.pack !== undefined || opts.publish !== undefined)) {
+    throw new Error("--pack and --publish apply only with --ci.");
+  }
+  if (opts.ci && (opts.pack === undefined) === (opts.publish === undefined)) {
+    throw new Error(
+      "--ci needs one of --pack <dir> (build job) or --publish <dir> (publish job).",
+    );
+  }
+  if (opts.publish !== undefined && opts.paths !== undefined) {
+    throw new Error(
+      "--paths applies only with --pack. --publish reads the manifest.",
+    );
+  }
   return opts;
+}
+
+function folderArg(flag: string, value: string | undefined): string {
+  if (value === undefined || value.startsWith("--"))
+    throw new Error(`${flag} needs a folder.`);
+  return value;
 }
 
 function parsePaths(raw: string | undefined): string[] {
@@ -256,20 +312,23 @@ export function trustedPublisherHint(
   return [
     `npm publish failed for ${name}.`,
     `If this is its first publish from CI, open https://www.npmjs.com/package/${name}, then Settings, and add a Trusted Publisher:`,
-    `GitHub Actions, repository ${repo}, workflow ${workflow}, no environment, with "npm publish" allowed.`,
+    `GitHub Actions, repository ${repo}, workflow ${workflow}, environment ${PUBLISH_ENVIRONMENT}, with "npm publish" allowed.`,
     "A trusted publisher that has not published within 2 days of being created expires. Delete it and add it again.",
   ].join(" ");
 }
 
 /** A Markdown table of CI results for the GitHub job summary. */
-export function summaryMarkdown(results: Result[]): string {
+export function summaryMarkdown(
+  results: Result[],
+  title = "npm publish",
+): string {
   if (results.length === 0)
-    return "### npm publish\n\nNothing to publish. Every released package is already on the registry.\n";
+    return `### ${title}\n\nNothing to publish. Every released package is already on the registry.\n`;
   // Escape backslashes first, so an escaped pipe cannot be undone by the input.
   const cell = (s: string) =>
     s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
   return [
-    "### npm publish",
+    `### ${title}`,
     "",
     "| Package | Result | Detail |",
     "| ------- | ------ | ------ |",
@@ -281,17 +340,67 @@ export function summaryMarkdown(results: Result[]): string {
   ].join("\n");
 }
 
+/** Where a version stands against the versions already on the registry. */
+export type RegistryState =
+  | { state: "first" }
+  | { state: "published" }
+  | { state: "ahead"; latest: string }
+  | { state: "behind"; latest: string };
+
+/**
+ * Compare a version with the registry's versions of the package. `undefined`
+ * means the package is not on the registry. Only "first" and "ahead" publish:
+ * publishing a version behind the latest would move the dist-tag back to it.
+ */
+export function registryState(
+  version: string,
+  published: string[] | undefined,
+): RegistryState {
+  if (published === undefined || published.length === 0)
+    return { state: "first" };
+  if (published.includes(version)) return { state: "published" };
+  const latest = published.reduce((a, b) => (semverGt(b, a) ? b : a));
+  return semverGt(version, latest)
+    ? { state: "ahead", latest }
+    : { state: "behind", latest };
+}
+
+/** The file name `npm pack` gives a package's tarball. */
+export function tarballName(name: string, version: string): string {
+  return `${name.replace(/^@/, "").replace("/", "-")}-${version}.tgz`;
+}
+
+/**
+ * Parse a pack folder's manifest. Throws when it is not a list of tarballs, or
+ * when a tarball name would point outside the folder.
+ */
+export function parseManifest(raw: string): Packed[] {
+  const parsed: unknown = JSON.parse(raw);
+  const valid =
+    Array.isArray(parsed) &&
+    parsed.every(
+      (p) =>
+        typeof p?.name === "string" &&
+        typeof p?.version === "string" &&
+        typeof p?.tarball === "string" &&
+        p.tarball === basename(p.tarball) &&
+        p.tarball.endsWith(".tgz"),
+    );
+  if (!valid) throw new Error(`${MANIFEST} is not a list of tarballs.`);
+  return parsed as Packed[];
+}
+
 /**
  * Publish each package in turn. With `stopOnFailure` the first failure ends
  * the run, which is the laptop behaviour. Without it every package is tried.
  */
-export async function publishEach(
-  pkgs: Pkg[],
-  publishOne: (pkg: Pkg) => Promise<number>,
+export async function publishEach<T>(
+  pkgs: T[],
+  publishOne: (pkg: T) => Promise<number>,
   stopOnFailure: boolean,
-): Promise<{ failed: Pkg[]; published: Pkg[] }> {
-  const published: Pkg[] = [];
-  const failed: Pkg[] = [];
+): Promise<{ failed: T[]; published: T[] }> {
+  const published: T[] = [];
+  const failed: T[] = [];
   for (const pkg of pkgs) {
     if ((await publishOne(pkg)) === 0) {
       published.push(pkg);
@@ -348,12 +457,122 @@ function workspacePackages(): Pkg[] {
 }
 
 /** Print the CI results, add them to the job summary, and set the exit code. */
-function finishCi(results: Result[]): void {
-  const table = summaryMarkdown(results);
+function finishCi(results: Result[], title?: string): void {
+  const table = summaryMarkdown(results, title);
   console.log(`\n${table}`);
   const summaryFile = process.env.GITHUB_STEP_SUMMARY;
   if (summaryFile) appendFileSync(summaryFile, table);
   if (results.some((r) => r.outcome === "failed")) process.exit(1);
+}
+
+/**
+ * End the build job: write the manifest, tell the workflow whether there is
+ * anything to publish, and report each package. A failed package fails the
+ * job after the others are packed, so the publish job still gets them.
+ */
+function finishPack(dir: string, packed: Packed[], results: Result[]): void {
+  writeFileSync(join(dir, MANIFEST), `${JSON.stringify(packed, null, 2)}\n`);
+  const outputFile = process.env.GITHUB_OUTPUT;
+  if (outputFile) appendFileSync(outputFile, `packed=${packed.length > 0}\n`);
+  for (const p of packed)
+    results.push({ name: p.name, version: p.version, outcome: "packed" });
+  finishCi(results, "npm pack");
+}
+
+type Run = (
+  args: string[],
+  cwd?: string,
+) => { code: number; out: string; err: string };
+
+/** The versions of a package on the registry, or undefined when it has none. */
+function publishedVersions(npmRun: Run, name: string): string[] | undefined {
+  const published = npmRun(["view", name, "versions", "--json"]);
+  if (published.code !== 0) return undefined;
+  const parsed = JSON.parse(published.out) as string[] | string;
+  return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+/**
+ * The publish job. It publishes the tarballs the build job packed, and runs no
+ * install, no build and no package script, so nothing but npm itself runs
+ * while the job can request an OIDC token.
+ */
+async function publishPacked(
+  opts: Options,
+  dir: string,
+  npmRun: Run,
+  npmStream: (args: string[], cwd?: string) => Promise<number>,
+  nodeRun: Run,
+): Promise<void> {
+  step("Checking the runtime for npm trusted publishing");
+  const versions = {
+    node: nodeRun(["--version"]).out,
+    npm: npmRun(["--version"]).out,
+  };
+  console.log(`  node ${versions.node}, npm ${versions.npm}`);
+  const problems = ciPreflight(versions, process.env, opts.dryRun);
+  if (problems.length > 0) fail(problems.join("\n"));
+
+  const manifest = join(dir, MANIFEST);
+  if (!existsSync(manifest))
+    fail(`${manifest} not found. The build job writes it.`);
+  const packed = parseManifest(readFileSync(manifest, "utf8"));
+
+  // A re-run of this job reads the same manifest, so compare with the
+  // registry again: a package that went out in an earlier attempt is skipped,
+  // and so is one that a later version has overtaken since the build.
+  step("Comparing the tarballs with the registry");
+  const results: Result[] = [];
+  const toPublish: Packed[] = [];
+  for (const p of packed) {
+    const id = `${p.name}@${p.version}`;
+    if (!existsSync(join(dir, p.tarball)))
+      fail(`${p.tarball} is in ${MANIFEST} but not in ${dir}.`);
+    const where = registryState(p.version, publishedVersions(npmRun, p.name));
+    if (where.state === "published") {
+      console.log(`  ${id} — already published, skipping`);
+      results.push({ ...p, outcome: "skipped", detail: "Already on npm." });
+    } else if (where.state === "behind") {
+      const detail = `${where.latest} is already on npm. Publish ${id} from its tag by hand with --tag previous.`;
+      warn(`${id} is behind the registry. ${detail}`);
+      results.push({ ...p, outcome: "skipped", detail });
+    } else {
+      toPublish.push(p);
+    }
+  }
+
+  if (opts.dryRun) {
+    for (const p of toPublish) results.push({ ...p, outcome: "would publish" });
+    finishCi(results);
+    return;
+  }
+
+  step("Authenticating with npm trusted publishing (OIDC)");
+  const { failed, published } = await publishEach(
+    toPublish,
+    (p) => {
+      step(`[${p.name}] Publishing ${p.name}@${p.version}`);
+      // Under trusted publishing npm attaches provenance by itself.
+      return npmStream([
+        "publish",
+        join(dir, p.tarball),
+        "--registry",
+        REGISTRY,
+        "--access",
+        "public",
+        "--tag",
+        opts.distTag,
+      ]);
+    },
+    false,
+  );
+  for (const p of published) results.push({ ...p, outcome: "published" });
+  for (const p of failed) {
+    const hint = trustedPublisherHint(p.name, process.env);
+    annotate(`npm publish failed: ${p.name}`, hint);
+    results.push({ ...p, outcome: "failed", detail: hint });
+  }
+  finishCi(results);
 }
 
 async function main(): Promise<void> {
@@ -366,16 +585,19 @@ async function main(): Promise<void> {
   const nodeRun = (args: string[], cwd?: string) =>
     capture(node[0]!, [...node.slice(1), ...args], cwd);
 
-  if (opts.ci) {
-    step("Checking the runtime for npm trusted publishing");
-    const versions = {
-      node: nodeRun(["--version"]).out,
-      npm: npmRun(["--version"]).out,
-    };
-    console.log(`  node ${versions.node}, npm ${versions.npm}`);
-    const problems = ciPreflight(versions, process.env, opts.dryRun);
-    if (problems.length > 0) fail(problems.join("\n"));
+  if (opts.publish !== undefined) {
+    await publishPacked(
+      opts,
+      resolve(opts.publish),
+      npmRun,
+      npmStream,
+      nodeRun,
+    );
+    return;
   }
+
+  const packDir = opts.pack === undefined ? undefined : resolve(opts.pack);
+  if (packDir) mkdirSync(packDir, { recursive: true });
 
   // --- 1. Decide what needs releasing ---------------------------------------
 
@@ -392,34 +614,32 @@ async function main(): Promise<void> {
   step("Comparing workspace versions with the registry");
   const toRelease: Pkg[] = [];
   for (const pkg of selected) {
-    const published = npmRun(["view", pkg.name, "versions", "--json"]);
-    if (published.code !== 0) {
+    const where = registryState(
+      pkg.version,
+      publishedVersions(npmRun, pkg.name),
+    );
+    if (where.state === "first") {
       console.log(
         `  ${pkg.name}@${pkg.version} — not on the registry yet, first publish`,
       );
       toRelease.push(pkg);
-      continue;
-    }
-    const parsed = JSON.parse(published.out) as string[] | string;
-    const versions = Array.isArray(parsed) ? parsed : [parsed];
-    const latest = versions.reduce((a, b) => (semverGt(b, a) ? b : a));
-    if (versions.includes(pkg.version)) {
+    } else if (where.state === "published") {
       console.log(`  ${pkg.name}@${pkg.version} — already published, skipping`);
-    } else if (semverGt(pkg.version, latest)) {
+    } else if (where.state === "ahead") {
       console.log(
-        `  ${pkg.name}@${pkg.version} — ahead of ${latest}, will publish`,
+        `  ${pkg.name}@${pkg.version} — ahead of ${where.latest}, will publish`,
       );
       toRelease.push(pkg);
     } else {
       warn(
-        `${pkg.name}@${pkg.version} is behind the registry (${latest}). Skipping.`,
+        `${pkg.name}@${pkg.version} is behind the registry (${where.latest}). Skipping.`,
       );
     }
   }
 
   if (toRelease.length === 0) {
     console.log("\nNothing to release. Every package matches the registry.");
-    if (opts.ci) finishCi([]);
+    if (packDir) finishPack(packDir, [], []);
     return;
   }
 
@@ -519,6 +739,20 @@ async function main(): Promise<void> {
         );
     }
 
+    // The build job packs the tarball the publish job uploads. A laptop
+    // release lists what it would contain and publishes from the folder.
+    if (packDir) {
+      step(`[${pkg.name}] Packing the tarball`);
+      if (
+        (await npmStream(["pack", "--pack-destination", packDir], pkg.dir)) !==
+        0
+      )
+        throw new Error(`npm pack failed for ${id}.`);
+      const tarball = tarballName(pkg.name, pkg.version);
+      if (!existsSync(join(packDir, tarball)))
+        throw new Error(`npm pack did not write ${tarball}.`);
+      return;
+    }
     step(`[${pkg.name}] Contents of the tarball`);
     if ((await npmStream(["pack", "--dry-run"], pkg.dir)) !== 0)
       throw new Error(`npm pack failed for ${id}.`);
@@ -540,25 +774,32 @@ async function main(): Promise<void> {
     }
   }
 
+  if (packDir) {
+    finishPack(
+      packDir,
+      verified.map((p) => ({
+        name: p.name,
+        version: p.version,
+        tarball: tarballName(p.name, p.version),
+      })),
+      results,
+    );
+    return;
+  }
+
   // --- 4. Authenticate ------------------------------------------------------
 
-  if (opts.ci) {
-    step("Authenticating with npm trusted publishing (OIDC)");
+  const whoami = npmRun(["whoami"]);
+  if (whoami.code === 0) {
+    step(`Authenticated as ${whoami.out}`);
+  } else if (opts.dryRun) {
+    // A dry run must not open a browser. Report the gap and carry on.
+    warn("Not logged in. A real release would open a browser to authenticate.");
   } else {
-    const whoami = npmRun(["whoami"]);
-    if (whoami.code === 0) {
-      step(`Authenticated as ${whoami.out}`);
-    } else if (opts.dryRun) {
-      // A dry run must not open a browser. Report the gap and carry on.
-      warn(
-        "Not logged in. A real release would open a browser to authenticate.",
-      );
-    } else {
-      step("Not logged in. Opening a browser to authenticate.");
-      // Browser-based auth is npm's default and goes through your identity
-      // provider and 2FA. Nothing is stored in the repo.
-      if ((await npmStream(["login"])) !== 0) fail("npm login failed.");
-    }
+    step("Not logged in. Opening a browser to authenticate.");
+    // Browser-based auth is npm's default and goes through your identity
+    // provider and 2FA. Nothing is stored in the repo.
+    if ((await npmStream(["login"])) !== 0) fail("npm login failed.");
   }
 
   // --- 5. Publish -----------------------------------------------------------
@@ -568,33 +809,25 @@ async function main(): Promise<void> {
     console.log(
       `\nDry run. Would publish to the "${opts.distTag}" tag:\n  ${ids.join("\n  ")}`,
     );
-    if (opts.ci) {
-      for (const pkg of verified)
-        results.push({ ...pkg, outcome: "would publish" });
-      finishCi(results);
-    }
     return;
   }
 
-  if (!opts.ci) {
-    console.log(
-      `\nAbout to publish to the "${opts.distTag}" tag, publicly:\n  ${ids.join("\n  ")}`,
-    );
-    if ((await ask("Publish? [y/N] ")) !== "y")
-      fail("Stopped. Nothing was published.");
-  }
+  console.log(
+    `\nAbout to publish to the "${opts.distTag}" tag, publicly:\n  ${ids.join("\n  ")}`,
+  );
+  if ((await ask("Publish? [y/N] ")) !== "y")
+    fail("Stopped. Nothing was published.");
 
   const tags: string[] = [];
   const { failed, published } = await publishEach(
     verified,
     async (pkg) => {
       const id = `${pkg.name}@${pkg.version}`;
-      // Under trusted publishing npm attaches provenance by itself.
       const args = ["publish", "--access", "public", "--tag", opts.distTag];
       if (opts.otp) args.push("--otp", opts.otp);
       step(`[${pkg.name}] Publishing ${id}`);
       const code = await npmStream(args, pkg.dir);
-      if (code !== 0 || opts.ci) return code;
+      if (code !== 0) return code;
 
       // --- 6. Tag -----------------------------------------------------------
       // On a laptop only. In CI, release-please has already tagged the release.
@@ -607,19 +840,8 @@ async function main(): Promise<void> {
       }
       return 0;
     },
-    !opts.ci,
+    true,
   );
-
-  if (opts.ci) {
-    for (const pkg of published) results.push({ ...pkg, outcome: "published" });
-    for (const pkg of failed) {
-      const hint = trustedPublisherHint(pkg.name, process.env);
-      annotate(`npm publish failed: ${pkg.name}`, hint);
-      results.push({ ...pkg, outcome: "failed", detail: hint });
-    }
-    finishCi(results);
-    return;
-  }
 
   if (failed.length > 0) {
     fail(

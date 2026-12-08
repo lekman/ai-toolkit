@@ -60,6 +60,12 @@ const requireConfig = () => {
  * launchd logs and an interactive run both surface.
  */
 const warnOnRefusal = (report: ScanReport): void => {
+  for (const failed of report.embedFailed) {
+    console.error(
+      `NOT embedded: ${failed.path}: ${failed.reason}\n` +
+        "Its earlier chunks are kept, and the next scan tries it again.",
+    );
+  }
   const refusal = report.refusedRemoval;
   if (!refusal) return;
   const detail =

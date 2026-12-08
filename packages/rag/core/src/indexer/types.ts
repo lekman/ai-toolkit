@@ -19,6 +19,13 @@ export interface ScanReport {
   skippedNoChunks: string[];
   /** Files skipped because their content was unavailable (evicted stubs). */
   skippedUnreadable: string[];
+  /**
+   * Files whose changed chunks could not be embedded this run, with the
+   * provider's error. Nothing was written for them, so the index keeps what
+   * it held, and the next scan tries them again. The other files of the scan
+   * are indexed as usual.
+   */
+  embedFailed: { path: string; reason: string }[];
   /** Files scanned (eligible, non-excluded). */
   scannedFiles: number;
   /**

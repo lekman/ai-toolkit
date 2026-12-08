@@ -173,7 +173,7 @@ test("the job summary lists each package with its result", () => {
   const md = summaryMarkdown([
     { name: "@lekman/biome-config", outcome: "published", version: "0.2.0" },
     {
-      detail: "a | b\nc",
+      detail: "a | b\nc \\",
       name: "@lekman/claude-docker",
       outcome: "failed",
       version: "0.3.3",
@@ -181,7 +181,7 @@ test("the job summary lists each package with its result", () => {
   ]);
   expect(md).toContain("| `@lekman/biome-config@0.2.0` | published |  |");
   expect(md).toContain(
-    "| `@lekman/claude-docker@0.3.3` | failed | a \\| b c |",
+    "| `@lekman/claude-docker@0.3.3` | failed | a \\| b c \\\\ |",
   );
 });
 

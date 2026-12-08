@@ -240,7 +240,9 @@ export function trustedPublisherHint(
 export function summaryMarkdown(results: Result[]): string {
   if (results.length === 0)
     return "### npm publish\n\nNothing to publish. Every released package is already on the registry.\n";
-  const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+  // Escape backslashes first, so an escaped pipe cannot be undone by the input.
+  const cell = (s: string) =>
+    s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
   return [
     "### npm publish",
     "",

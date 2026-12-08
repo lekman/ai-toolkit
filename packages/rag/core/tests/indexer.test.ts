@@ -21,6 +21,51 @@ const setup = () => {
 
 type RemovalRefusalReason = "mass-removal" | "vault-empty" | undefined;
 
+describe("a file the embeddings provider refuses", () => {
+  /** Refuses any call that holds the woodworking note. */
+  class Refusing extends EmbeddingsMock {
+    override async embed(texts: string[]): Promise<number[][]> {
+      if (texts.some((text) => text.includes("Dovetail")))
+        throw new Error("Voyage API 400: too many");
+      return super.embed(texts);
+    }
+  }
+
+  test("is reported, and the other files are still indexed", async () => {
+    const { reader, store } = setup();
+    const report = await Indexer.scan(reader, store, new Refusing());
+    expect(report.embedFailed).toEqual([
+      {
+        path: "Personal/Projects/Workshop.md",
+        reason: "Voyage API 400: too many",
+      },
+    ]);
+    expect(await store.listPaths("obsidian")).toEqual([
+      "Clients/AcmeCo/Commercials.md",
+    ]);
+    expect(report.embedded).toBe(1);
+  });
+
+  test("keeps the chunks it had before, and is embedded once the provider takes it", async () => {
+    const { embeddings, reader, store } = setup();
+    await Indexer.scan(reader, store, embeddings);
+    reader.set(
+      "Personal/Projects/Workshop.md",
+      NOTE_B.replace("marking gauge", "sharp marking gauge"),
+      400,
+    );
+    const failed = await Indexer.scan(reader, store, new Refusing());
+    expect(failed.embedFailed).toHaveLength(1);
+    expect(failed.removedPaths).toEqual([]);
+    expect(await store.listPaths("obsidian")).toContain(
+      "Personal/Projects/Workshop.md",
+    );
+    const again = await Indexer.scan(reader, store, embeddings);
+    expect(again.embedFailed).toEqual([]);
+    expect(again.embedded).toBe(1);
+  });
+});
+
 describe("Indexer.scan", () => {
   test("indexes eligible files only; excluded paths produce zero chunks", async () => {
     const { embeddings, reader, store } = setup();

@@ -14,6 +14,7 @@ import { Indexer } from "./indexer";
  */
 export class WatchRunner {
   private readonly debounceMs: number;
+  private readonly onError: (error: unknown) => void;
   private readonly onScan: (report: ScanReport) => void;
   private readonly shouldScan: (filename: string | null) => boolean;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -22,8 +23,12 @@ export class WatchRunner {
     onScan: (report: ScanReport) => void,
     debounceMs = 3000,
     shouldScan: (filename: string | null) => boolean = () => true,
+    onError: (error: unknown) => void = (error) => {
+      console.error(`[${new Date().toISOString()}] scan failed:`, error);
+    },
   ) {
     this.debounceMs = debounceMs;
+    this.onError = onError;
     this.onScan = onScan;
     this.shouldScan = shouldScan;
   }
@@ -38,7 +43,12 @@ export class WatchRunner {
     const trigger = () => {
       clearTimeout(this.timer);
       this.timer = setTimeout(() => {
-        void Indexer.scan(reader, store, embeddings).then(this.onScan);
+        // A scan that fails is reported and the watcher stays up. An
+        // unhandled rejection ends the process, launchd starts it again,
+        // and the first scan fails the same way.
+        void Indexer.scan(reader, store, embeddings)
+          .then(this.onScan)
+          .catch(this.onError);
       }, this.debounceMs);
     };
     const rootName = basename(root);

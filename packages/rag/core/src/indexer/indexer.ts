@@ -67,6 +67,7 @@ export class Indexer {
   ): Promise<ScanReport> {
     const files = await reader.listFiles();
     const seenPaths = new Set<string>();
+    const embedFailed: ScanReport["embedFailed"] = [];
     const skippedNoChunks: string[] = [];
     const skippedUnreadable: string[] = [];
     let embedded = 0;
@@ -129,9 +130,19 @@ export class Indexer {
       }
 
       if (changed.length > 0) {
-        const vectors = await embeddings.embed(
-          changed.map((chunk) => chunk.text),
-        );
+        let vectors: number[][];
+        try {
+          vectors = await embeddings.embed(changed.map((chunk) => chunk.text));
+        } catch (error) {
+          // One file the provider refuses must not stop the scan: the
+          // watcher exited on it, was restarted, and scanned again without
+          // end. The path stays in seenPaths, so its old chunks are kept.
+          embedFailed.push({
+            path: file.relPath,
+            reason: error instanceof Error ? error.message : String(error),
+          });
+          continue;
+        }
         changed.forEach((chunk, index) => {
           chunk.embedding = vectors[index] ?? [];
         });
@@ -184,6 +195,7 @@ export class Indexer {
     return {
       chunkCount: await store.count(),
       embedded,
+      embedFailed,
       ...(refusedRemoval ? { refusedRemoval } : {}),
       removedPaths,
       scannedFiles,

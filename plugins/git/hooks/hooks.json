@@ -6,7 +6,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/stack-guard.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/stack-guard.sh\""
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/hooks/config-guard.ts\"",
+            "timeout": 5
           }
         ]
       }

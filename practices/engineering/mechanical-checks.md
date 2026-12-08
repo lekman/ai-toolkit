@@ -89,7 +89,9 @@ agent trying to finish its task.
   refuses any command that skips hooks or points Git at a different hooks
   folder.
 - **The agent cannot edit the gate.** Changes to hook and check configuration
-  need a person's approval.
+  need a person's approval. A hook in the agent's tooling refuses an edit to
+  an existing lint, format or check config, and tells the agent to fix the
+  code instead.
 - **An exemption is the only way around.** It is a named entry in one file,
   with a reason, reviewed like code. Because that path exists, nobody has a
   good reason to skip.
@@ -189,6 +191,11 @@ This repository uses the pattern on itself, so these are working examples.
   build.
 - The files that hold hooks and gates need a person's approval to change,
   while prose rule files do not.
+- The [config guard](../../plugins/git/README.md#the-config-guard) in the git
+  plugin refuses an agent's edit to an existing lint, format, type or
+  commit-check config, in every repository where the plugin is installed. A
+  person lets one change through with a line in an exemption file, which
+  names the path and the reason.
 - Each of these checks ends its failure with a rule name and a link to that
   rule's section in [Checks](../../docs/checks.md), where the fix comes first
   and the reason after. A test fails when a message links to a section that

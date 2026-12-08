@@ -2,8 +2,8 @@
 
 [ai-toolkit](../../README.md) / [Plugins](../README.md)
 
-Git workflow: four skills you invoke, and a hook that runs whether you
-remember it or not.
+Git workflow: four skills you invoke, and two hooks that run whether you
+remember them or not.
 
 - **`/git:commit`**: [skills/commit/SKILL.md](skills/commit/SKILL.md). Groups
   changed files by what they are for, generates a conventional message per
@@ -22,6 +22,9 @@ remember it or not.
 - **The stack guard**: [hooks/stack-guard.sh](hooks/stack-guard.sh). Stops a
   pull request against the default branch that depends on one of yours still
   open, and points at `gh stack`.
+- **The config guard**: [hooks/config-guard.ts](hooks/config-guard.ts). Stops
+  an agent from editing an existing lint, format or check configuration, and
+  tells it to fix the code instead.
 
 ## Why Purge Does Not Trust `git branch --merged`
 
@@ -169,10 +172,74 @@ blocks pull requests when it cannot reach GitHub is worse than no guard.
 
 ### What It Does Not Cover
 
-This is a [soft control](../../docs/controls.md): it sees the agent's `Bash`
+This is a [hard control](../../docs/controls.md) with narrow coverage: it sees the agent's `Bash`
 calls and nothing else. Your own terminal, the GitHub web UI, and
 a GitHub MCP server all bypass it. Binding yourself as well needs a `gh` wrapper
 or a shell alias, which is a separate decision.
 
 Shell is not reliably parseable either. The match covers the ordinary forms; a
 command assembled in a variable, or run through an alias, will get past it.
+
+## The Config Guard
+
+**Fix.** Leave the configuration as it is and fix the code that the check
+reports. When the check itself is wrong, stop and tell the person what should
+change and why. A person lets the agent make the change by adding a line to
+`.claude/config-guard-exemptions` at the repository root, with the path and a
+reason:
+
+```text
+# path or glob, relative to the repository root, then the reason
+eslint.config.mjs           adding the jsdoc rule, agreed in review
+.trunk/configs/*            moving the yaml rules into one file
+```
+
+A line with no reason does not count. Commit the file, so the exemption is
+reviewed like code, and remove the line when the change is done. The agent
+cannot write the file, even to create it.
+
+**Why.** An agent that is told to make a check pass has two ways to do it:
+change the code, or change the check. The second is faster and is the wrong
+one. [Mechanical Checks](../../practices/engineering/mechanical-checks.md)
+says the agent cannot edit the gate, and this hook enforces that rule in every
+repository where the plugin is installed. The idea and the base file list come
+from the config-protection hook in [ECC](https://github.com/affaan-m/ECC)
+(MIT).
+
+### What the Config Guard Protects
+
+A `PreToolUse` hook on `Edit`, `Write` and `MultiEdit` refuses a change to
+any of these files when the file already exists. Creating one that does not
+exist yet is allowed, because a new config has nothing to weaken. Names match
+without regard to case.
+
+- ESLint, Prettier, Stylelint and oxlint configs, with their ignore files.
+- Biome (`biome.json`, `biome.jsonc`) and GritQL rules (`*.grit`, `.grit/`).
+- Commitlint, markdownlint, ShellCheck and Ruff configs.
+- Trunk: `.trunk/trunk.yaml`, `.trunk/user.yaml` and everything in
+  `.trunk/configs/`.
+- Git hook managers: Husky (`.husky/`), Lefthook (including
+  `lefthook-local.yml`) and `.pre-commit-config.yaml`.
+- The CodeRabbit config, `.coderabbit.yaml`.
+- `tsconfig*.json` and `jsconfig*.json`, but only an edit that changes a
+  strictness option (`strict`, `noImplicit*`, `noUnused*`, `skipLibCheck`,
+  `noCheck` and the like), `exclude` or `extends`. An edit to `include` or `paths` passes.
+
+### What the Config Guard Leaves Alone
+
+- **Workflows** in `.github/workflows/`. Editing them is routine work, such as
+  pinning an action or adding a job. In this repository, 23 commits in three
+  months changed a workflow, against 7 for every lint and check config
+  together. A required check in a
+  branch ruleset is the gate that counts, and a workflow change shows in the
+  pull request diff, where the reviewer sees it.
+- **`package.json` and `pyproject.toml`**, which hold lint settings next to
+  dependencies. Blocking them would block every dependency change.
+- **Build and test configs**, such as `vite.config.ts` or `jest.config.js`.
+
+### What the Config Guard Does Not Cover
+
+This is a [hard control](../../docs/controls.md) with narrow coverage. It sees the agent's file
+tools and nothing else, so a config written through `Bash` (`sed -i`, a
+heredoc) gets past it, as does any editor a person uses. It needs `bun` on the
+path. Without it the hook fails and lets the edit through.

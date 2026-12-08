@@ -1,12 +1,13 @@
 {
   "name": "@lekman/biome-config",
   "version": "0.1.0",
-  "description": "Biome rules that fail on code which hides an error: empty catch blocks, fallback values in place of errors, lost causes and floating promises.",
+  "description": "Biome rules that fail on code which hides an error, such as an empty catch or a floating promise, and on code in the wrong place, such as a package that makes requests or reads the clock.",
   "keywords": [
     "biome",
     "biome-plugin",
     "gritql",
-    "lint"
+    "lint",
+    "architecture"
   ],
   "license": "MIT",
   "repository": {

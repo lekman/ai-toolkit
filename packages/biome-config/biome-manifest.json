@@ -5,12 +5,26 @@
     "rules": [
       {
         "catch-returns-fallback": "./rules/catch-returns-fallback.grit",
-        "promise-catch-fallback": "./rules/promise-catch-fallback.grit"
+        "promise-catch-fallback": "./rules/promise-catch-fallback.grit",
+        "no-requests": "./rules/no-requests.grit",
+        "logic-takes-now": "./rules/logic-takes-now.grit",
+        "logic-static-classes": "./rules/logic-static-classes.grit",
+        "barrel-only-reexports": "./rules/barrel-only-reexports.grit",
+        "types-hold-types": "./rules/types-hold-types.grit",
+        "props-readonly": "./rules/props-readonly.grit",
+        "function-length": "./rules/function-length.grit",
+        "function-length-warning": "./rules/function-length-warning.grit"
       }
     ],
     "presets": {
       "silent-failures": ["catch-returns-fallback", "promise-catch-fallback"]
     }
   },
-  "configs": [{ "silent-failures": "./configs/silent-failures.json" }]
+  "configs": [
+    {
+      "silent-failures": "./configs/silent-failures.json",
+      "architecture": "./configs/architecture.json",
+      "all": "./configs/all.json"
+    }
+  ]
 }

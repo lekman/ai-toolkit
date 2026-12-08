@@ -1,0 +1,18 @@
+// types.ts holds types and typed constants. A class or a function there is
+// logic without a spec of its own, so it goes in a file of its own. A function
+// type such as (a: number) => void is a type and passes.
+// configs/architecture.json applies this rule to types.ts files in
+// packages/*/src and packages/*/views.
+// Docs: packages/biome-config/README.md#types-hold-types
+language js
+
+or {
+  JsClassDeclaration(),
+  JsClassExportDefaultDeclaration(),
+  JsFunctionDeclaration(),
+  JsFunctionExportDefaultDeclaration(),
+  JsFunctionExpression(),
+  JsArrowFunctionExpression()
+} as $logic where {
+  register_diagnostic(span=$logic, message="types.ts holds types and typed constants only. Move this class or function into a file of its own, with a spec (architecture/types-hold-types: https://github.com/lekman/ai-toolkit/tree/main/packages/biome-config#types-hold-types).", severity="error")
+}

@@ -1,9 +1,11 @@
 # @lekman/biome-config
 
-Biome rules that fail on code which hides an error. A swallowed error is
-cheap to write and expensive to find. The code runs, returns an empty value,
-and the failure shows up later somewhere else. These rules stop it at lint
-time, on every change, so no review has to look for it.
+Biome rules for two kinds of mistake that are cheap to write and expensive to
+find. The first hides an error: the code runs, returns an empty value, and the
+failure shows up later somewhere else. The second puts code in the wrong
+place: a rule that reads the clock, a package that makes its own requests, a
+barrel with logic in it. Both pass review often, because each one looks
+harmless on its own line. These rules stop them at lint time, on every change.
 
 [Mechanical Checks](../../practices/engineering/mechanical-checks.md) explains
 why a lint rule is preferred to a review rule.
@@ -19,13 +21,22 @@ npm install --save-dev --save-exact @lekman/biome-config
 
 ```json
 {
-  "extends": ["@lekman/biome-config/configs/silent-failures"]
+  "extends": ["@lekman/biome-config/configs/all"]
 }
 ```
 
-The config turns on the rules below as errors and loads the two GritQL rules
-this package adds. Your own `biome.json` is read after the config, so a rule
-you set there wins.
+Pick the config that fits the repository.
+
+| Config            | Loads                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `silent-failures` | The rules that fail on code which hides an error. They apply to every file.                                |
+| `architecture`    | The rules that fail on code in the wrong place. Each applies to the files the [Rules](#rules) table names. |
+| `all`             | Both                                                                                                       |
+
+Your own `biome.json` is read after the config, so a built-in rule you set
+there wins. Biome has no setting that turns off one GritQL rule, so to leave
+one out, do not extend the config that loads it. Name the rules you want
+instead, as [Another Folder Layout](#another-folder-layout) shows.
 
 Test files often use an empty function as a stub. To allow that, turn one rule
 off for them:
@@ -54,23 +65,61 @@ For a built-in rule, use its own name, such as
 `lint/suspicious/noEmptyBlockStatements`. An empty block that holds a comment
 saying why it is empty also passes.
 
+### Another Folder Layout
+
+The `architecture` config is written for a monorepo where each package keeps
+its logic in `packages/<name>/src/` and its React views in
+`packages/<name>/views/`, beside `apps/` and `services/` that run the
+packages. Apps, services and scripts may make requests and read the clock, so
+the package rules leave them alone.
+
+For another layout, name each rule with your own paths. A repository with one
+`src/` folder at its root can take the clock rule like this:
+
+```json
+{
+  "plugins": [
+    {
+      "path": "@lekman/biome-config/logic-takes-now",
+      "includes": ["src/**/*.ts", "!**/*.test.ts"]
+    }
+  ]
+}
+```
+
+Every GritQL rule in the [Rules](#rules) table can be named the same way,
+`@lekman/biome-config/<rule>`. The `silent-failures` preset loads its two
+rules together.
+
 ## Rules
 
-| Rule                                                         | Fails on                                                      | Fix                                                     |
-| ------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------- |
-| [`catch-returns-fallback`](#catch-returns-fallback)          | `catch { return null; }`, and `[]`, `{}`, `false`, `""`, `0`  | Rethrow with `{ cause }`, or log before the fallback    |
-| [`promise-catch-fallback`](#promise-catch-fallback)          | `.catch(() => [])`, and `null`, `{}`, `false`, `""`, `0`      | Log in the handler, or let the rejection reach a caller |
-| [`noEmptyBlockStatements`][noEmptyBlockStatements]           | `catch {}` and any other empty block                          | Handle the error, or write a comment that says why      |
-| [`useErrorCause`][useErrorCause]                             | `throw new Error(msg)` inside a catch, without the error      | `throw new Error(msg, { cause: error })`                |
-| [`noUselessCatch`][noUselessCatch]                           | A catch that only rethrows                                    | Remove the try and catch                                |
-| [`noCatchAssign`][noCatchAssign]                             | Assigning to the caught error                                 | Use a new variable                                      |
-| [`noUnsafeFinally`][noUnsafeFinally]                         | `return` or `throw` in `finally`, which replaces the error    | Move it out of `finally`                                |
-| [`useThrowOnlyError`][useThrowOnlyError]                     | `throw "failed"`, which has no stack trace                    | `throw new Error("failed")`                             |
-| [`useErrorMessage`][useErrorMessage]                         | `new Error()` with no message                                 | Say what failed                                         |
-| [`noMissingThrow`][noMissingThrow] (nursery)                 | `new Error(msg)` that is never thrown                         | Throw it                                                |
-| [`usePromiseRejectErrors`][usePromiseRejectErrors] (nursery) | `reject("failed")`                                            | `reject(new Error("failed"))`                           |
-| [`noFloatingPromises`][noFloatingPromises] (nursery)         | A promise that is neither awaited, returned nor handled       | `await` it, return it, or mark it with `void`           |
-| [`noMisusedPromises`][noMisusedPromises] (nursery)           | An async callback where nothing waits for it, as in `forEach` | Use `for...of` with `await`, or `Promise.all`           |
+`packages/*` stands for any package folder. A rule that names `src/` or
+`views/` covers every folder below it. "Not specs or tests" leaves out
+`*.spec.*` and `*.test.*` files.
+
+| Rule                                                         | Config            | Fails on                                                      | Files                                                               | Why                                                      |
+| ------------------------------------------------------------ | ----------------- | ------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------- |
+| [`catch-returns-fallback`](#catch-returns-fallback)          | `silent-failures` | `catch { return null; }`, and `[]`, `{}`, `false`, `""`, `0`  | All                                                                 | A failure looks like an empty result                     |
+| [`promise-catch-fallback`](#promise-catch-fallback)          | `silent-failures` | `.catch(() => [])`, and `null`, `{}`, `false`, `""`, `0`      | All                                                                 | A rejected promise resolves, and the reason is lost      |
+| [`noEmptyBlockStatements`][noEmptyBlockStatements]           | `silent-failures` | `catch {}` and any other empty block                          | All                                                                 | The error is dropped with no trace                       |
+| [`useErrorCause`][useErrorCause]                             | `silent-failures` | `throw new Error(msg)` inside a catch, without the error      | All                                                                 | The original stack trace is lost                         |
+| [`noUselessCatch`][noUselessCatch]                           | `silent-failures` | A catch that only rethrows                                    | All                                                                 | It adds a block that does nothing                        |
+| [`noCatchAssign`][noCatchAssign]                             | `silent-failures` | Assigning to the caught error                                 | All                                                                 | The error is replaced before anyone reads it             |
+| [`noUnsafeFinally`][noUnsafeFinally]                         | `silent-failures` | `return` or `throw` in `finally`                              | All                                                                 | It replaces the error that is on its way out             |
+| [`useThrowOnlyError`][useThrowOnlyError]                     | `silent-failures` | `throw "failed"`                                              | All                                                                 | A string has no stack trace                              |
+| [`useErrorMessage`][useErrorMessage]                         | `silent-failures` | `new Error()` with no message                                 | All                                                                 | The log says that something failed, not what             |
+| [`noMissingThrow`][noMissingThrow] (nursery)                 | `silent-failures` | `new Error(msg)` that is never thrown                         | All                                                                 | The error was meant to stop the code, and does not       |
+| [`usePromiseRejectErrors`][usePromiseRejectErrors] (nursery) | `silent-failures` | `reject("failed")`                                            | All                                                                 | A string has no stack trace                              |
+| [`noFloatingPromises`][noFloatingPromises] (nursery)         | `silent-failures` | A promise that is neither awaited, returned nor handled       | All                                                                 | Its rejection reaches no one                             |
+| [`noMisusedPromises`][noMisusedPromises] (nursery)           | `silent-failures` | An async callback where nothing waits for it, as in `forEach` | All                                                                 | The loop ends before the work, and failures reach no one |
+| [`no-requests`](#no-requests)                                | `architecture`    | `fetch`, `XMLHttpRequest`, `axios`                            | `packages/*/src/`, `packages/*/views/`, not specs, tests or stories | A package that fetches can only run where the network is |
+| [`logic-takes-now`](#logic-takes-now)                        | `architecture`    | `Date.now()`, `new Date()`, `performance.now()`               | `.ts` in `packages/*/src/`, not specs or tests                      | A test cannot choose the time                            |
+| [`logic-static-classes`](#logic-static-classes)              | `architecture`    | An exported function, in any form                             | `.ts` in `packages/*/src/`, not specs or tests                      | Rules that belong together end up in separate files      |
+| [`barrel-only-reexports`](#barrel-only-reexports)            | `architecture`    | Any declaration, default export or call in `index.ts`         | `index.ts` in `packages/*/src/` and `packages/*/views/`             | A reader looks for a rule in the file named for it       |
+| [`types-hold-types`](#types-hold-types)                      | `architecture`    | A class or a function in `types.ts`                           | `types.ts` in `packages/*/src/` and `packages/*/views/`             | Logic there has no spec of its own                       |
+| [`props-readonly`](#props-readonly)                          | `architecture`    | A `...Props` type not wrapped in `Readonly<...>`              | `.tsx` in `packages/*/views/`                                       | A view that changes its props changes its parent's data  |
+| [`function-length`](#function-length)                        | `architecture`    | A function body over 80 lines (error)                         | All, not specs or tests                                             | A long function mixes the outline with the detail        |
+| [`function-length-warning`](#function-length-warning)        | `architecture`    | A function body of 51 to 80 lines (warning)                   | All, not specs or tests                                             | It shows a function growing before it fails the build    |
 
 Four of the rules are in Biome's nursery group. Biome can rename or move a
 nursery rule in a minor release, and a rule name it does not know stops it
@@ -135,21 +184,194 @@ handler that only returns an empty value turns a rejected promise into a
 resolved one, and the reason is lost. An empty handler, `.catch(() => {})`,
 already fails `noEmptyBlockStatements`.
 
+### `no-requests`
+
+**Fix.** Take the data as an argument. When the package must decide when to
+load, take a function that loads it, and name the function for its job, such
+as `load`. The app or service that runs the package makes the request.
+
+```ts
+// Fails: packages/acme/src/invoices.ts
+export class Invoices {
+  static async overdue(now: Date): Promise<Invoice[]> {
+    const response = await fetch("/invoices");
+    return Invoices.due(await response.json(), now);
+  }
+}
+
+// Passes
+export class Invoices {
+  static async overdue(
+    now: Date,
+    load: () => Promise<Invoice[]>,
+  ): Promise<Invoice[]> {
+    return Invoices.due(await load(), now);
+  }
+}
+```
+
+**Why.** A package holds what the product does. When it makes its own
+requests, it can only run where that network and those credentials are: not
+in a test, not in a worker, not in a second app. A package that takes its data
+as an argument runs anywhere and is tested with plain values. Specs, tests and
+stories may load data. A function named `fetch` that is passed in still fails,
+because the rule cannot tell it from the global one, so name it for its job.
+
+### `logic-takes-now`
+
+**Fix.** Take the time as an argument, named `now`.
+
+```ts
+// Fails: packages/acme/src/invoices.ts
+static overdue(invoice: Invoice): boolean {
+  return invoice.due.getTime() < Date.now();
+}
+
+// Passes
+static overdue(invoice: Invoice, now: Date): boolean {
+  return invoice.due.getTime() < now.getTime();
+}
+```
+
+**Why.** Logic that reads the clock gives a different answer each time it
+runs, so a test can check it only at the moment it runs. A test for "overdue
+on the first of the month" then passes on most days and fails on one. With
+`now` as an argument, a test picks any moment, and the caller decides which
+clock to read. `performance.now()` fails too, because a duration measured
+inside the logic is the same problem.
+
+### `logic-static-classes`
+
+**Fix.** Group the functions as static methods on a class named for what they
+do. Logic that holds state is a class with instances.
+
+```ts
+// Fails: packages/acme/src/invoices.ts
+export function total(invoice: Invoice): number { ... }
+export const overdue = (invoice: Invoice, now: Date) => ...;
+
+// Passes
+export class Invoices {
+  static total(invoice: Invoice): number { ... }
+  static overdue(invoice: Invoice, now: Date): boolean { ... }
+}
+```
+
+**Why.** A loose exported function has no home, so the next rule that belongs
+with it often lands in another file. A class named for what it does groups
+the rules that belong together, and a caller reads `Invoices.total` and knows
+where to look. Every form of an exported function fails: a declaration, an
+`async` one, a default export, and a `const` that holds an arrow function or a
+function expression.
+
+### `barrel-only-reexports`
+
+**Fix.** Move the code into a file named for what it does, and re-export it
+from the barrel.
+
+```ts
+// Fails: packages/acme/src/index.ts
+export { Invoices } from "./invoices";
+export const DEFAULT_CURRENCY = "EUR";
+
+// Passes
+export { Invoices } from "./invoices";
+export { DEFAULT_CURRENCY } from "./currency";
+```
+
+**Why.** A barrel lists what a folder exposes. A reader looks for a rule in
+the file named for it, and does not think to look in `index.ts`. Code in a
+barrel also runs whenever anything imports the folder.
+
+### `types-hold-types`
+
+**Fix.** Move the class or function into a file of its own, with a spec.
+Types, and constants with a type, stay.
+
+```ts
+// Fails: packages/acme/src/types.ts
+export type Invoice = Readonly<{ id: string; total: number }>;
+export const isPaid = (invoice: Invoice) => invoice.total === 0;
+
+// Passes
+export type Invoice = Readonly<{ id: string; total: number }>;
+export type Check = (invoice: Invoice) => boolean;
+export const CURRENCIES = ["EUR", "SEK"] as const;
+```
+
+**Why.** A function in `types.ts` is logic hidden in a file nobody tests,
+because a reader expects only types there. In its own file it has a spec
+beside it. A function type, such as `Check` above, is a type and passes.
+
+### `props-readonly`
+
+**Fix.** Write the props as a type wrapped in `Readonly<...>`.
+
+```tsx
+// Fails: packages/acme/views/card/Card.tsx
+export type CardProps = { title: string };
+export interface BadgeProps {
+  label: string;
+}
+
+// Passes
+export type CardProps = Readonly<{ title: string }>;
+```
+
+**Why.** A view is a function of its props. When it changes them, it changes
+data that its parent owns, and the parent does not know. `Readonly` lets the
+compiler stop that. An interface cannot be wrapped, so a props interface
+fails. `Readonly` inside the shape, as in `{ items: Readonly<string[]> }`,
+also fails, because the props object itself can still be changed. Only types
+whose name ends in `Props` are checked.
+
+### `function-length`
+
+**Fix.** Split the function where it mixes the outline with the detail. Keep
+the steps in the function and move each step's detail into a function of its
+own.
+
+**Why.** A function over 80 lines does more than one thing at more than one
+level, and a reader has to hold all of it at once. Lines are counted between
+the braces of the body, blank lines and comments included, as Biome's own
+`noExcessiveLinesPerFunction` counts them. Biome's rule takes one limit, and
+this package needs two, an error and a warning, so both are GritQL rules.
+Specs and tests are left out, because a test is often a long list of steps.
+
+### `function-length-warning`
+
+**Fix.** Check that the function stays at one level of detail. If it does, the
+warning can stay.
+
+**Why.** A warning at 51 lines shows a function growing before it fails the
+build at 81. It does not fail CI.
+
 ## Development
 
 `bun run check` type-checks and runs the tests. The tests install the
 package's published files into a temporary project, as `npm install` would,
-and lint two fixtures. Each marked line of
-[tests/fixtures/fails.ts](tests/fixtures/fails.ts) names the rule it must
-fail, and [tests/fixtures/passes.ts](tests/fixtures/passes.ts) must pass
-clean. A new rule needs a failing line in one and a passing case in the
-other.
+extend one config, and lint fixtures with Biome.
 
-The GritQL rules are
-[catch-returns-fallback.grit](rules/catch-returns-fallback.grit) and
-[promise-catch-fallback.grit](rules/promise-catch-fallback.grit). The config is
-[silent-failures.json](configs/silent-failures.json), and
-[biome-manifest.json](biome-manifest.json) names all three for Biome.
+- [tests/fixtures/silent-failures/](tests/fixtures/silent-failures/) holds
+  `fails.ts`, where each marked line names the rule it must fail, and
+  `passes.ts`, which must pass clean.
+- [tests/fixtures/architecture/](tests/fixtures/architecture/) holds two small
+  repositories, `fails/` and `passes/`. The paths matter, because the config
+  scopes each rule by path. `passes/` holds the files a rule must leave alone,
+  such as a spec that reads the clock and a script that makes a request.
+- [tests/all.test.ts](tests/all.test.ts) checks that the `all` config reports
+  what the other two report, and nothing more.
+
+A marker is a comment, `// expect: plugin/no-requests`. A line that breaks two
+rules names both, separated by a comma. A new rule needs a failing line, and a
+passing case where it applies.
+
+Each GritQL rule is a file in [rules/](rules/). Its message ends with its
+config, its name and a link to its section here, and a test checks that the
+section exists. [biome-manifest.json](biome-manifest.json) names the rules and
+the three configs in [configs/](configs/) for Biome. The `architecture` config
+scopes each rule with `includes`, because a GritQL rule applies to every file
+a config loads it for.
 
 [noEmptyBlockStatements]: https://biomejs.dev/linter/rules/no-empty-block-statements
 [useErrorCause]: https://biomejs.dev/linter/rules/use-error-cause

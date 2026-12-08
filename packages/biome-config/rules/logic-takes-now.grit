@@ -1,0 +1,14 @@
+// Logic is a function of its inputs, the time included. A rule that needs the
+// time takes `now` as an argument, so a test can run it at any moment.
+// configs/architecture.json applies this rule to .ts files in packages/*/src,
+// not to specs or tests.
+// Docs: packages/biome-config/README.md#logic-takes-now
+language js
+
+or {
+  `Date.now()`,
+  `new Date()`,
+  `performance.now()`
+} as $clock where {
+  register_diagnostic(span=$clock, message="Logic never reads the clock. Take now as an argument (architecture/logic-takes-now: https://github.com/lekman/ai-toolkit/tree/main/packages/biome-config#logic-takes-now).", severity="error")
+}

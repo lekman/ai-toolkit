@@ -1,5 +1,5 @@
 {
-  "packages/biome-config": "0.2.0",
+  "packages/biome-config": "0.2.1",
   "packages/claude-bedrock": "0.2.2",
   "packages/claude-docker": "0.4.0",
   "packages/claude-foundry": "0.1.1",

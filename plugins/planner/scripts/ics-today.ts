@@ -10,7 +10,13 @@
  *   { "timezone": "Europe/London",
  *     "calendars": [
  *       { "name": "Work", "url": "webcal://…" },
- *       { "name": "Trips", "url": "https://…", "kind": "travel" } ] }
+ *       { "name": "Trips", "url": "https://…", "kind": "travel" },
+ *       { "name": "Office", "graph": "globex" } ] }
+ *
+ * A feed with "graph" is a mailbox read through Microsoft Graph, by the
+ * calendar package's events.ts for that signed-in account. It gives titles
+ * and attendees where a published ICS feed gives busy blocks. events.ts is
+ * the one beside the "cli" in ~/.claude/calendar.json, or "graphCli" here.
  *
  * Correctness notes, in order of how often naive readers get them wrong:
  * - Multi-day events (travel!) count on every day they span, not just the
@@ -23,17 +29,22 @@
  *   dropped.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 interface Calendar {
   kind?: "travel" | "default";
   name: string;
-  url: string;
+  /** An ICS link. A feed has this or `graph`. */
+  url?: string;
+  /** A signed-in account of the calendar package, read through Microsoft Graph. */
+  graph?: string;
 }
 interface Config {
   calendars: Calendar[];
+  /** The calendar package's events.ts, when it is not beside calendar.json's "cli". */
+  graphCli?: string;
   timezone?: string;
 }
 interface VEvent {
@@ -471,14 +482,125 @@ const fetchIcs = async (url: string): Promise<string> => {
   return response.text();
 };
 
+interface GraphEvent {
+  allDay: boolean;
+  attendees?: string[];
+  end: string;
+  start: string;
+  title: string;
+}
+
+/** The calendar package's events.ts, from this config or beside calendar.json's "cli". */
+const graphCli = (): string => {
+  if (config.graphCli) return config.graphCli;
+  const path = join(homedir(), ".claude/calendar.json");
+  if (!existsSync(path))
+    throw new Error(
+      "no ~/.claude/calendar.json, so no Graph account is set up",
+    );
+  const cli = (JSON.parse(readFileSync(path, "utf8")) as { cli?: string }).cli;
+  if (!cli) throw new Error('~/.claude/calendar.json has no "cli"');
+  return join(dirname(cli), "events.ts");
+};
+
+const shiftDay = (iso: string, days: number): string =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+
+/** An account's events from the day before to the day after, so a zone's whole day is covered. */
+const fetchGraph = async (account: string): Promise<GraphEvent[]> => {
+  const run = Bun.spawn(
+    [
+      process.execPath,
+      graphCli(),
+      "--from",
+      shiftDay(targetIso, -1),
+      "--to",
+      shiftDay(targetIso, 1),
+      "--account",
+      account,
+    ],
+    { stderr: "pipe", stdout: "pipe", timeout: 30_000 },
+  );
+  const [out, err, code] = await Promise.all([
+    new Response(run.stdout).text(),
+    new Response(run.stderr).text(),
+    run.exited,
+  ]);
+  if (code !== 0)
+    throw new Error(err.trim().slice(0, 200) || `events.ts exit ${code}`);
+  return JSON.parse(out) as GraphEvent[];
+};
+
+/** At most four names, then how many more. */
+const people = (names: string[]): string =>
+  names.length === 0
+    ? ""
+    : `\n      with ${names.slice(0, 4).join(", ")}${names.length > 4 ? ` and ${names.length - 4} more` : ""}`;
+
+/** A Graph event on the target day in the config zone, or null when it is on another day. */
+const describeGraph = (
+  event: GraphEvent,
+  calendar: Calendar,
+): null | Occurrence => {
+  const who = people(event.attendees ?? []);
+  if (event.allDay) {
+    // The end date is exclusive.
+    if (!(event.start <= targetIso && targetIso < event.end)) return null;
+    const last = shiftDay(event.end, -1);
+    const span = last > event.start ? `  (${event.start} → ${last})` : "";
+    return {
+      calendar,
+      label: `all-day  ${event.title}${span}  [${calendar.name}]${who}`,
+      sortKey: "00:00",
+    };
+  }
+  const start = new Date(event.start);
+  const end = new Date(event.end);
+  const startDay = localDate(start);
+  const endDay = localDate(
+    new Date(Math.max(start.getTime(), end.getTime() - 1)),
+  );
+  if (!(startDay <= targetIso && targetIso <= endDay)) return null;
+  if (startDay !== endDay)
+    return {
+      calendar,
+      label: `all-day  ${event.title}  (${startDay} → ${endDay})  [${calendar.name}]${who}`,
+      sortKey: "00:00",
+    };
+  const until = end > start ? `–${localTime(end)}` : "";
+  return {
+    calendar,
+    label: `${localTime(start)}${until}  ${event.title}  [${calendar.name}]${who}`,
+    sortKey: localTime(start),
+  };
+};
+
 const travel: Occurrence[] = [];
 const meetings: Occurrence[] = [];
 const warnings: string[] = [];
 
 await Promise.all(
   config.calendars.map(async (calendar) => {
+    const sink = calendar.kind === "travel" ? travel : meetings;
+    if (calendar.graph) {
+      try {
+        for (const event of await fetchGraph(calendar.graph)) {
+          const hit = describeGraph(event, calendar);
+          if (hit) sink.push(hit);
+        }
+      } catch (error) {
+        warnings.push(
+          `⚠ ${calendar.name}: Graph read failed (${String(error)}) — this day view is INCOMPLETE`,
+        );
+      }
+      return;
+    }
     let ics: string;
     try {
+      if (!calendar.url)
+        throw new Error('the feed has no "url" and no "graph"');
       ics = await fetchIcs(calendar.url);
     } catch (error) {
       warnings.push(
@@ -497,9 +619,7 @@ await Promise.all(
         );
         continue;
       }
-      (calendar.kind === "travel" ? travel : meetings).push(
-        describe(event, hit, calendar),
-      );
+      sink.push(describe(event, hit, calendar));
     }
   }),
 );

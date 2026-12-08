@@ -156,3 +156,91 @@ RRULE:FREQ=YEARLY`,
   );
   expect(out).toContain("11:30–12:00  Sync");
 });
+
+/** Runs the script for a day over one Graph feed, with a made-up events.ts that prints `events`. */
+function graphShape(date: string, events: unknown, exit = 0): string {
+  const dir = mkdtempSync(join(tmpdir(), "ics-today-graph-"));
+  const cli = join(dir, "events.ts");
+  writeFileSync(
+    cli,
+    exit === 0
+      ? `console.log(${JSON.stringify(JSON.stringify(events))});`
+      : `console.error("events: not signed in"); process.exit(${exit});`,
+  );
+  const config = join(dir, "calendars.json");
+  writeFileSync(
+    config,
+    JSON.stringify({
+      timezone: "Europe/Stockholm",
+      graphCli: cli,
+      calendars: [{ name: "Globex", graph: "globex" }],
+    }),
+  );
+  const run = Bun.spawnSync([
+    "bun",
+    SCRIPT,
+    "--date",
+    date,
+    "--config",
+    config,
+  ]);
+  expect(run.exitCode).toBe(0);
+  return run.stdout.toString();
+}
+
+test("a Graph feed shows titles in local time, with the people invited", () => {
+  const out = graphShape("2026-03-10", [
+    {
+      title: "Design review",
+      start: "2026-03-10T09:00:00.000Z",
+      end: "2026-03-10T10:00:00.000Z",
+      allDay: false,
+      attendees: ["Robin Ek", "Sam Lind", "Kim Berg", "Alex Holm", "Jo Dahl"],
+    },
+    {
+      title: "Next day",
+      start: "2026-03-11T09:00:00.000Z",
+      end: "2026-03-11T10:00:00.000Z",
+      allDay: false,
+      attendees: [],
+    },
+  ]);
+  expect(out).toContain(
+    "  10:00–11:00  Design review  [Globex]\n      with Robin Ek, Sam Lind, Kim Berg, Alex Holm and 1 more",
+  );
+  expect(out).not.toContain("Next day");
+  expect(out).not.toContain("⚠");
+});
+
+test("a Graph all-day event counts on each of its days, and its end date is exclusive", () => {
+  const event = {
+    title: "Conference",
+    start: "2026-03-10",
+    end: "2026-03-12",
+    allDay: true,
+  };
+  expect(graphShape("2026-03-11", [event])).toContain(
+    "all-day  Conference  (2026-03-10 → 2026-03-11)  [Globex]",
+  );
+  expect(graphShape("2026-03-12", [event])).toContain("Meetings:\n  none");
+});
+
+test("a Graph event late in the UTC evening lands on the next local day", () => {
+  const event = {
+    title: "Late call",
+    start: "2026-03-10T23:30:00.000Z",
+    end: "2026-03-11T00:00:00.000Z",
+    allDay: false,
+  };
+  expect(graphShape("2026-03-11", [event])).toContain(
+    "00:30–01:00  Late call  [Globex]",
+  );
+  expect(graphShape("2026-03-10", [event])).toContain("  none");
+});
+
+test("a Graph read that fails gives a warning, never an empty day", () => {
+  const out = graphShape("2026-03-10", [], 1);
+  expect(out).toContain("⚠ Globex: Graph read failed");
+  expect(out).toContain("not signed in");
+  expect(out).toContain("INCOMPLETE");
+});

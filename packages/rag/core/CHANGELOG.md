@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.4](https://github.com/lekman/ai-toolkit/compare/rag-core@v0.4.3...rag-core@v0.4.4) (2026-12-08)
+
+
+### Fixes
+
+* **rag:** embedding calls are split into batches, and a failed scan no longer ends the watcher ([#219](https://github.com/lekman/ai-toolkit/issues/219)) ([4b84162](https://github.com/lekman/ai-toolkit/commit/4b84162e9c5f59442f4ff6e784b3cbface868262))
+
 ## [0.4.3](https://github.com/lekman/ai-toolkit/compare/rag-core@v0.4.2...rag-core@v0.4.3) (2026-10-01)
 
 

@@ -167,12 +167,72 @@ process, and whatever is specific to it:
 
 ### Releasing
 
-Packages publish from a maintainer's machine with browser-based `npm login`, not
-a token. npm revoked classic tokens in early 2026 and write-enabled granular
-tokens now expire in days, so a long-lived local token is not something you can
-have. Release from CI with
-[trusted publishing](https://docs.npmjs.com/trusted-publishers/) if you want
-provenance attestations, which cannot be produced from a laptop.
+Packages publish from GitHub Actions with npm
+[trusted publishing](https://docs.npmjs.com/trusted-publishers/). No npm token
+exists anywhere. The job exchanges a short-lived OIDC token for each publish,
+and npm attaches a provenance attestation to every version it publishes this
+way.
+
+1. Merge a pull request to `main`. Release Please opens or updates a release
+   pull request with the version bumps and changelogs.
+2. Merge the release pull request. The `publish` job in
+   [cd.yml](../.github/workflows/cd.yml) runs
+   [scripts/release.ts](../scripts/release.ts) with `--ci` for the packages
+   that release created.
+3. The script runs the same build and checks as a laptop release, then
+   publishes each package that is ahead of the registry. It first checks that
+   the package's folder is the same in the built commit as at its release tag,
+   such as `biome-config@v0.2.0`, so a version never ships files it was not
+   released with. A package that fails is reported by name, with the
+   npmjs.com setting that fixes it, and the others still publish. The job
+   summary lists every package and its result.
+
+When a publish fails, fix the cause, then open the failed run in the Actions
+tab and choose **Re-run failed jobs**. The re-run keeps the released paths and
+the commit, and skips any package that is already on npm. A new push does not
+retry it, because Release Please reports a release only once. If a later
+version of the package is already on npm, the script skips the missing one,
+so build it from its tag and run `npm publish --tag previous` by hand. A dist-tag
+other than `latest` keeps `latest` on the newer version.
+
+To try the CI mode without publishing, run `bun run release --ci --dry-run`.
+It needs npm 11.5.1 or later and Node 22.14.0 or later, as trusted publishing
+does.
+
+#### Setting Up a Package on npmjs.com
+
+Do this once per package, for `@lekman/biome-config`, `@lekman/claude-docker`,
+`@lekman/claude-bedrock`, `@lekman/claude-local` and `@lekman/claude-foundry`.
+
+1. On npmjs.com open the package, then **Settings**, and find the **Trusted
+   Publisher** section. Choose **GitHub Actions**.
+2. Enter organization or user `lekman`, repository `ai-toolkit`, workflow
+   filename `cd.yml`. Leave **Environment name** empty. The publish job sets no
+   environment.
+3. Under **Allowed actions**, allow **npm publish**. A trusted publisher created
+   after 3 September 2026 allows only `npm stage publish` until you do, and the
+   job runs `npm publish`.
+4. Set it up shortly before the package's next release. npm expires a trusted
+   publisher that has not completed a publish within 2 days of being created.
+   An expired one cannot be edited: delete it and add it again.
+5. After the first CI publish of the package succeeds, open **Settings**, then
+   **Publishing access**, select **Require two-factor authentication and
+   disallow tokens**, and save. Trusted publishing keeps working, and no
+   token can publish the package any more.
+
+npm does not check these values when you save them. A mistake shows up only as
+a failed publish, usually `ENEEDAUTH`. The package's `repository.url` in
+`package.json` must match `github.com/lekman/ai-toolkit` exactly, as it does
+today.
+
+#### Releasing From a Laptop
+
+`bun run release` still works, as the fallback. It authenticates with
+browser-based `npm login`, not a token: npm revoked classic tokens in early
+2026 and write-enabled granular tokens now expire in days. It asks before it
+publishes and tags each release locally. A laptop publish carries no
+provenance. It keeps working after a package disallows tokens, because npm
+then asks for a two-factor code at each interactive publish.
 
 ## Scope
 

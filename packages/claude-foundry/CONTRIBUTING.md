@@ -72,6 +72,11 @@ screen shares.
 
 ## Release
 
+Merging the Release Please pull request publishes the package from CI with npm
+trusted publishing; see
+[Releasing](../../docs/CONTRIBUTING.md#releasing). The commands below are the
+laptop fallback.
+
 ```bash
 bun run release --dry-run   # from the repo root
 bun run release

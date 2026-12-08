@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/lekman/ai-toolkit/compare/claude-docker@v0.3.2...claude-docker@v0.4.0) (2026-12-08)
+
+
+### Features
+
+* **claude-docker:** run each task in its own VM with Apple container ([#232](https://github.com/lekman/ai-toolkit/issues/232)) ([e48443d](https://github.com/lekman/ai-toolkit/commit/e48443de2822b06c483691fd848a3938924733fa))
+
 ## [0.3.2](https://github.com/lekman/ai-toolkit/compare/claude-docker@v0.3.1...claude-docker@v0.3.2) (2026-08-18)
 
 

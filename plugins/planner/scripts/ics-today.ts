@@ -569,7 +569,12 @@ const describeGraph = (
       label: `all-day  ${event.title}  (${startDay} → ${endDay})  [${calendar.name}]${who}`,
       sortKey: "00:00",
     };
-  const until = end > start ? `–${localTime(end)}` : "";
+  // An end at the next local midnight reads 24:00, so the span is never negative.
+  const endTime =
+    localTime(end) === "00:00" && localDate(end) !== startDay
+      ? "24:00"
+      : localTime(end);
+  const until = end > start ? `–${endTime}` : "";
   return {
     calendar,
     label: `${localTime(start)}${until}  ${event.title}  [${calendar.name}]${who}`,

@@ -71,8 +71,10 @@ export function toEvents(raw: GraphEvent[]): CalendarEvent[] {
         allDay,
         location: location || null,
         attendees: (e.attendees ?? [])
-          .map((a) =>
-            (a.emailAddress?.name || a.emailAddress?.address || "").trim(),
+          .map(
+            (a) =>
+              (a.emailAddress?.name ?? "").trim() ||
+              (a.emailAddress?.address ?? "").trim(),
           )
           .filter(Boolean),
       };

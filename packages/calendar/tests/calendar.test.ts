@@ -172,6 +172,7 @@ test("events are mapped to UTC with the names of the people invited, cancelled o
       attendees: [
         { emailAddress: { name: " Robin Ek ", address: "robin@example.com" } },
         { emailAddress: { address: "sam@example.com" } },
+        { emailAddress: { name: "   ", address: "kim@example.com" } },
         {},
       ],
     },
@@ -208,7 +209,7 @@ test("events are mapped to UTC with the names of the people invited, cancelled o
       end: "2026-12-08T14:00:00.000Z",
       allDay: false,
       location: "Room 4",
-      attendees: ["Robin Ek", "sam@example.com"],
+      attendees: ["Robin Ek", "sam@example.com", "kim@example.com"],
     },
     {
       title: "(no title)",

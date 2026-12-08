@@ -244,3 +244,15 @@ test("a Graph read that fails gives a warning, never an empty day", () => {
   expect(out).toContain("not signed in");
   expect(out).toContain("INCOMPLETE");
 });
+
+test("a Graph event that ends at local midnight ends at 24:00", () => {
+  const out = graphShape("2026-03-10", [
+    {
+      title: "Evening call",
+      start: "2026-03-10T22:00:00.000Z",
+      end: "2026-03-10T23:00:00.000Z",
+      allDay: false,
+    },
+  ]);
+  expect(out).toContain("23:00–24:00  Evening call  [Globex]");
+});

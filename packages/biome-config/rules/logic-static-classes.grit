@@ -1,0 +1,27 @@
+// Logic is grouped as static methods on a class named for what it does, such
+// as Invoices.total, so related rules sit together. An exported function
+// fails in every form: a declaration, a default export of a function or an
+// arrow, or a const that holds an arrow function or a function expression. Syntax nodes are matched, not
+// code snippets, so a return type, a generic or a bare parameter such as
+// x => x does not slip past. configs/architecture.json applies this rule to
+// .ts files in packages/*/src, not to specs or tests.
+// Docs: packages/biome-config/README.md#logic-static-classes
+language js
+
+JsExport(export_clause=$clause) as $loose where {
+  $clause <: or {
+    JsFunctionDeclaration(),
+    JsExportDefaultDeclarationClause(declaration=JsFunctionExportDefaultDeclaration()),
+    JsExportDefaultExpressionClause(expression=or {
+      JsArrowFunctionExpression(),
+      JsFunctionExpression()
+    }),
+    JsVariableDeclarationClause() where {
+      $clause <: contains JsVariableDeclarator(initializer=JsInitializerClause(expression=or {
+        JsArrowFunctionExpression(),
+        JsFunctionExpression()
+      }))
+    }
+  },
+  register_diagnostic(span=$loose, message="Logic is a static method on a class named for what it does, not a loose exported function (architecture/logic-static-classes: https://github.com/lekman/ai-toolkit/tree/main/packages/biome-config#logic-static-classes).", severity="error")
+}

@@ -1,0 +1,12 @@
+// A function body of 51 to 80 lines is a warning, so a long function is
+// checked without failing the build. Over 80 lines, function-length reports an
+// error instead. Lines are counted as in function-length.
+// configs/architecture.json applies this rule to every file but specs and
+// tests. Docs: packages/biome-config/README.md#function-length-warning
+language js
+
+JsFunctionBody() as $body where {
+  $body <: r"(?s)(?:[^\n]*\n){52,}.*",
+  $body <: not r"(?s)(?:[^\n]*\n){82,}.*",
+  register_diagnostic(span=$body, message="This function body has more than 50 lines. Check that it stays at one level of detail (architecture/function-length-warning: https://github.com/lekman/ai-toolkit/tree/main/packages/biome-config#function-length-warning).", severity="warn")
+}

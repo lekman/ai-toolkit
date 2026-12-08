@@ -1,0 +1,11 @@
+// A function body stays at 80 lines or fewer. Lines are counted between the
+// braces of the body, blank lines and comments included, as Biome's own
+// noExcessiveLinesPerFunction counts them. configs/architecture.json applies
+// this rule to every file but specs and tests.
+// Docs: packages/biome-config/README.md#function-length
+language js
+
+JsFunctionBody() as $body where {
+  $body <: r"(?s)(?:[^\n]*\n){82,}.*",
+  register_diagnostic(span=$body, message="This function body has more than 80 lines. Split it where it mixes the outline with the detail (architecture/function-length: https://github.com/lekman/ai-toolkit/tree/main/packages/biome-config#function-length).", severity="error")
+}

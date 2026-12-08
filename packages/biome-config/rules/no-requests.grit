@@ -1,0 +1,15 @@
+// Code in a package works on what it is given and never makes a request. The
+// app or service that runs the package fetches the data and passes it in.
+// configs/architecture.json applies this rule to packages/*/src and
+// packages/*/views, not to specs, tests or stories. Call nodes are matched,
+// not code snippets, so type arguments such as axios.get<Invoice>(url) do not
+// hide a call.
+// Docs: packages/biome-config/README.md#no-requests
+language js
+
+or {
+  JsCallExpression(callee=or { `fetch`, `axios`, JsStaticMemberExpression(object=`axios`) }),
+  JsNewExpression(callee=`XMLHttpRequest`)
+} as $call where {
+  register_diagnostic(span=$call, message="Code in a package never makes a request. Take the data as an argument, or a function named for its job such as load, and let the app or service that runs the package make the request (architecture/no-requests: https://github.com/lekman/ai-toolkit/tree/main/packages/biome-config#no-requests).", severity="error")
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "linter": {
+    "rules": {
+      "complexity": {
+        "noUselessCatch": "error"
+      },
+      "correctness": {
+        "noUnsafeFinally": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "noMissingThrow": "error",
+        "usePromiseRejectErrors": "error"
+      },
+      "style": {
+        "useErrorCause": "error",
+        "useThrowOnlyError": "error"
+      },
+      "suspicious": {
+        "noCatchAssign": "error",
+        "noEmptyBlockStatements": "error",
+        "useErrorMessage": "error"
+      }
+    }
+  },
+  "plugins": ["@lekman/biome-config/presets/silent-failures"]
+}

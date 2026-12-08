@@ -7,7 +7,8 @@ export default [
   // `.ua/` holds generated knowledge-graph data and the scratch scripts the
   // analysis writes. Gitignored, but eslint keeps its own list.
   // `plugins/plugins-offload/scripts/offload.mjs` is a bundle that Bun writes
-  // from `src/offload.ts`, which is linted.
+  // from `src/offload.ts`, which is linted. The biome-config fixtures are
+  // wrong on purpose, because Biome's tests lint them.
   {
     ignores: [
       "**/dist/",
@@ -16,6 +17,7 @@ export default [
       "**/storybook-static/",
       "**/.generated/",
       "plugins/plugins-offload/scripts/offload.mjs",
+      "packages/biome-config/tests/fixtures/",
     ],
   },
   js.configs.recommended,

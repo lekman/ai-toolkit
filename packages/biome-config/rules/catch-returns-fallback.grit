@@ -1,0 +1,10 @@
+// A catch block whose only statement returns an empty value hides the error:
+// the caller gets null, [] or nothing, and cannot tell a failure from an
+// empty result. Docs: packages/biome-config/README.md#catch-returns-fallback
+language js
+
+JsCatchClause(body=$body) as $catch where {
+  $body <: or { `{ return; }`, `{ return $value; }` },
+  $value <: or { undefined, `null`, `undefined`, `[]`, `{}`, `false`, `""`, `0` },
+  register_diagnostic(span=$catch, message="This catch block returns an empty value and drops the error, so the caller cannot tell a failure from an empty result. Rethrow with { cause }, or log the error before the fallback (silent-failures/catch-returns-fallback: https://github.com/lekman/ai-toolkit/tree/main/packages/biome-config#catch-returns-fallback).", severity="error")
+}

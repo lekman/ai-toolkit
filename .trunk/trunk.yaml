@@ -23,6 +23,12 @@ lint:
       paths:
         - packages/rag/*/tests/fixtures/**
 
+    # Code that is wrong on purpose. Each line names the Biome rule it must
+    # fail, and formatting would move code away from its marker.
+    - linters: [prettier]
+      paths:
+        - packages/biome-config/tests/fixtures/**
+
     # Release Please writes the changelogs, and not to prettier's rules.
     # Formatting them would be undone by the next release, and until this
     # was ignored every release pull request failed here — a check that

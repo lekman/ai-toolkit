@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/manifest_schema.json",
+  "version": 1,
+  "plugins": {
+    "rules": [
+      {
+        "catch-returns-fallback": "./rules/catch-returns-fallback.grit",
+        "promise-catch-fallback": "./rules/promise-catch-fallback.grit"
+      }
+    ],
+    "presets": {
+      "silent-failures": ["catch-returns-fallback", "promise-catch-fallback"]
+    }
+  },
+  "configs": [{ "silent-failures": "./configs/silent-failures.json" }]
+}

@@ -44,6 +44,8 @@ interface Pkg {
   dir: string;
   name: string;
   version: string;
+  /** True when the package ships a CLI in dist/cli.js; false for a config package. */
+  cli: boolean;
 }
 
 function parseArgs(argv: string[]): Options {
@@ -125,13 +127,23 @@ function resolveRuntime(): { npm: string[]; node: string[] } {
 }
 
 function workspacePackages(): Pkg[] {
-  return readdirSync(packagesDir)
-    .map((entry) => join(packagesDir, entry))
-    .filter((dir) => existsSync(join(dir, "package.json")))
-    .map((dir) => {
-      const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-      return { dir, name: pkg.name as string, version: pkg.version as string };
-    });
+  return (
+    readdirSync(packagesDir)
+      .map((entry) => join(packagesDir, entry))
+      .filter((dir) => existsSync(join(dir, "package.json")))
+      .map((dir) => ({
+        dir,
+        pkg: JSON.parse(readFileSync(join(dir, "package.json"), "utf8")),
+      }))
+      // A private package is never published, so it is not compared or built.
+      .filter(({ pkg }) => pkg.private !== true)
+      .map(({ dir, pkg }) => ({
+        dir,
+        name: pkg.name as string,
+        version: pkg.version as string,
+        cli: pkg.bin !== undefined,
+      }))
+  );
 }
 
 async function main(): Promise<void> {
@@ -151,7 +163,9 @@ async function main(): Promise<void> {
   for (const pkg of workspacePackages()) {
     const published = npmRun(["view", pkg.name, "versions", "--json"]);
     if (published.code !== 0) {
-      console.log(`  ${pkg.name}@${pkg.version} — not on the registry yet, first publish`);
+      console.log(
+        `  ${pkg.name}@${pkg.version} — not on the registry yet, first publish`,
+      );
       toRelease.push(pkg);
       continue;
     }
@@ -161,10 +175,14 @@ async function main(): Promise<void> {
     if (versions.includes(pkg.version)) {
       console.log(`  ${pkg.name}@${pkg.version} — already published, skipping`);
     } else if (semverGt(pkg.version, latest)) {
-      console.log(`  ${pkg.name}@${pkg.version} — ahead of ${latest}, will publish`);
+      console.log(
+        `  ${pkg.name}@${pkg.version} — ahead of ${latest}, will publish`,
+      );
       toRelease.push(pkg);
     } else {
-      warn(`${pkg.name}@${pkg.version} is behind the registry (${latest}). Skipping.`);
+      warn(
+        `${pkg.name}@${pkg.version} is behind the registry (${latest}). Skipping.`,
+      );
     }
   }
 
@@ -179,7 +197,9 @@ async function main(): Promise<void> {
   for (const pkg of toRelease) {
     const dirty = capture("git", ["status", "--porcelain", "--", pkg.dir]).out;
     if (dirty && opts.dryRun) {
-      warn(`Uncommitted changes under ${pkg.name}. A real release would stop here.`);
+      warn(
+        `Uncommitted changes under ${pkg.name}. A real release would stop here.`,
+      );
     } else if (dirty) {
       fail(
         `Uncommitted changes under ${pkg.name}. Publish only what is committed:\n${dirty}`,
@@ -210,19 +230,25 @@ async function main(): Promise<void> {
     // it in version control.
     copyFileSync(join(repoRoot, "LICENSE"), join(pkg.dir, "LICENSE"));
 
-    const bin = join(pkg.dir, "dist/cli.js");
-    if (!existsSync(bin)) fail(`Missing build output: ${bin}`);
-    if (!readFileSync(bin, "utf8").startsWith("#!/usr/bin/env node")) {
-      fail(`${id}: dist/cli.js lost its shebang — it would not run as a CLI.`);
-    }
-    if (!(statSync(bin).mode & 0o111)) fail(`${id}: dist/cli.js is not executable.`);
+    // A package with no `bin`, such as a lint config, ships files and no CLI.
+    if (pkg.cli) {
+      const bin = join(pkg.dir, "dist/cli.js");
+      if (!existsSync(bin)) fail(`Missing build output: ${bin}`);
+      if (!readFileSync(bin, "utf8").startsWith("#!/usr/bin/env node")) {
+        fail(
+          `${id}: dist/cli.js lost its shebang — it would not run as a CLI.`,
+        );
+      }
+      if (!(statSync(bin).mode & 0o111))
+        fail(`${id}: dist/cli.js is not executable.`);
 
-    // The artifact must run under plain Node, not just under Bun. This is the
-    // only check that would catch a Bun-only API sneaking into the bundle.
-    step(`[${pkg.name}] Smoke-testing the built CLI under Node`);
-    const smoke = nodeRun([bin, "--help"], pkg.dir);
-    if (smoke.code !== 0)
-      fail(`${id}: dist/cli.js failed to run under Node:\n${smoke.err}`);
+      // The artifact must run under plain Node, not just under Bun. This is the
+      // only check that would catch a Bun-only API sneaking into the bundle.
+      step(`[${pkg.name}] Smoke-testing the built CLI under Node`);
+      const smoke = nodeRun([bin, "--help"], pkg.dir);
+      if (smoke.code !== 0)
+        fail(`${id}: dist/cli.js failed to run under Node:\n${smoke.err}`);
+    }
 
     step(`[${pkg.name}] Contents of the tarball`);
     if ((await npmStream(["pack", "--dry-run"], pkg.dir)) !== 0)
@@ -287,9 +313,7 @@ async function main(): Promise<void> {
       `\nTags created locally. Push them with:\n  git push origin ${tags.join(" ")}`,
     );
   }
-  console.log(
-    `\nLive:\n${toRelease.map((p) => `  npx ${p.name}`).join("\n")}`,
-  );
+  console.log(`\nLive:\n${toRelease.map((p) => `  npx ${p.name}`).join("\n")}`);
 }
 
 main().catch((error: unknown) => {

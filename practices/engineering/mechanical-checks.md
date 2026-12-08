@@ -43,7 +43,8 @@ Give the organisation one standards repository. It holds three things.
   repository starts compliant.
 
 Each product repository installs the check packages at a pinned version and
-runs them in its lint step. A rule that is written down and has no check is
+runs them in its lint step. [biome-config](../../packages/biome-config/README.md)
+is one such package: Biome rules that fail on code which hides an error. A rule that is written down and has no check is
 advice, so label it as advice until the check exists.
 
 ### Choose the Strongest Form That Fits

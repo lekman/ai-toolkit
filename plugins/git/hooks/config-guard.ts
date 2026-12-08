@@ -65,9 +65,9 @@ const FOLDERS = [
 /** tsconfig.json, tsconfig.build.json, jsconfig.json ... */
 const TSCONFIG = /^(ts|js)config([.-][\w.-]+)?\.json$/;
 
-/** Compiler options that decide how strict the type check is. */
+/** Compiler options that decide how strict the type check is, or whether it runs. */
 const STRICTNESS =
-  /^(strict|noImplicit|noUnused|noUnchecked|noFallthrough|noPropertyAccess|exactOptional|useUnknown|alwaysStrict|allowUnreachable|allowUnused|skip\w*LibCheck|checkJs)/;
+  /^(strict|noImplicit|noUnused|noUnchecked|noFallthrough|noPropertyAccess|exactOptional|useUnknown|alwaysStrict|allowUnreachable|allowUnused|skip\w*LibCheck|checkJs|noCheck$)/;
 
 /** What kind of file a path is, as far as this guard is concerned. */
 export type Kind = "config" | "exemptions" | "tsconfig";
@@ -226,9 +226,12 @@ export function parseJsonc(text: string): unknown {
       i = text.indexOf("*/", i + 2);
       if (i < 0) break;
       i++;
+    } else if (c === "}" || c === "]") {
+      // A comma before a closing bracket, outside any string, is a trailing comma.
+      out = out.replace(/,(\s*)$/, "$1") + c;
     } else out += c;
   }
-  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
+  return JSON.parse(out);
 }
 
 type TsConfig = {

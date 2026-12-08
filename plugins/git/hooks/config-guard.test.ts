@@ -204,6 +204,25 @@ test("strictnessChanges reads comments, trailing commas and slashes in strings",
   ).toEqual(["compilerOptions.skipLibCheck"]);
 });
 
+test("adding noCheck to a tsconfig is a strictness change", () => {
+  expect(
+    strictnessChanges(
+      TSCONFIG,
+      TSCONFIG.replace(
+        '"strict": true,',
+        '"strict": true,\n    "noCheck": true,',
+      ),
+    ),
+  ).toEqual(["compilerOptions.noCheck"]);
+});
+
+test("a comma and a bracket inside a string are kept", () => {
+  const base = (to: string) => `{ "extends": "${to}", }`;
+  expect(
+    strictnessChanges(base("./base,}.json"), base("./base}.json")),
+  ).toEqual(["extends"]);
+});
+
 test("the refusal says where, what to do, the rule and its docs", () => {
   const message = blockMessage("biome.json", "config");
   expect(message.startsWith("biome.json:")).toBe(true);

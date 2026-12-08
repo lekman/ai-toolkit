@@ -172,7 +172,7 @@ blocks pull requests when it cannot reach GitHub is worse than no guard.
 
 ### What It Does Not Cover
 
-This is a [soft control](../../docs/controls.md): it sees the agent's `Bash`
+This is a [hard control](../../docs/controls.md) with narrow coverage: it sees the agent's `Bash`
 calls and nothing else. Your own terminal, the GitHub web UI, and
 a GitHub MCP server all bypass it. Binding yourself as well needs a `gh` wrapper
 or a shell alias, which is a separate decision.
@@ -222,8 +222,8 @@ without regard to case.
   `lefthook-local.yml`) and `.pre-commit-config.yaml`.
 - The CodeRabbit config, `.coderabbit.yaml`.
 - `tsconfig*.json` and `jsconfig*.json`, but only an edit that changes a
-  strictness option (`strict`, `noImplicit*`, `noUnused*`, `skipLibCheck` and
-  the like), `exclude` or `extends`. An edit to `include` or `paths` passes.
+  strictness option (`strict`, `noImplicit*`, `noUnused*`, `skipLibCheck`,
+  `noCheck` and the like), `exclude` or `extends`. An edit to `include` or `paths` passes.
 
 ### What the Config Guard Leaves Alone
 
@@ -239,7 +239,7 @@ without regard to case.
 
 ### What the Config Guard Does Not Cover
 
-This is a [soft control](../../docs/controls.md). It sees the agent's file
+This is a [hard control](../../docs/controls.md) with narrow coverage. It sees the agent's file
 tools and nothing else, so a config written through `Bash` (`sed -i`, a
 heredoc) gets past it, as does any editor a person uses. It needs `bun` on the
 path. Without it the hook fails and lets the edit through.

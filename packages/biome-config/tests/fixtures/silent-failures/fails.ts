@@ -92,6 +92,74 @@ export function nestedWithoutType(text: string): number | undefined {
   return read();
 }
 
+// A getter, a setter and a constructor are functions of their own, so an
+// unannotated one does not take the contract of the function around it.
+export function getterWithoutType(text: string): number | undefined {
+  const holder = {
+    get value() {
+      try {
+        return JSON.parse(text) as number;
+      } catch { // expect: plugin/catch-returns-fallback
+        return undefined;
+      }
+    },
+  };
+  return holder.value;
+}
+
+export function constructorInside(text: string): number | undefined {
+  class Holder {
+    value = 0;
+    constructor() {
+      try {
+        this.value = JSON.parse(text) as number;
+      } catch { // expect: plugin/catch-returns-fallback
+        return undefined;
+      }
+    }
+  }
+  return new Holder().value;
+}
+
+// The owner is chosen by ancestry. The outer try passes, and the inner arrow,
+// with a try of the same text, has no type of its own.
+export function sameTextInside(text: string): number | undefined {
+  const read = () => { try { return JSON.parse(text) as number; } catch { return undefined; } }; // expect: plugin/catch-returns-fallback
+  if (text === "") return read();
+  try { return JSON.parse(text) as number; } catch { return undefined; }
+}
+
+// A parser in a function that the try block never calls does not count.
+export function parserNotCalled(storage: Storage): number | undefined {
+  try {
+    const unused = () => JSON.parse("1") as number;
+    return unused.length + Number(storage.getItem("level"));
+  } catch { // expect: plugin/catch-returns-fallback
+    return undefined;
+  }
+}
+
+// Only a return type of exactly boolean makes false the answer for a failure.
+export function falseInUnion(): string | boolean {
+  try {
+    return String(parse("1"));
+  } catch { // expect: plugin/catch-returns-fallback
+    return false;
+  }
+}
+
+export async function falseInPromiseUnion(): Promise<number | boolean> {
+  try {
+    return await load().then((items) => items.length);
+  } catch { // expect: plugin/catch-returns-fallback
+    return false;
+  }
+}
+
+export function resolvesFalseInUnion(): Promise<number[] | boolean> {
+  return load().catch(() => false); // expect: plugin/promise-catch-fallback
+}
+
 export function bodyOrNothing(response: Response): Promise<unknown> {
   return response.json().catch(() => undefined); // expect: plugin/promise-catch-fallback
 }

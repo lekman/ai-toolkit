@@ -192,9 +192,13 @@ answer the function declares for a failure, so the caller has to handle it.
 - **Whether it worked.** The function's declared return type is `boolean`,
   and the catch returns `false`.
 
-`Promise<...>` around the type counts. The nearest enclosing function decides,
-so a catch in an arrow function without a return type still fails inside a
-method that has one.
+`Promise<...>` around the type counts, but `false` passes only for exactly
+`boolean`, not for a union such as `string | boolean`. The nearest enclosing
+function decides, so a catch in an arrow function without a return type still
+fails inside a method that has one. Getters, setters and constructors are
+functions here too, and a getter's own return type counts. A parser call
+counts only where the try block makes it, not inside a function the try block
+defines.
 
 ```ts
 // Passes: the type names undefined, and the try block parses

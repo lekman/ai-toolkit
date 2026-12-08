@@ -132,3 +132,15 @@ export async function accepted(): Promise<boolean> {
     return false;
   }
 }
+
+// A getter's own return type counts as its contract.
+export const settings = {
+  text: "{}",
+  get parsed(): Record<string, unknown> | undefined {
+    try {
+      return JSON.parse(this.text) as Record<string, unknown>;
+    } catch {
+      return undefined;
+    }
+  },
+};

@@ -273,9 +273,10 @@ line that has arrived, and a second one for lines that arrive later.
 
 **Never supply hours yourself.** When a worker cannot give its hours, when no
 worker was running for a client that has activity today, or when no roster
-agent owns administration, ask the operator with `/commander:notify` `ask`,
-with the client, the day and what the evidence shows. Do not send an
-estimated line to the administration session.
+agent owns administration, ask the operator, with the client, the day and
+what the evidence shows. Ask with `AskUserQuestion` in a Herdr terminal, and
+with `/commander:notify` `ask` outside, as the Constraints below say. Do not
+send an estimated line to the administration session.
 
 Do not wait for replies. Go on with Step 5.
 

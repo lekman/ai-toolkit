@@ -1,18 +1,15 @@
 ---
 name: ask
-description: Ask the owner a question through Atlas without stopping the session, send a message to another agent session on any machine or Claude account, read this session's messages now, or print this session's address. Returns at once; the answer arrives later as a message that a hook shows in this session. Use instead of AskUserQuestion outside a Herdr terminal, when the user says "/commander:ask", "ask the owner", "ask Tobias", "message the other session", "tell the reviewer", or when you need a decision and can keep working meanwhile.
+description: Ask the owner a question through Atlas without stopping the session, send a message to another agent session on any machine or Claude account, read this session's messages now, or print this session's address. Returns at once; the answer arrives later as a message that a hook shows in this session. Ask the owner with AskUserQuestion by default; use this only for a question the session should not stop for, or when the user says "/commander:ask", "message the other session" or "tell the reviewer".
 user-invocable: true
 ---
 
 # Ask
 
-In a Herdr terminal, ask with `AskUserQuestion`. Atlas shows the session as
-waiting on the owner, who answers the dialog in the terminal or from Atlas.
-Outside Herdr, `AskUserQuestion` stops a session where the owner cannot see
-it, so the commander plugin's hook turns the call into an Atlas question and
-refuses it. Asking that way works too, with one extra step. This skill asks
-directly, and works inside Herdr as well when the session should keep
-working while it waits.
+Ask the owner with `AskUserQuestion` by default, in a Herdr terminal or
+not. In Herdr, Atlas shows the session as waiting on the owner, who answers
+the dialog in the terminal or from Atlas. Use this skill when the session
+should keep working while the question waits, and to message another agent.
 
 Everything goes through one script:
 

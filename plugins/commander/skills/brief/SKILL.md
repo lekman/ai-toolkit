@@ -159,7 +159,7 @@ done, pull requests merged, the ledger), then set `standup.promiseKept` in
 the day's file to Yes, No or Partial with one line of evidence.
 
 A draft is not an agreement. Show the intention and the promise to the
-operator and ask once, with `/commander:ask`, whether they stand. When the
+operator and ask once, with `AskUserQuestion`, whether they stand. When the
 operator confirms or changes them:
 
 ```bash

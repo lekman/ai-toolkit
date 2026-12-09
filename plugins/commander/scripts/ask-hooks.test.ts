@@ -124,119 +124,12 @@ async function run(
   return { code, stderr, stdout };
 }
 
-const askInput = (sessionId = "s-1", cwd = "/work/acme/app") => ({
-  cwd,
-  hook_event_name: "PreToolUse",
-  session_id: sessionId,
-  tool_input: {
-    questions: [
-      {
-        header: "Region",
-        options: [{ label: "West" }, { label: "North" }],
-        question: "Which region should the cut-over use?",
-      },
-    ],
-  },
-  tool_name: "AskUserQuestion",
-});
-
 beforeEach(() => {
   calls = [];
   inbox = [];
   polls = 0;
   inboxAfterPolls = 0;
   writeAsk();
-});
-
-describe("the ask hook", () => {
-  it("posts the question to Atlas and refuses the call with the question id", async () => {
-    const { stdout } = await run("no-ask.ts", askInput());
-    const output = JSON.parse(stdout);
-    expect(output.hookSpecificOutput.permissionDecision).toBe("deny");
-    expect(output.hookSpecificOutput.permissionDecisionReason).toContain(
-      "Atlas question q-1",
-    );
-    expect(calls).toEqual([
-      {
-        arguments: {
-          clientId: "acme",
-          questions: [
-            {
-              header: "Region",
-              options: [{ label: "West" }, { label: "North" }],
-              question: "Which region should the cut-over use?",
-            },
-          ],
-          session: expect.objectContaining({
-            account: "ultra-a",
-            address: "builder",
-            sessionId: "s-1",
-          }),
-          taskId: "01task",
-        },
-        name: "ask_question",
-        server: "atlas",
-      },
-    ]);
-  });
-
-  it("sends a card with no question text for a card-only client", async () => {
-    writeAsk({ cardOnly: ["vault-co"] });
-    const { stdout } = await run("no-ask.ts", askInput("s-2", "/work/vault"));
-    expect(
-      JSON.parse(stdout).hookSpecificOutput.permissionDecisionReason,
-    ).toContain("keeps questions inside its own tools");
-    expect(calls[0]?.arguments.cardOnly).toBe(true);
-    expect(JSON.stringify(calls)).not.toContain("cut-over");
-  });
-
-  it("lets AskUserQuestion through for a session that opted out", async () => {
-    const { stdout } = await run("no-ask.ts", askInput(), { ASK_HOOK: "off" });
-    expect(stdout).toBe("");
-    expect(calls).toEqual([]);
-  });
-
-  it("lets AskUserQuestion through in a Herdr terminal, roster session or not", async () => {
-    const herdr = { HC_TERMINAL_ID: "t3" };
-    const roster = await run("no-ask.ts", askInput(), herdr);
-    expect(roster.stdout).toBe("");
-    expect(roster.code).toBe(0);
-    const down = await run("no-ask.ts", askInput(), {
-      ...herdr,
-      ATLAS_MCP_URL: "http://127.0.0.1:9/atlas",
-    });
-    expect(down.stdout).toBe("");
-    expect(calls).toEqual([]);
-  });
-
-  it("converts the question when HC_TERMINAL_ID is empty, as outside Herdr", async () => {
-    const { stdout } = await run("no-ask.ts", askInput(), {
-      HC_TERMINAL_ID: "",
-    });
-    expect(
-      JSON.parse(stdout).hookSpecificOutput.permissionDecisionReason,
-    ).toContain("Atlas question q-1");
-  });
-
-  it("fails open when Atlas does not answer, except for a roster session", async () => {
-    const down = { ATLAS_MCP_URL: "http://127.0.0.1:9/atlas" };
-    const other = await run("no-ask.ts", askInput("s-2", "/work/vault"), down);
-    expect(other.stdout).toBe("");
-    const roster = await run("no-ask.ts", askInput(), down);
-    expect(
-      JSON.parse(roster.stdout).hookSpecificOutput.permissionDecisionReason,
-    ).toContain("Atlas could not take this question");
-  });
-
-  it("lets the call through on input that is not JSON", async () => {
-    const child = Bun.spawn(["bun", join(import.meta.dir, "no-ask.ts")], {
-      env: env(),
-      stdin: new Blob(["not json"]),
-      stdout: "pipe",
-    });
-    expect(await new Response(child.stdout).text()).toBe("");
-    expect(await child.exited).toBe(0);
-  });
 });
 
 describe("the delivery hook", () => {

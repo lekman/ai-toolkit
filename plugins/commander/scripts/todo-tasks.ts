@@ -22,7 +22,7 @@ import { join } from "node:path";
 
 import { home, readConfig, tasks } from "./day/io.ts";
 import { operatorOf, recordToDos } from "./day/waiting-io.ts";
-import { rosterMatch, sessionName } from "./no-ask.ts";
+import { rosterMatch, sessionName } from "./roster.ts";
 
 interface Agent {
   name?: string;

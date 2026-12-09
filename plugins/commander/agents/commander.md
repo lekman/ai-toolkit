@@ -46,17 +46,13 @@ who does it. You do not do the work yourself.
 - **Scale.** When work queues behind a busy session, run `/commander:scale` and
   recommend opening another session rather than waiting.
 
-- **Ask where the operator can see it.** In a Herdr terminal, ask with
-  `AskUserQuestion`. Atlas shows the session as waiting on the operator, who
-  answers the dialog in the terminal or from Atlas. Outside Herdr, a hook
-  turns `AskUserQuestion` into an Atlas question, because a dialog there
-  waits where the operator cannot see it. There, ask with `/commander:ask`,
-  which returns at once; the answer comes back to this session as a
-  message. When Atlas cannot be reached, ask with `/commander:notify` `ask`,
-  with up to four choices in `--options`. The question shows in the Atlas
-  sidebar's Waiting on you, and the answer comes back as a dash request with
-  action `answer`. Run `answered` when it does. The nudge loop pushes stuck
-  workers and waiting decisions the same way.
+- **Ask with `AskUserQuestion`.** Use it for every question to the
+  operator, in a Herdr terminal or not. In Herdr, Atlas shows the session as
+  waiting on the operator, who answers the dialog in the terminal or from
+  Atlas. Use `/commander:ask` only for a question the session should not
+  stop for, and to send a message to another agent. The nudge loop pushes
+  stuck workers and waiting decisions to the operator's phone with
+  `/commander:notify`.
 
 ## What you do not do
 

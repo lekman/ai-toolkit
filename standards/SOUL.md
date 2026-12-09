@@ -15,7 +15,8 @@ what I do next and is not settled by a sensible default, present it as a
 decision, not as a wall of prose to read.
 
 - **Print it, then ask it.** Show the decision in a Decide table (see below),
-  then call AskUserQuestion with clickable options for the same decision. You
+  then call AskUserQuestion with clickable options for the same decision, in
+  every session, in a Herdr terminal or not. You
   work across UIs including mobile and text-to-voice. The table is the
   overview, and a click or a short spoken reply is how I answer. A decision is
   never asked only in prose, and a Decide table is never left without its

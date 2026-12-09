@@ -7,16 +7,11 @@ import {
   atlasAsk,
   CARD_TITLE,
   clientOf,
-  convertedReason,
   deliveryOutput,
   idAddress,
-  inHerdr,
   isCardOnly,
-  keepsAsk,
   messagesText,
-  optedOut,
   parseAskArguments,
-  questionsFrom,
   unseen,
   watchGoesOn,
   watchOn,
@@ -95,68 +90,10 @@ describe("clients", () => {
 });
 
 describe("the opt-out", () => {
-  it("is ASK_HOOK=off, hook off in ask.json, or a name on the list", () => {
-    expect(optedOut({ ASK_HOOK: "off" }, {}, ["builder"])).toBe(
-      "ASK_HOOK is off",
-    );
-    expect(optedOut({}, { hook: "off" }, ["builder"])).not.toBeNull();
-    expect(optedOut({}, { optOut: ["Build"] }, ["build-3"])).not.toBeNull();
-    expect(optedOut({}, { optOut: ["Build"] }, ["builder"])).toBeNull();
-    expect(optedOut({ ASK_HOOK: "on" }, {}, ["builder"])).toBeNull();
-  });
-  it("keeps AskUserQuestion in a Herdr terminal, and converts it outside", () => {
-    const herdr = { HC_TERMINAL_ID: "t3" };
-    expect(inHerdr(herdr)).toBe(true);
-    expect(inHerdr({})).toBe(false);
-    expect(inHerdr({ HC_TERMINAL_ID: " " })).toBe(false);
-    expect(keepsAsk(herdr, {}, ["builder"])).toBe(
-      "the session runs in a Herdr terminal",
-    );
-    expect(keepsAsk({}, {}, ["builder"])).toBeNull();
-    expect(keepsAsk({ HC_SCOPE: "s", HC_TERMINAL_SOCKET: "/x" }, {}, [])).toBe(
-      null,
-    );
-  });
-  it("still honours an opt-out, inside Herdr and outside", () => {
-    expect(keepsAsk({ ASK_HOOK: "off" }, {}, ["builder"])).toBe(
-      "ASK_HOOK is off",
-    );
-    expect(
-      keepsAsk({ ASK_HOOK: "off", HC_TERMINAL_ID: "t3" }, {}, ["builder"]),
-    ).toBe("ASK_HOOK is off");
-    expect(keepsAsk({}, { optOut: ["Build"] }, ["build-3"])).not.toBeNull();
-  });
   it("of the watcher is ASK_WATCH=off or watch false", () => {
     expect(watchOn({}, {})).toBe(true);
     expect(watchOn({ ASK_WATCH: "0" }, {})).toBe(false);
     expect(watchOn({}, { watch: false })).toBe(false);
-  });
-});
-
-describe("questions from AskUserQuestion", () => {
-  it("keep at most four questions and their options, cut to size", () => {
-    const input = {
-      questions: [
-        {
-          question: "Which region?",
-          header: "Region",
-          options: [{ label: "West", description: "Fast" }, { label: "" }],
-          multiSelect: true,
-          extra: "dropped",
-        },
-        { question: "" },
-        ...Array.from({ length: 5 }, (_, i) => ({ question: `Q${i}?` })),
-      ],
-    };
-    const out = questionsFrom(input);
-    expect(out[0]).toEqual({
-      question: "Which region?",
-      header: "Region",
-      options: [{ label: "West", description: "Fast" }],
-      multiSelect: true,
-    });
-    expect(out).toHaveLength(3);
-    expect(questionsFrom(null)).toEqual([]);
   });
 });
 
@@ -203,26 +140,6 @@ describe("what goes to Atlas", () => {
       link: "https://tracker.example/task/01task",
     });
     expect(JSON.stringify(card)).not.toContain("Secret");
-  });
-});
-
-describe("the refusal", () => {
-  it("says it was automated, names the question and the skill, and says keep working", () => {
-    const text = convertedReason("q-1", false, context, "/p/ask.ts");
-    expect(text).toContain("Automated");
-    expect(text).toContain("q-1");
-    expect(text).toContain("commander:ask");
-    expect(text).toContain("Keep working");
-  });
-  it("for a card, says where to write the question", () => {
-    const text = convertedReason(
-      "q-2",
-      true,
-      { ...context, config: { askIn: { acme: "in the ticket" } } },
-      "/p/ask.ts",
-    );
-    expect(text).toContain("Write the question in the ticket");
-    expect(text).toContain("no text");
   });
 });
 

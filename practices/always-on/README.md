@@ -80,7 +80,7 @@ them. The ratings were set on 28 Nov 2026 at commit `21d136d`.
 | P14 | Memory      | A separate pass curates old memory                                            | Partly    | Skills for it exist. No scheduled task runs one.                                                                                                                                       |
 | P15 | Permissions | The agent never holds credentials, and a proxy adds them                      | Missing   | Hooks read a token from the environment or the Keychain (`ask.system.ts` line 210). The container mounts one key read-only, and the agent can use it.                                  |
 | P16 | Permissions | Each tool call is allowed, blocked or sent for approval                       | Meets     | `.claude/settings.json` has deny and ask lists and a hook before tool use.                                                                                                             |
-| P17 | Permissions | A deferred call ends the run, the session is saved, and the answer resumes it | Partly    | The hook refuses the question and tells the agent to keep working (`no-ask.ts` line 123). It covers questions only. With no Atlas address set, it lets every question through.         |
+| P17 | Permissions | A deferred call ends the run, the session is saved, and the answer resumes it | Partly    | `/commander:ask` sends a question to Atlas and the agent keeps working; the answer arrives as a message. Agents ask with `AskUserQuestion` by default, which waits in the session.     |
 | P18 | Outbox      | A dispatcher delivers pending messages                                        | Partly    | A second push with the same key in the window was skipped. Two sessions that reported one event under two keys both pushed.                                                            |
 | P19 | Outbox      | Message volume is tuned with evals, starting quiet                            | Missing   | Volume was measured for the first time for this page. Nothing tunes it.                                                                                                                |
 | P20 | Context     | The context that every run loads is kept small                                | Not rated | The article sets no size. A desktop session started at a median of 116,331 tokens, and about 5% of that was the operator's own instructions.                                           |
@@ -232,8 +232,6 @@ The scores need two cautions.
   while no process runs.
 - **A scheduled task runs in the main checkout.** The run's working directory
   was the repository's own folder and not a worktree.
-- **The question hook needs an Atlas address.** On a machine with none set,
-  `AskUserQuestion` works as it does without the hook.
 
 ## Limits of These Numbers
 

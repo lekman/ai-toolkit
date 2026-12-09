@@ -84,8 +84,7 @@ each claimer:
 5. **None of the three, and it runs on another machine or is not in the
    roster** → unknown. Do not release its claim and do not edit its items.
    Ask the operator whether the session is still open, and name the claims
-   it holds. Ask with `AskUserQuestion` in a Herdr terminal, and with
-   `/commander:notify` `ask` outside, as the Constraints below say.
+   it holds. Ask with `AskUserQuestion`.
 
 ### How to Reach a Session
 
@@ -274,8 +273,7 @@ line that has arrived, and a second one for lines that arrive later.
 **Never supply hours yourself.** When a worker cannot give its hours, when no
 worker was running for a client that has activity today, or when no roster
 agent owns administration, ask the operator, with the client, the day and
-what the evidence shows. Ask with `AskUserQuestion` in a Herdr terminal, and
-with `/commander:notify` `ask` outside, as the Constraints below say. Do not
+what the evidence shows. Ask with `AskUserQuestion`. Do not
 send an estimated line to the administration session.
 
 Do not wait for replies. Go on with Step 5.
@@ -457,9 +455,8 @@ starts with `Done: end-of-day wrap`, and the per-client report as the detail.
   claimed.
 - Never complete an item without the evidence in Step 3.
 - Never send hours the commander estimated.
-- Ask with `AskUserQuestion` in a Herdr terminal, where the operator answers
-  in the terminal or from Atlas. Outside Herdr, the `no-ask` hook turns that
-  call into an Atlas question, so ask with `/commander:notify` `ask`.
+- Ask the operator with `AskUserQuestion`, which they answer in the terminal
+  or from Atlas.
 - A dry run changes nothing and sends nothing.
 - Never put a secret, a token, an account number or patient data on the
   page. Money figures may show, because the page is on the tailnet only.

@@ -53,12 +53,9 @@ cd ~/Repo/acme && claude --worktree acme-2 --remote-control "Acme 2"
   puts the result into the commander's context.
 
 Ask when there is more than one candidate or the trade-off is not clear,
-with the candidates as options, recommendation first. In a Herdr terminal,
-ask with `AskUserQuestion`, which the operator answers in the terminal or
-from Atlas. Outside Herdr, the `no-ask` hook turns that call into an Atlas
-question, so ask with `/commander:notify` `ask` and the candidates in
-`--options`, which also reminds the operator by phone while the question
-waits. After the
+with the candidates as options, recommendation first. Ask with
+`AskUserQuestion`, which the operator answers in the terminal or from Atlas.
+After the
 operator opens a session, add it to the roster only if it will be reused;
 a one-off session stays out of the roster and is closed when its handoff is
 done.

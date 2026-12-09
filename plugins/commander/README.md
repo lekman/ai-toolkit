@@ -146,19 +146,15 @@ the roster's `notify.threshold_minutes` (default 30):
 - a `decision` row in the ledger;
 - a question the commander asked with `notify ask`.
 
-A session in a Herdr terminal asks with `AskUserQuestion`. Atlas shows it as
-waiting on the operator, who answers the dialog in the terminal or from
-Atlas. No session outside Herdr waits on `AskUserQuestion`. See
+Every session asks the operator with `AskUserQuestion`, in a Herdr terminal
+or not. In Herdr, Atlas shows the session as waiting on the operator, who
+answers the dialog in the terminal or from Atlas. A session that should keep
+working while it waits asks through [`/commander:ask`](skills/ask/SKILL.md)
+instead. See
 [Questions and Messages Across Accounts](#questions-and-messages-across-accounts).
-When Atlas cannot be reached, the commander and its roster workers outside
-Herdr fall back to the older way, which the refusal explains:
-
-- **The commander** runs `notify ask`, with up to four choices in
-  `--options`. The question goes to `pending.json`, which the Atlas sidebar
-  shows under Waiting on you, and the answer returns as a dash request.
-- **A worker** marks its task blocked with `waitingFor` starting with the
-  operator's name, or sends the question to the commander with
-  `message_send`.
+The commander can also ask with `notify ask`, with up to four choices in
+`--options`. The question goes to `pending.json`, which the Atlas sidebar
+shows under Waiting on you, and the answer returns as a dash request.
 
 A question asked with `notify ask` also starts a detached timer, an
 operating-system process outside the session, and is removed from
@@ -437,29 +433,19 @@ these signs passes the hook, and Atlas shows nothing for it.
 These hooks run in every session where the plugin is enabled, on every
 Claude account and machine, not only in the commander and its roster. In the
 terms of [Always-On Agents](../../practices/always-on/README.md), `deliver.ts`
-is the reader of the event inbox, and `no-ask.ts` is the part of permissions
-that sends a question to a person.
+is the reader of the event inbox.
 
 | Hook               | Script                             | Does                                                                                        |
 | ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------- |
-| `PreToolUse`       | [no-ask.ts](scripts/no-ask.ts)     | Outside Herdr, turns `AskUserQuestion` into an Atlas question, then refuses the call        |
 | `SessionStart`     | [deliver.ts](scripts/deliver.ts)   | Adds new messages for this session as context                                               |
 | `UserPromptSubmit` | [deliver.ts](scripts/deliver.ts)   | The same, beside the prompt                                                                 |
 | `Stop`             | [deliver.ts](scripts/deliver.ts)   | Blocks the stop with new messages as its reason, so the agent reads them and goes on        |
 | `Stop`, background | `deliver.ts watch` (`asyncRewake`) | Waits while the session is idle, 55 minutes by default, and wakes it when a message arrives |
 
-**Herdr keeps the dialog.** A session in a Herdr terminal keeps
-`AskUserQuestion`, and the hook lets the call through before it reads Atlas
-or the roster. Atlas shows that session as waiting on the operator, who
-answers the real dialog in the terminal, or from Atlas through the host's
-`herdr_answer`. The hook knows a Herdr terminal by `HC_TERMINAL_ID`, which
-Herdr sets in the terminal and Claude Code passes on to its hooks. A
-session outside Herdr, such as one in the Claude desktop app, has no
-terminal the operator can answer in, so the hook converts its question.
-
-The refusal says the call was automated, names the Atlas question and the
-[ask](skills/ask/SKILL.md) skill, and tells the agent to keep working. The
-owner answers in Atlas. Atlas closes the question on its first answer and
+**Questions.** No hook touches `AskUserQuestion`, so a session asks the
+operator with the real dialog wherever it runs. A question asked with the
+[ask](skills/ask/SKILL.md) skill does not stop the session. The owner
+answers it in Atlas. Atlas closes the question on its first answer and
 sends the answer to the session as a message through the tasks server,
 which every machine and account reaches. The delivery hooks show it and
 mark it delivered, and Atlas reads that back.
@@ -474,10 +460,7 @@ accounts, as roster names already are.
 (default `~/.claude`), so a session under a second account folder is found.
 The account is the folder's name without `.claude-`.
 
-**Fails open.** No Atlas address, or an Atlas that does not answer within
-five seconds, lets `AskUserQuestion` through, except in a roster session,
-which gets the older refusal above. No tasks server means no messages this
-time.
+**Fails open.** No tasks server means no messages this time.
 
 ### Configuration
 
@@ -494,9 +477,7 @@ it names clients:
 
 ```json
 {
-  "hook": "on",
   "watch": true,
-  "optOut": ["Scratch"],
   "client": "home-client-id",
   "clients": { "/path/to/client/repositories": "client-id" },
   "cardOnly": ["client-id"],
@@ -505,16 +486,14 @@ it names clients:
 }
 ```
 
-- **Opt out** one session with `ASK_HOOK=off` in its environment, or with
-  its name in `optOut` (matched as a prefix, as roster names are). `"hook":
-"off"` opts out every session that reads the file. `ASK_WATCH=off` or
-  `"watch": false` turns the background watcher off.
+- **The watcher** is off with `ASK_WATCH=off` in the session's environment,
+  or `"watch": false`.
 - **The client** comes from `clients` (the longest folder prefix), then the
   folders in `~/.claude/obsidian.json`, then `client`, then the dashboard's
   default client. Atlas files a question with none under its home client.
-- **A card-only client** keeps its questions inside its own tools. Its
-  sessions send Atlas a fixed title, the task the session claimed last and a
-  link made from `links`, and never the question. The refusal tells the
-  agent to write the question as `askIn` says. The owner answers there and
+- **A card-only client** keeps its questions inside its own tools. A
+  question asked with the ask skill sends Atlas a fixed title, the task the
+  session claimed last and a link made from `links`, and never the question.
+  The skill tells the agent to write the question as `askIn` says. The owner answers there and
   closes the card in Atlas, and the session is told where to read the
   answer.

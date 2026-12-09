@@ -1,7 +1,7 @@
 /**
  * ask-logic — the pure rules behind the ask and delivery hooks: how a
- * session is addressed, which client it works for, whether it has opted
- * out, what goes to Atlas, and the text the agent reads. No file, process
+ * session is addressed, which client it works for, what goes to Atlas,
+ * and the text the agent reads. No file, process
  * or network access here; `ask.system.ts` does the I/O.
  */
 
@@ -17,12 +17,8 @@ export interface AskConfig {
   client?: string;
   /** Folder prefix to client id. */
   clients?: Record<string, string>;
-  /** `off` keeps `AskUserQuestion` in every session on this machine. */
-  hook?: "off" | "on";
   /** A link pattern back to a card's task, by client id. `{task}` is the task id. */
   links?: Record<string, string>;
-  /** Session names that keep `AskUserQuestion`, matched as a prefix. */
-  optOut?: string[];
   /** `false` turns the background watcher off on this machine. */
   watch?: boolean;
 }
@@ -201,32 +197,6 @@ export function clientOf(
   return named ? address(named) : null;
 }
 
-/** The refusal after Atlas took the question: automated, the skill, and keep working. */
-export function convertedReason(
-  questionId: string,
-  cardOnly: boolean,
-  context: Pick<AskContext, "clientId" | "config">,
-  askScript: string,
-): string {
-  const skill = `Next time ask with the ${SKILL} skill (\`bun ${askScript} ask --question "..." --option "..."\`), which does the same at once.`;
-  if (cardOnly)
-    return [
-      "Automated by the commander plugin's ask hook.",
-      `This session's client keeps questions inside its own tools, so the question was not sent anywhere. Atlas has only a card (${questionId}) with no text, so the owner knows a question waits.`,
-      `Write the question ${askInText(context)}, then keep working on what does not depend on the answer.`,
-      "When the owner has answered there, a message tells this session; read the answer in the client's tools.",
-      skill,
-    ].join(" ");
-  return [
-    "Automated by the commander plugin's ask hook.",
-    `This AskUserQuestion call was sent to the owner as Atlas question ${questionId}, so nothing waits on it here.`,
-    "Keep working on what does not depend on the answer.",
-    "The answer arrives in this session as a message, which a hook shows you, even if this session is idle by then.",
-    "If nothing can go on without it, say so and end your turn.",
-    skill,
-  ].join(" ");
-}
-
 /** What a hook event prints for new messages, or null when it prints nothing. */
 export function deliveryOutput(
   event: string,
@@ -261,19 +231,6 @@ export function isCardOnly(
   );
 }
 
-/** Whether a session name falls under one of `prefixes`: equal, or followed by a hyphen. */
-export function matchesPrefix(
-  sessionAddress: string,
-  prefixes: readonly string[],
-): boolean {
-  return prefixes.some((prefix) => {
-    const p = address(prefix);
-    return (
-      p !== null && (sessionAddress === p || sessionAddress.startsWith(`${p}-`))
-    );
-  });
-}
-
 /** The messages as the agent reads them. */
 export function messagesText(
   messages: readonly InboxMessage[],
@@ -289,79 +246,6 @@ export function messagesText(
     `Reply to another agent with the ${SKILL} skill's message command, or the tasks server's message_send, using the name after "From".`,
   );
   return lines.join("\n");
-}
-
-/**
- * Whether the session runs in a Herdr terminal. Herdr sets `HC_TERMINAL_ID`
- * (with `HC_TERMINAL_SOCKET` and `HC_SCOPE`) in the terminal's shell, and
- * Claude Code passes its environment on to every hook it runs. The other
- * commander scripts find their own terminal by the same variable.
- */
-export function inHerdr(env: Record<string, string | undefined>): boolean {
-  return (env.HC_TERMINAL_ID ?? "").trim() !== "";
-}
-
-/**
- * Why a session keeps `AskUserQuestion`, or null when the hook converts or
- * refuses it. A session in a Herdr terminal keeps it, because Atlas shows
- * that session as waiting on the operator, who answers the dialog in the
- * terminal or from Atlas. An explicit opt-out keeps it everywhere.
- */
-export function keepsAsk(
-  env: Record<string, string | undefined>,
-  config: AskConfig,
-  addresses: readonly string[],
-): null | string {
-  return (
-    optedOut(env, config, addresses) ??
-    (inHerdr(env) ? "the session runs in a Herdr terminal" : null)
-  );
-}
-
-/** Why a session has opted out of the hook, or null when it has not. */
-export function optedOut(
-  env: Record<string, string | undefined>,
-  config: AskConfig,
-  addresses: readonly string[],
-): null | string {
-  if (OFF.includes((env.ASK_HOOK ?? "").trim().toLowerCase()))
-    return "ASK_HOOK is off";
-  if (config.hook === "off") return "the ask configuration turns the hook off";
-  if (addresses.some((a) => matchesPrefix(a, config.optOut ?? [])))
-    return "the session's name is on the opt-out list";
-  return null;
-}
-
-/**
- * The questions from an `AskUserQuestion` call, in the shape Atlas takes:
- * at most four, each with at most eight options, every text cut to its
- * limit. A question with no text is dropped.
- */
-export function questionsFrom(toolInput: unknown): AskedQuestion[] {
-  const raw = (toolInput as null | { questions?: unknown })?.questions;
-  if (!Array.isArray(raw)) return [];
-  const out: AskedQuestion[] = [];
-  for (const item of raw.slice(0, 4)) {
-    const question = cut(item?.question, 1000);
-    if (!question) continue;
-    const options: AskedQuestion["options"] = [];
-    for (const option of Array.isArray(item?.options)
-      ? item.options.slice(0, 8)
-      : []) {
-      const label = cut(option?.label, 200);
-      const description = cut(option?.description, 500);
-      if (label)
-        options.push({ label, ...(description ? { description } : {}) });
-    }
-    const header = cut(item?.header, 60);
-    out.push({
-      question,
-      ...(header ? { header } : {}),
-      options,
-      ...(item?.multiSelect === true ? { multiSelect: true } : {}),
-    });
-  }
-  return out;
 }
 
 /** New messages: not yet shown to this session and not delivered elsewhere, oldest first, each once. */
@@ -401,11 +285,6 @@ export function watchOn(
 ): boolean {
   if (OFF.includes((env.ASK_WATCH ?? "").trim().toLowerCase())) return false;
   return config.watch !== false;
-}
-
-/** `text` trimmed and cut to `length` characters, or empty when it is not text. */
-function cut(text: unknown, length: number): string {
-  return typeof text === "string" ? text.trim().slice(0, length) : "";
 }
 
 /** The entry of `map` whose folder is the longest prefix of `cwd`. */

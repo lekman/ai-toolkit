@@ -273,6 +273,30 @@ describe("ask.ts", () => {
     ]);
   });
 
+  it("sends a card with no text when --client names a card-only client", async () => {
+    writeAsk({ cardOnly: ["vault-co"] });
+    const child = Bun.spawn(
+      [
+        "bun",
+        join(import.meta.dir, "ask.ts"),
+        "ask",
+        "--session-id",
+        "s-1",
+        "--client",
+        "vault-co",
+        "--question",
+        "Secret plan?",
+      ],
+      { env: env(), stderr: "pipe", stdout: "pipe" },
+    );
+    const stdout = await new Response(child.stdout).text();
+    expect(await child.exited).toBe(0);
+    expect(JSON.parse(stdout.split("\n")[0]!).cardOnly).toBe(true);
+    expect(calls[0]?.arguments.cardOnly).toBe(true);
+    expect(calls[0]?.arguments.clientId).toBe("vault-co");
+    expect(JSON.stringify(calls)).not.toContain("Secret");
+  });
+
   it("sends a message to another agent by name", async () => {
     const child = Bun.spawn(
       [

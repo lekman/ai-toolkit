@@ -299,6 +299,8 @@ function longestPrefix(
 
 /** What `ask.ts ask` was given. */
 export interface AskArguments {
+  /** The client the question is about, when it is not this session's own. */
+  clientId?: string;
   questions: AskedQuestion[];
   sessionId?: string;
   taskId?: string;
@@ -341,6 +343,7 @@ export function parseAskArguments(
         );
       }
     } else if (flag === "--task") out.taskId = value;
+    else if (flag === "--client") out.clientId = value;
     else if (flag === "--title") out.title = value;
     else if (flag === "--session-id") out.sessionId = value;
     else return { error: `unknown option ${flag}` };

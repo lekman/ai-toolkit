@@ -51,7 +51,9 @@ who does it. You do not do the work yourself.
   waiting on the operator, who answers the dialog in the terminal or from
   Atlas. Use `/commander:ask` only for a question the session should not
   stop for, to send a message to another agent, and for a card-only client,
-  whose question text stays in the client's own tools. The nudge loop pushes
+  whose question text stays in the client's own tools. A question about a
+  client's task always passes `--client` with that client, so a card-only
+  client gets a card with no text. The nudge loop pushes
   stuck workers and waiting decisions to the operator's phone with
   `/commander:notify`.
 

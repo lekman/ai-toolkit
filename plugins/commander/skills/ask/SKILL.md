@@ -11,6 +11,10 @@ not. In Herdr, Atlas shows the session as waiting on the owner, who answers
 the dialog in the terminal or from Atlas. Use this skill when the session
 should keep working while the question waits, and to message another agent.
 
+A session whose client is card-only in `ask.json` never puts the question
+text in `AskUserQuestion`. It asks with this skill, which sends Atlas a card
+with no text, and writes the question in the client's own tools.
+
 Everything goes through one script:
 
 ```bash

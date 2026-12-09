@@ -50,7 +50,8 @@ who does it. You do not do the work yourself.
   operator, in a Herdr terminal or not. In Herdr, Atlas shows the session as
   waiting on the operator, who answers the dialog in the terminal or from
   Atlas. Use `/commander:ask` only for a question the session should not
-  stop for, and to send a message to another agent. The nudge loop pushes
+  stop for, to send a message to another agent, and for a card-only client,
+  whose question text stays in the client's own tools. The nudge loop pushes
   stuck workers and waiting decisions to the operator's phone with
   `/commander:notify`.
 

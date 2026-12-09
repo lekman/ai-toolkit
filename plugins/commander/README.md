@@ -491,7 +491,8 @@ it names clients:
 - **The client** comes from `clients` (the longest folder prefix), then the
   folders in `~/.claude/obsidian.json`, then `client`, then the dashboard's
   default client. Atlas files a question with none under its home client.
-- **A card-only client** keeps its questions inside its own tools. A
+- **A card-only client** keeps its questions inside its own tools, so its
+  sessions ask with the ask skill and not `AskUserQuestion`. A
   question asked with the ask skill sends Atlas a fixed title, the task the
   session claimed last and a link made from `links`, and never the question.
   The skill tells the agent to write the question as `askIn` says. The owner answers there and

@@ -5,7 +5,7 @@
  * session's messages now, or prints this session's address.
  *
  *   ask.ts ask --question "…" [--header "…"] [--option "label[=description]"]… [--multi]
- *              [--question "…" …] [--task <id>] [--session-id <id>]
+ *              [--question "…" …] [--task <id>] [--client <id>] [--session-id <id>]
  *   ask.ts message --to <session> --text "…" [--client <id>]
  *   ask.ts inbox
  *   ask.ts whoami
@@ -13,12 +13,15 @@
  * The session is found by its id (`--session-id`), else as the nearest
  * Claude Code process above this one. In a session whose client keeps
  * questions inside its own tools, `ask` sends a card only, never the text.
+ * `--client` names the client a question is about, so a session such as the
+ * commander follows that client's rule and not its own.
  *
  * Exit codes: 0 done, 1 refused or not reachable, 2 usage.
  */
 import { join } from "node:path";
 
 import {
+  address,
   askInText,
   atlasAsk,
   isCardOnly,
@@ -65,6 +68,7 @@ if (import.meta.main) {
     record,
   );
   if (parsed?.taskId) context.taskId = parsed.taskId;
+  if (parsed?.clientId) context.clientId = address(parsed.clientId);
   const me = context.addresses[0]!;
 
   if (command === "whoami") {

@@ -1,6 +1,6 @@
 ---
 name: ask
-description: Ask the owner a question through Atlas without stopping the session, send a message to another agent session on any machine or Claude account, read this session's messages now, or print this session's address. Returns at once; the answer arrives later as a message that a hook shows in this session. Ask the owner with AskUserQuestion by default; use this only for a question the session should not stop for, or when the user says "/commander:ask", "message the other session" or "tell the reviewer".
+description: Ask the owner a question through Atlas without stopping the session, send a message to another agent session on any machine or Claude account, read this session's messages now, or print this session's address. Returns at once; the answer arrives later as a message that a hook shows in this session. Ask the owner with AskUserQuestion by default, except for a client that is card-only in ask.json (check with `whoami`), whose question text must stay in its own tools: ask about that client's work only with this skill. Also use this for a question the session should not stop for, or when the user says "/commander:ask", "message the other session" or "tell the reviewer".
 user-invocable: true
 ---
 
@@ -10,6 +10,13 @@ Ask the owner with `AskUserQuestion` by default, in a Herdr terminal or
 not. In Herdr, Atlas shows the session as waiting on the owner, who answers
 the dialog in the terminal or from Atlas. Use this skill when the session
 should keep working while the question waits, and to message another agent.
+
+A question about a card-only client's work never goes in
+`AskUserQuestion`. Run `$ASK whoami` to see whether this session's client
+is card-only. Ask with this skill, which sends Atlas a card with no text,
+and write the question in the client's own tools. A session that works for
+several clients, such as the commander, passes `--client <id>` with the
+client the question is about, so the card-only rule follows that client.
 
 Everything goes through one script:
 
@@ -23,7 +30,7 @@ ASK="bun <skill-base-dir>/../../scripts/ask.ts"
 $ASK ask --question "Which region should the cut-over use?" \
   --header "Region" --option "West=Faster, costs more" --option "North" \
   [--question "Which checks run first?" --option "Smoke" --option "Load" --multi] \
-  [--task <task id>]
+  [--task <task id>] [--client <client id>]
 ```
 
 - Up to four `--question` groups. `--option`, `--header` and `--multi` belong
@@ -32,7 +39,8 @@ $ASK ask --question "Which region should the cut-over use?" \
 - It prints `{"questionId": "q-…", "cardOnly": false}` and returns at once.
   **Do not wait.** Keep working on what does not depend on the answer.
 - The task defaults to the task this session claimed last. Pass `--task` to
-  name another.
+  name another. The client defaults to this session's client. Pass
+  `--client` when the question is about another client's work.
 - The answer arrives as a message: at your next prompt, when your turn ends,
   or, when the session is idle, by waking it. It names the question id and
   the answer to each question.

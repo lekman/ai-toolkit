@@ -222,8 +222,11 @@ describe("ask.ts arguments", () => {
         "--multi",
         "--task",
         "01task",
+        "--client",
+        "Vault Co",
       ]),
     ).toEqual({
+      clientId: "Vault Co",
       questions: [
         {
           question: "Which region?",

@@ -60,25 +60,6 @@ def open_entries(text: str) -> set[int]:
     return found
 
 
-def agent_working(progress_text: Optional[str]) -> bool:
-    """True when the progress file's front matter says agent_status: working.
-
-    A missing file, or one without front matter, counts as not working.
-    """
-    if not progress_text:
-        return False
-    lines = progress_text.splitlines()
-    if not lines or lines[0].strip() != "---":
-        return False
-    for line in lines[1:]:
-        if line.strip() == "---":
-            break
-        m = re.match(r"^agent_status:\s*(.*?)\s*$", line)
-        if m:
-            return m.group(1).strip("'\"").lower() == "working"
-    return False
-
-
 def load_notified(state_file: Path) -> set[int]:
     try:
         data = json.loads(state_file.read_text())
@@ -100,7 +81,6 @@ def save_notified(state_file: Path, numbers: set[int]) -> None:
 @dataclass
 class Settings:
     instructions: Path
-    progress: Path
     state_dir: Path
     target: str
     wake_line: str
@@ -109,6 +89,7 @@ class Settings:
     poll: float = 5.0
     settle: float = 5.0
     retry: float = 60.0
+    delay: float = 30.0
     dry_run: bool = False
 
 
@@ -121,7 +102,7 @@ class Watcher:
     notified: set[int] = field(default_factory=set)
     next_try: float = 0.0
     last_logged: Optional[tuple] = None
-    unsaved: bool = False
+    pending_since: Optional[float] = None
 
     @property
     def state_file(self) -> Path:
@@ -146,41 +127,16 @@ class Watcher:
             return None
         return lines[0].split("\t")[0]
 
-    def _save(self) -> None:
-        """Write the sent entries. A failed write is kept and tried again on the next check."""
-        try:
-            save_notified(self.state_file, self.notified)
-            self.unsaved = False
-        except OSError as e:
-            self.unsaved = True
-            self.log(f"state: could not save {self.state_file} ({e}); retry on the next check")
-
-    def _settled_text(self, now: float) -> Optional[str]:
-        """The instructions file's text, once it has been unchanged for the settle time.
-
-        A file that changes while it is read is read again on a later check.
-        """
-        try:
-            before = self.s.instructions.stat()
-        except FileNotFoundError:
-            return None
-        if now - before.st_mtime < self.s.settle:
-            return None
-        text = self._read(self.s.instructions)
-        try:
-            after = self.s.instructions.stat()
-        except FileNotFoundError:
-            return None
-        if (after.st_mtime_ns, after.st_size) != (before.st_mtime_ns, before.st_size):
-            return None
-        return text
-
     def check(self) -> int:
         """One check. Returns the number of sends made (0 or 1)."""
         now = self.clock()
-        if self.unsaved:
-            self._save()
-        text = self._settled_text(now)
+        try:
+            st = self.s.instructions.stat()
+        except FileNotFoundError:
+            return 0
+        if now - st.st_mtime < self.s.settle:
+            return 0
+        text = self._read(self.s.instructions)
         if text is None:
             return 0
         found = open_entries(text)
@@ -196,24 +152,21 @@ class Watcher:
                 self.last_logged = key
 
         if not new:
+            self.pending_since = None
             log_once("no send")
             return 0
-        if now < self.next_try:
+        if self.pending_since is None:
+            self.pending_since = now
+        if now - self.pending_since < self.s.delay:
+            log_once(f"new entry seen, sending after the {int(self.s.delay)} s delay")
             return 0
-        if agent_working(self._read(self.s.progress)):
-            log_once("held, agent_status is working")
-            self.next_try = now + self.s.retry
+        if now < self.next_try:
             return 0
         if self.s.dry_run:
             log_once(f"dry run, would send to {self.s.target}: {self.s.wake_line}")
             return 0
         address = self._resolve_target()
         if address is None:
-            self.next_try = now + self.s.retry
-            return 0
-        # The lookup takes time, so the agent may have started working meanwhile.
-        if self.s.find_cmd and agent_working(self._read(self.s.progress)):
-            log_once("held, agent_status is working")
             self.next_try = now + self.s.retry
             return 0
         r = self.run([self.s.hc, "send", "--json", address, self.s.wake_line], capture_output=True, text=True)
@@ -223,9 +176,9 @@ class Watcher:
             self.next_try = now + self.s.retry
             self.last_logged = None
             return 0
-        self.notified |= new
-        self._save()
         log_once(f"sent to {address}")
+        self.notified |= new
+        save_notified(self.state_file, self.notified)
         return 1
 
 
@@ -233,7 +186,6 @@ def parse_args(argv: list[str]) -> Settings:
     env = os.environ.get
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--instructions", default=env("WATCHER_INSTRUCTIONS"), required=env("WATCHER_INSTRUCTIONS") is None)
-    p.add_argument("--progress", default=env("WATCHER_PROGRESS"), required=env("WATCHER_PROGRESS") is None)
     p.add_argument("--target", default=env("WATCHER_TARGET"), required=env("WATCHER_TARGET") is None,
                    help="Herdr address, or a session name when --find is given")
     p.add_argument("--find", default=env("WATCHER_FIND"),
@@ -244,13 +196,15 @@ def parse_args(argv: list[str]) -> Settings:
     p.add_argument("--poll", type=float, default=float(env("WATCHER_POLL", "5")))
     p.add_argument("--settle", type=float, default=float(env("WATCHER_SETTLE", "5")))
     p.add_argument("--retry", type=float, default=float(env("WATCHER_RETRY", "60")))
+    p.add_argument("--delay", type=float, default=float(env("WATCHER_DELAY", "30")),
+                   help="seconds between seeing a new open entry and sending, so the file can sync elsewhere")
     p.add_argument("--dry-run", action="store_true", default=env("WATCHER_DRY_RUN") == "1")
     p.add_argument("--once", action="store_true", help="run one check and exit")
     a = p.parse_args(argv)
     s = Settings(
-        instructions=Path(a.instructions).expanduser(), progress=Path(a.progress).expanduser(),
+        instructions=Path(a.instructions).expanduser(),
         state_dir=Path(a.state_dir).expanduser(), target=a.target, wake_line=a.wake_line,
-        find_cmd=a.find, hc=a.hc, poll=a.poll, settle=a.settle, retry=a.retry, dry_run=a.dry_run,
+        find_cmd=a.find, hc=a.hc, poll=a.poll, settle=a.settle, retry=a.retry, delay=a.delay, dry_run=a.dry_run,
     )
     s.once = a.once  # type: ignore[attr-defined]
     return s
@@ -271,7 +225,7 @@ def main(argv: list[str]) -> int:
         return 0
     w = Watcher(s, log)
     w.start()
-    log(f"start: target={s.target} dry_run={s.dry_run} notified={sorted(w.notified)}")
+    log(f"start: target={s.target} delay={int(s.delay)}s settle={int(s.settle)}s dry_run={s.dry_run} notified={sorted(w.notified)}")
     while True:
         try:
             w.check()

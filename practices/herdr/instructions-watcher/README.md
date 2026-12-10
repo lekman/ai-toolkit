@@ -11,8 +11,8 @@ The script polls the file. When an entry with `- state: open` appears, it sends
 one fixed line to the session with `hc send`. The line carries no
 instructions. It only tells the session to read the file, so the file stays
 the one place instructions come from. The cost is one small Python process per
-watched file, and a delay of a few seconds between saving an entry and the
-wake.
+watched file, and about half a minute between saving an entry and the wake,
+which is the delay that lets the file sync.
 
 ## The Instructions File
 
@@ -34,18 +34,15 @@ Rename the export command and update its tests.
   `notified.json` in its state folder, so it never sends twice for the same
   entry, even after a restart. Several new entries at once cause one send.
 - **Waits for the file to settle.** It reads the file only after it has been
-  unchanged for the settle time, so a file that syncs from another machine has
-  arrived in full. A file that changes while it is read is read again on a
-  later check.
-- **Holds while the agent works.** When the progress file's front matter says
-  `agent_status: working`, it holds the send and checks again after the retry
-  time. With `--find`, it reads the progress file again after
-  the lookup, in case the agent started meanwhile.
+  unchanged for the settle time, so a save in progress is not read half way.
+- **Waits before it sends.** After it first sees a new open entry, it waits
+  the delay before it sends, so the file can sync to the machine where the
+  session runs.
+- **Does not check what the agent is doing.** `hc send` waits while you type
+  in that terminal, and refuses while the session waits on a question. A
+  refusal counts as a failed send.
 - **Retries a failed send.** When `hc send` fails, it records nothing and
   tries again after the retry time.
-- **Keeps what it sent.** When `notified.json` cannot be written, it keeps the
-  sent entries in memory and tries the write again on each check, without
-  sending again.
 - **Runs once.** A second copy with the same state folder sees the lock and
   exits.
 - **Reacts only to `open`.** Changing an entry to any other state, or saving
@@ -58,26 +55,27 @@ Each setting is an argument or an environment variable.
 | Argument         | Variable               | Default                               | Meaning                                                                            |
 | ---------------- | ---------------------- | ------------------------------------- | ---------------------------------------------------------------------------------- |
 | `--instructions` | `WATCHER_INSTRUCTIONS` | required                              | the instructions file                                                              |
-| `--progress`     | `WATCHER_PROGRESS`     | required                              | the file whose `agent_status` holds the send; a missing file counts as not working |
 | `--target`       | `WATCHER_TARGET`       | required                              | the Herdr address, such as `server/t2`, or a session name when `--find` is given   |
 | `--find`         | `WATCHER_FIND`         | none                                  | a command that takes the name and prints `<address>\t<status>`, one line per match |
 | `--wake-line`    | `WATCHER_WAKE_LINE`    | required                              | the line to send                                                                   |
 | `--state-dir`    | `WATCHER_STATE_DIR`    | `~/.local/state/instructions-watcher` | where `notified.json` and the lock live; use one folder per watched file           |
 | `--hc`           | `WATCHER_HC`           | `hc`                                  | the `hc` command; give the full path under launchd                                 |
 | `--poll`         | `WATCHER_POLL`         | 5                                     | seconds between checks                                                             |
-| `--settle`       | `WATCHER_SETTLE`       | 5                                     | seconds the file must be unchanged before it is read; use 30 for a file that syncs |
-| `--retry`        | `WATCHER_RETRY`        | 60                                    | seconds to wait after a failed send, or while the agent works                      |
+| `--settle`       | `WATCHER_SETTLE`       | 5                                     | seconds the file must be unchanged before it is read                               |
+| `--delay`        | `WATCHER_DELAY`        | 30                                    | seconds between seeing a new open entry and sending, so the file can sync          |
+| `--retry`        | `WATCHER_RETRY`        | 60                                    | seconds to wait after a failed send                                                |
 | `--dry-run`      | `WATCHER_DRY_RUN=1`    | off                                   | log what it would send, and send nothing                                           |
 | `--once`         |                        | off                                   | run one check and exit                                                             |
 
 With `--find`, the send goes ahead only when the command prints exactly one
 match. No match, or more than one, means no send and a retry later.
 
-Try it first with `--dry-run --once`:
+Try it first with `--dry-run --once`. `--delay 0` lets the one check reach the
+send step, so it prints what it would send:
 
 ```sh
-python3 instructions_watcher.py --dry-run --once \
-  --instructions ~/notes/Instructions.md --progress ~/notes/Progress.md \
+python3 instructions_watcher.py --dry-run --once --delay 0 \
+  --instructions ~/notes/Instructions.md \
   --target server/t2 --wake-line "Read Instructions.md and start the open entry."
 ```
 
@@ -103,16 +101,12 @@ full path to `python3` and to `hc`.
   <dict>
     <key>WATCHER_INSTRUCTIONS</key>
     <string>/Users/you/notes/Instructions.md</string>
-    <key>WATCHER_PROGRESS</key>
-    <string>/Users/you/notes/Progress.md</string>
     <key>WATCHER_TARGET</key>
     <string>server/t2</string>
     <key>WATCHER_WAKE_LINE</key>
     <string>Read Instructions.md and start the open entry.</string>
     <key>WATCHER_HC</key>
     <string>/Users/you/.local/bin/hc</string>
-    <key>WATCHER_SETTLE</key>
-    <string>30</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>
@@ -133,7 +127,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.example.instructions
 ```
 
 The log gets one line each time the decision changes, such as
-`open=[3] notified=[3] new=[3] -> sent to server/t2`.
+`open=[3] notified=[] new=[3] -> sent to server/t2`.
 
 ## Stop It
 

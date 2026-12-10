@@ -70,10 +70,11 @@ Each setting is an argument or an environment variable.
 With `--find`, the send goes ahead only when the command prints exactly one
 match. No match, or more than one, means no send and a retry later.
 
-Try it first with `--dry-run --once`:
+Try it first with `--dry-run --once`. `--delay 0` lets the one check reach the
+send step, so it prints what it would send:
 
 ```sh
-python3 instructions_watcher.py --dry-run --once \
+python3 instructions_watcher.py --dry-run --once --delay 0 \
   --instructions ~/notes/Instructions.md \
   --target server/t2 --wake-line "Read Instructions.md and start the open entry."
 ```

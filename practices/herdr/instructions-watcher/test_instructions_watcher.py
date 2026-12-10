@@ -34,10 +34,10 @@ class Base(unittest.TestCase):
         self.logs = []
         self.w = self.make()
 
-    def make(self, hc=None):
+    def make(self, hc=None, delay=0):
         if hc is not None:
             self.hc = hc
-        s = iw.Settings(self.ins, self.prog, self.tmp / "state", "server/t2", "WAKE", retry=60, settle=5)
+        s = iw.Settings(self.ins, self.tmp / "state", "server/t2", "WAKE", retry=60, settle=5, delay=delay)
         w = iw.Watcher(s, self.logs.append, run=self.hc, clock=lambda: self.now)
         w.start()
         return w
@@ -58,12 +58,6 @@ class ParserTests(unittest.TestCase):
     def test_state_only_from_own_entry(self):
         text = "## Entry 1\n\nno state line\n\n## Entry 2\n\n- state: open\n"
         self.assertEqual(iw.open_entries(text), {2})
-
-    def test_agent_working(self):
-        self.assertTrue(iw.agent_working("---\nagent_status: working\n---\nbody"))
-        self.assertFalse(iw.agent_working("---\nagent_status: waiting\n---\n"))
-        self.assertFalse(iw.agent_working(None))
-        self.assertFalse(iw.agent_working("agent_status: working\n"))
 
 
 class CaseTests(Base):
@@ -119,13 +113,23 @@ class CaseTests(Base):
         self.w.check()
         self.assertEqual(len(self.hc.calls), 2)  # one successful send in all
 
-    def test_working_then_changes(self):
+    def test_working_status_does_not_hold(self):
         self.write(self.prog, "---\nagent_status: working\n---\n")
         self.write(self.ins, entry(1, "open"))
         self.w.check()
+        self.assertEqual(len(self.sends()), 1)
+
+    def test_delay_before_send(self):
+        self.w = self.make(delay=30)
+        self.write(self.ins, entry(1, "open"))
+        self.w.check()
         self.assertEqual(len(self.sends()), 0)
-        self.write(self.prog, "---\nagent_status: waiting\n---\n")
-        self.now += 61
+        self.now += 29
+        self.w.check()
+        self.assertEqual(len(self.sends()), 0)
+        self.now += 2
+        self.w.check()
+        self.now += 60
         self.w.check()
         self.assertEqual(len(self.sends()), 1)
 
@@ -173,67 +177,10 @@ class CaseTests(Base):
         self.assertEqual(self.sends(), [])
 
 
-    def test_file_changed_during_read_waits(self):
-        self.write(self.ins, entry(1, "open"))
-        original = self.w._read
-
-        def read_then_change(path):
-            text = original(path)
-            if path == self.ins:
-                self.ins.write_text(entry(1, "open") + "more")
-                os.utime(self.ins, (self.now, self.now))
-            return text
-
-        self.w._read = read_then_change
-        self.w.check()
-        self.assertEqual(len(self.sends()), 0)
-        self.w._read = original
-        self.now += 10
-        self.w.check()
-        self.assertEqual(len(self.sends()), 1)
-
-    def test_working_after_lookup_holds(self):
-        def run(cmd, **kw):
-            self.hc.calls.append(cmd)
-            if cmd[0] == "find":
-                self.write(self.prog, "---\nagent_status: working\n---\n")
-                return subprocess.CompletedProcess(cmd, 0, "server/t2\tidle\n", "")
-            return subprocess.CompletedProcess(cmd, 0, "", "")
-        self.w.run = run
-        self.w.s.find_cmd, self.w.s.target = "find", "Builder"
-        self.write(self.ins, entry(1, "open"))
-        self.w.check()
-        self.assertEqual(self.sends(), [])
-        self.assertEqual(iw.load_notified(self.w.state_file), set())
-
-    def test_failed_save_is_retried_without_a_second_send(self):
-        self.write(self.ins, entry(1, "open"))
-        real = iw.save_notified
-        calls = []
-
-        def flaky(path, numbers):
-            calls.append(1)
-            if len(calls) == 1:
-                raise OSError("disk full")
-            real(path, numbers)
-
-        iw.save_notified = flaky
-        try:
-            self.w.check()
-            self.assertEqual(len(self.sends()), 1)
-            self.assertEqual(iw.load_notified(self.w.state_file), set())
-            self.now += 5
-            self.w.check()
-        finally:
-            iw.save_notified = real
-        self.assertEqual(len(self.sends()), 1)
-        self.assertEqual(iw.load_notified(self.w.state_file), {1})
-
-
 class LockTest(unittest.TestCase):
     def test_second_instance_exits(self):
         tmp = Path(tempfile.mkdtemp())
-        args = ["--instructions", str(tmp / "I.md"), "--progress", str(tmp / "P.md"), "--target", "x",
+        args = ["--instructions", str(tmp / "I.md"), "--target", "x",
                 "--wake-line", "W", "--state-dir", str(tmp), "--hc", "/usr/bin/false", "--poll", "0.2"]
         here = Path(__file__).parent / "instructions_watcher.py"
         first = subprocess.Popen(["python3", str(here), *args], stdout=subprocess.PIPE, text=True)

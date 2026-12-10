@@ -88,6 +88,9 @@ any of the above further than it goes.
 - **[Engineering with agents](practices/engineering/README.md)**: get
   dependable software from an agent through specifications, mechanical checks
   and short sessions, with no reliance on the agent's own word.
+- **[Software factory](practices/factory/README.md)**: run that method as one
+  pipeline from exploration to measured value, with agents doing the code
+  work and people approving risk and signing releases.
 - **[Skills](plugins/README.md)**: reusable workflows for common tasks.
 - **[Repo guards](scripts/README.md)**: a pre-commit hook that keeps client
   names, ticket keys and internal system names out of a public repo written

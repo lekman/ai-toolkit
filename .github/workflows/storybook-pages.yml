@@ -3,6 +3,9 @@ name: Day report Storybook
 # Publishes the Storybook of the commander plugin's day report to GitHub
 # Pages. Every client, person and figure in it is made up, which
 # packages/day-report-storybook/tests/sources.test.ts holds the sources to.
+#
+# The same site serves the software factory page under factory/. The page
+# reads factory.json from its own folder, so both files are copied there.
 
 on:
   push:
@@ -10,6 +13,7 @@ on:
     paths:
       - packages/day-report-storybook/**
       - plugins/commander/scripts/day/**
+      - practices/factory/**
       - .github/workflows/storybook-pages.yml
   workflow_dispatch:
 
@@ -44,6 +48,12 @@ jobs:
       - name: Build
         working-directory: packages/day-report-storybook
         run: bun run build
+
+      - name: Add the software factory page
+        run: |
+          mkdir -p packages/day-report-storybook/storybook-static/factory
+          cp practices/factory/index.html practices/factory/factory.json \
+            packages/day-report-storybook/storybook-static/factory/
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

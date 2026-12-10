@@ -358,7 +358,7 @@
         "An AI reviewer from another model family reads the change.",
         "Two review rounds at most, then a person looks."
       ],
-      "out": "A verified task with its evidence.",
+      "out": "A verified task with its task evidence. Release evidence comes from stage 7.",
       "measure": "First pass rate. Review rounds. Defects found later.",
       "handoff": "verified",
       "automation": [
@@ -499,7 +499,7 @@
         {
           "kind": "script",
           "name": "Traceability check",
-          "checks": "Every criterion maps to a named test that passed against the increment that ships",
+          "checks": "Every criterion maps to a named test that passed against the build recorded in stage 6",
           "status": "build",
           "source": ""
         },
@@ -532,7 +532,7 @@
       "does": [
         "A named person approves on the card.",
         "The stack merges to main.",
-        "The release ships the parts recorded in stage 6. Nothing is rebuilt.",
+        "The release ships the exact build recorded in stage 6. Nothing is rebuilt.",
         "Quality and release owners agree the release.",
         "Records are updated."
       ],
@@ -687,7 +687,8 @@
         {
           "title": "What counts as evidence",
           "items": [
-            "A test counts only when a run against the exact parts that ship names it and it passed. Before the merge, those are the parts recorded in stage 6. After it, they are the merged commit.",
+            "Release evidence is a run against the build recorded in stage 6 that names the test and shows it passed. It stays tied to that build's identity even if main moves before the merge. If the build changes, it is qualified again.",
+            "The CI tests in stage 5 are task evidence only. They do not count toward the sign-off in stage 8.",
             "Reading the merged text is accepted for tooling and documentation, not for code behaviour.",
             "AI review is a filter. Its output varies between runs, so it is not qualification evidence.",
             "A test written after the code must be shown to fail when the behaviour is broken."

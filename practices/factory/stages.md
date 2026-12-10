@@ -242,7 +242,7 @@ The pull request.
 
 ### Out
 
-A verified task with its evidence.
+A verified task with its task evidence. Release evidence comes from stage 7.
 
 ### Measured By
 
@@ -324,13 +324,13 @@ IU journeys passed. PQ limits met. Requirements with evidence.
 
 ### Automation
 
-| Name                      | Kind                                               | Status   | What it checks                                                                     |
-| ------------------------- | -------------------------------------------------- | -------- | ---------------------------------------------------------------------------------- |
-| Intended use journeys     | [CI job](automation.md#ci-job)                     | To build | One browser journey per user flow, run against the sandbox.                        |
-| PQ run                    | [CI job](automation.md#ci-job)                     | To build | Measured performance against each numeric limit.                                   |
-| Traceability check        | [Script or hook](automation.md#script-or-hook)     | To build | Every criterion maps to a named test that passed against the increment that ships. |
-| Test management connector | [MCP or connector](automation.md#mcp-or-connector) | To build | Each run is imported as its own execution.                                         |
-| Evidence card generator   | [Script or hook](automation.md#script-or-hook)     | To build | Built from CI output, never by the agent that wrote the change.                    |
+| Name                      | Kind                                               | Status   | What it checks                                                                          |
+| ------------------------- | -------------------------------------------------- | -------- | --------------------------------------------------------------------------------------- |
+| Intended use journeys     | [CI job](automation.md#ci-job)                     | To build | One browser journey per user flow, run against the sandbox.                             |
+| PQ run                    | [CI job](automation.md#ci-job)                     | To build | Measured performance against each numeric limit.                                        |
+| Traceability check        | [Script or hook](automation.md#script-or-hook)     | To build | Every criterion maps to a named test that passed against the build recorded in stage 6. |
+| Test management connector | [MCP or connector](automation.md#mcp-or-connector) | To build | Each run is imported as its own execution.                                              |
+| Evidence card generator   | [Script or hook](automation.md#script-or-hook)     | To build | Built from CI output, never by the agent that wrote the change.                         |
 
 ## 8. Approve and release
 
@@ -348,7 +348,7 @@ The evidence card: what changed, risk class, each check with its result, what wa
 
 - A named person approves on the card.
 - The stack merges to main.
-- The release ships the parts recorded in stage 6. Nothing is rebuilt.
+- The release ships the exact build recorded in stage 6. Nothing is rebuilt.
 - Quality and release owners agree the release.
 - Records are updated.
 

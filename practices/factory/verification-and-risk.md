@@ -53,9 +53,12 @@ person for a change, that holds whatever the risk class says.
 
 ### What Counts as Evidence
 
-- A test counts only when a run against the exact parts that ship names
-  it and it passed. Before the merge, those are the parts recorded in
-  stage 6. After it, they are the merged commit.
+- Release evidence is a run against the build recorded in stage 6 that
+  names the test and shows it passed. It stays tied to that build's
+  identity even if main moves before the merge. If the build changes, it is
+  qualified again.
+- The CI tests in stage 5 are task evidence only. They do not count toward
+  the sign-off in stage 8.
 - Reading the merged text is accepted for tooling and documentation. It is
   not accepted for code behaviour.
 - AI review is a filter. Its output varies between runs, so it is not
@@ -70,9 +73,11 @@ qualifies it in stage 7, before the stack merges in stage 8. A person then
 signs on evidence from a running system.
 [Merge, Release and Ship](../engineering/merge-release-ship.md) tests after
 the release instead, and forbids a release that is rebuilt for production.
-The factory keeps that rule. Stage 6 records the image digest, and the
-release in stage 8 ships the parts recorded there. Nothing is rebuilt
-between the sandbox and production.
+The factory keeps that rule. Stage 6 records the build by its image
+digest, and the release in stage 8 ships that exact build. Nothing is
+rebuilt between the sandbox and production. When main moves before the
+merge, the evidence still names the recorded build, and a change to that
+build means qualifying it again.
 
 ## Risk
 

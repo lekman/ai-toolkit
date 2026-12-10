@@ -342,6 +342,11 @@ where to look. Every form of an exported function fails: a declaration, an
 holds an arrow function or a function expression. Type arguments, a bare
 parameter such as `x => x` and a return type do not hide one.
 
+Biome's recommended rule
+[`noStaticOnlyClass`](https://biomejs.dev/linter/rules/no-static-only-class)
+warns on a class with only static members, which is the shape this rule asks
+for. So the `architecture` config turns it off for the same files.
+
 ### `barrel-only-reexports`
 
 **Fix.** Move the code into a file named for what it does, and re-export it

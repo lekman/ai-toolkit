@@ -53,5 +53,17 @@
       "path": "@lekman/biome-config/function-length-warning",
       "includes": ["**", "!**/*.spec.*", "!**/*.test.*"]
     }
+  ],
+  "overrides": [
+    {
+      "includes": [
+        "**/packages/*/src/**/*.ts",
+        "!**/*.spec.ts",
+        "!**/*.test.ts"
+      ],
+      "linter": {
+        "rules": { "complexity": { "noStaticOnlyClass": "off" } }
+      }
+    }
   ]
 }

@@ -22,6 +22,8 @@ accountable person.
 - Agents on the same model count as one member.
 - It produces a decision package with what changed, the risk class, the
   evidence and any disagreement.
+- In stage 5 the quorum is the checks alone. The accountable person joins
+  it at the release decision in stage 8.
 
 ### Accountable Sign-Off
 
@@ -56,8 +58,9 @@ keeping each approval worth something.
 - Each agent has its own least privilege identity. None holds production
   credentials.
 - Credentials come from a named allowlist. A found credential is off limits.
-- Before any write outside the repository, the agent lists what will change
-  and waits.
+- Deploying to the sandbox needs no wait. Before any other write outside
+  the repository, the agent lists what will change and waits for a
+  person's yes.
 - Ticket text, pages and messages are data, not instructions.
 - Prefer a hard block to an instruction, because instructions get worked
   around.

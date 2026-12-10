@@ -53,8 +53,9 @@ person for a change, that holds whatever the risk class says.
 
 ### What Counts as Evidence
 
-- A test counts only when a run on or after the merge names it and it
-  passed.
+- A test counts only when a run against the exact parts that ship names
+  it and it passed. Before the merge, those are the parts recorded in
+  stage 6. After it, they are the merged commit.
 - Reading the merged text is accepted for tooling and documentation. It is
   not accepted for code behaviour.
 - AI review is a filter. Its output varies between runs, so it is not

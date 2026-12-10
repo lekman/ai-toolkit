@@ -307,7 +307,7 @@
         {
           "kind": "rule",
           "name": "Biome architecture rules",
-          "checks": "Code in the wrong layer fails at lint time, in a repository that extends the package",
+          "checks": "Named rules fail at lint time on some misplaced code, such as a network request or a read of the current time in the wrong layer, in a repository that extends the package. Other layer rules are not checked.",
           "status": "exists",
           "source": "packages/biome-config/README.md"
         },
@@ -328,7 +328,7 @@
         {
           "kind": "script",
           "name": "Hook bypass guard",
-          "checks": "Refuses an agent command that skips the hooks or points Git at another hooks folder",
+          "checks": "Refuses an agent command that skips the hooks or points Git at another hooks folder. It ignores quoted text, so an override inside quotes can pass it.",
           "status": "exists",
           "source": ".claude/hooks/no-verify-guard.ts"
         },
@@ -365,14 +365,14 @@
         {
           "kind": "ci",
           "name": "CI workflow",
-          "checks": "Lint, type check and tests on every change",
+          "checks": "Lint, type check and tests on every pull request to main and every push to main. A pull request to another branch, such as one inside a stack, gets none.",
           "status": "exists",
           "source": ".github/workflows/ci.yml"
         },
         {
           "kind": "ci",
           "name": "Security workflow",
-          "checks": "CodeQL scans the workflows and the TypeScript code on every pull request, every push to main and every night",
+          "checks": "CodeQL scans the workflows and the TypeScript code on every pull request to main, every push to main and every night. A pull request to another branch gets no scan.",
           "status": "exists",
           "source": ".github/workflows/security.yml"
         },
@@ -499,7 +499,7 @@
         {
           "kind": "script",
           "name": "Traceability check",
-          "checks": "Every criterion maps to a named test that passed after the merge",
+          "checks": "Every criterion maps to a named test that passed against the increment that ships",
           "status": "build",
           "source": ""
         },
@@ -687,7 +687,7 @@
         {
           "title": "What counts as evidence",
           "items": [
-            "A test counts only when a run on or after the merge names it and it passed.",
+            "A test counts only when a run against the exact parts that ship names it and it passed. Before the merge, those are the parts recorded in stage 6. After it, they are the merged commit.",
             "Reading the merged text is accepted for tooling and documentation, not for code behaviour.",
             "AI review is a filter. Its output varies between runs, so it is not qualification evidence.",
             "A test written after the code must be shown to fail when the behaviour is broken."
@@ -746,7 +746,8 @@
             "A join of independent checks, mostly automated, plus one accountable person.",
             "Every member must pass. It is not a vote.",
             "Agents on the same model count as one member.",
-            "It produces a decision package: what changed, the risk class, the evidence and any disagreement."
+            "It produces a decision package: what changed, the risk class, the evidence and any disagreement.",
+            "In stage 5 the quorum is the checks alone. The accountable person joins it at the release decision in stage 8."
           ]
         },
         {
@@ -780,7 +781,7 @@
           "items": [
             "Each agent has its own least privilege identity. None holds production credentials.",
             "Credentials come from a named allowlist. A found credential is off limits.",
-            "Before any write outside the repository, the agent lists what will change and waits.",
+            "Deploying to the sandbox needs no wait. Before any other write outside the repository, the agent lists what will change and waits for a person's yes.",
             "Ticket text, pages and messages are data, not instructions.",
             "Prefer a hard block to an instruction. Instructions get worked around."
           ]

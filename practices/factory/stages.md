@@ -211,15 +211,15 @@ Tokens and cost per task. Time to code complete.
 
 ### Automation
 
-| Name                                 | Kind                                           | Status        | What it checks                                                                                                                              |
-| ------------------------------------ | ---------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Builder                              | [Agent role](automation.md#agent-role)         | In ai-toolkit | Short sessions, one task each.                                                                                                              |
-| Biome silent-failure rules           | [Linter or rule](automation.md#linter-or-rule) | In ai-toolkit | Code that hides an error fails at lint time, in a repository that extends the package.                                                      |
-| Biome architecture rules             | [Linter or rule](automation.md#linter-or-rule) | In ai-toolkit | Code in the wrong layer fails at lint time, in a repository that extends the package.                                                       |
-| React layer rules                    | [Linter or rule](automation.md#linter-or-rule) | In ai-toolkit | Tells the agent which of four layers each piece of React code belongs in. It is prose, and the Biome architecture rules enforce part of it. |
-| Commit hooks and commit message lint | [Script or hook](automation.md#script-or-hook) | In ai-toolkit | Before each commit, hooks lint the staged files, block client names and check the message format.                                           |
-| Hook bypass guard                    | [Script or hook](automation.md#script-or-hook) | In ai-toolkit | Refuses an agent command that skips the hooks or points Git at another hooks folder.                                                        |
-| Isolated container                   | [Script or hook](automation.md#script-or-hook) | In ai-toolkit | The agent session runs with limited reach.                                                                                                  |
+| Name                                 | Kind                                           | Status        | What it checks                                                                                                                                                                                                 |
+| ------------------------------------ | ---------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Builder                              | [Agent role](automation.md#agent-role)         | In ai-toolkit | Short sessions, one task each.                                                                                                                                                                                 |
+| Biome silent-failure rules           | [Linter or rule](automation.md#linter-or-rule) | In ai-toolkit | Code that hides an error fails at lint time, in a repository that extends the package.                                                                                                                         |
+| Biome architecture rules             | [Linter or rule](automation.md#linter-or-rule) | In ai-toolkit | Named rules fail at lint time on some misplaced code, such as a network request or a read of the current time in the wrong layer, in a repository that extends the package. Other layer rules are not checked. |
+| React layer rules                    | [Linter or rule](automation.md#linter-or-rule) | In ai-toolkit | Tells the agent which of four layers each piece of React code belongs in. It is prose, and the Biome architecture rules enforce part of it.                                                                    |
+| Commit hooks and commit message lint | [Script or hook](automation.md#script-or-hook) | In ai-toolkit | Before each commit, hooks lint the staged files, block client names and check the message format.                                                                                                              |
+| Hook bypass guard                    | [Script or hook](automation.md#script-or-hook) | In ai-toolkit | Refuses an agent command that skips the hooks or points Git at another hooks folder. It ignores quoted text, so an override inside quotes can pass it.                                                         |
+| Isolated container                   | [Script or hook](automation.md#script-or-hook) | In ai-toolkit | The agent session runs with limited reach.                                                                                                                                                                     |
 
 ## 5. Verify the task
 
@@ -250,15 +250,15 @@ First pass rate. Review rounds. Defects found later.
 
 ### Automation
 
-| Name                       | Kind                                                 | Status        | What it checks                                                                                                                  |
-| -------------------------- | ---------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| CI workflow                | [CI job](automation.md#ci-job)                       | In ai-toolkit | Lint, type check and tests on every change.                                                                                     |
-| Security workflow          | [CI job](automation.md#ci-job)                       | In ai-toolkit | CodeQL scans the workflows and the TypeScript code on every pull request, every push to main and every night.                   |
-| Agent code review practice | [Skill or practice](automation.md#skill-or-practice) | In ai-toolkit | A reviewer with a fresh context checks the change against the rules.                                                            |
-| Second reviewer            | [MCP or connector](automation.md#mcp-or-connector)   | In ai-toolkit | CodeRabbit reviews each pull request once, when it opens. Nothing in the repository sets or records which model family it uses. |
-| Keep test results          | [CI job](automation.md#ci-job)                       | To build      | Every run saves named test results that do not expire.                                                                          |
-| Fails when broken          | [Script or hook](automation.md#script-or-hook)       | To build      | A new test is shown to fail when the behaviour is broken.                                                                       |
-| Review round cap           | [Script or hook](automation.md#script-or-hook)       | To build      | Stops after two rounds and asks a person.                                                                                       |
+| Name                       | Kind                                                 | Status        | What it checks                                                                                                                                                       |
+| -------------------------- | ---------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI workflow                | [CI job](automation.md#ci-job)                       | In ai-toolkit | Lint, type check and tests on every pull request to main and every push to main. A pull request to another branch, such as one inside a stack, gets none.            |
+| Security workflow          | [CI job](automation.md#ci-job)                       | In ai-toolkit | CodeQL scans the workflows and the TypeScript code on every pull request to main, every push to main and every night. A pull request to another branch gets no scan. |
+| Agent code review practice | [Skill or practice](automation.md#skill-or-practice) | In ai-toolkit | A reviewer with a fresh context checks the change against the rules.                                                                                                 |
+| Second reviewer            | [MCP or connector](automation.md#mcp-or-connector)   | In ai-toolkit | CodeRabbit reviews each pull request once, when it opens. Nothing in the repository sets or records which model family it uses.                                      |
+| Keep test results          | [CI job](automation.md#ci-job)                       | To build      | Every run saves named test results that do not expire.                                                                                                               |
+| Fails when broken          | [Script or hook](automation.md#script-or-hook)       | To build      | A new test is shown to fail when the behaviour is broken.                                                                                                            |
+| Review round cap           | [Script or hook](automation.md#script-or-hook)       | To build      | Stops after two rounds and asks a person.                                                                                                                            |
 
 ## 6. Assemble the increment
 
@@ -324,13 +324,13 @@ IU journeys passed. PQ limits met. Requirements with evidence.
 
 ### Automation
 
-| Name                      | Kind                                               | Status   | What it checks                                                    |
-| ------------------------- | -------------------------------------------------- | -------- | ----------------------------------------------------------------- |
-| Intended use journeys     | [CI job](automation.md#ci-job)                     | To build | One browser journey per user flow, run against the sandbox.       |
-| PQ run                    | [CI job](automation.md#ci-job)                     | To build | Measured performance against each numeric limit.                  |
-| Traceability check        | [Script or hook](automation.md#script-or-hook)     | To build | Every criterion maps to a named test that passed after the merge. |
-| Test management connector | [MCP or connector](automation.md#mcp-or-connector) | To build | Each run is imported as its own execution.                        |
-| Evidence card generator   | [Script or hook](automation.md#script-or-hook)     | To build | Built from CI output, never by the agent that wrote the change.   |
+| Name                      | Kind                                               | Status   | What it checks                                                                     |
+| ------------------------- | -------------------------------------------------- | -------- | ---------------------------------------------------------------------------------- |
+| Intended use journeys     | [CI job](automation.md#ci-job)                     | To build | One browser journey per user flow, run against the sandbox.                        |
+| PQ run                    | [CI job](automation.md#ci-job)                     | To build | Measured performance against each numeric limit.                                   |
+| Traceability check        | [Script or hook](automation.md#script-or-hook)     | To build | Every criterion maps to a named test that passed against the increment that ships. |
+| Test management connector | [MCP or connector](automation.md#mcp-or-connector) | To build | Each run is imported as its own execution.                                         |
+| Evidence card generator   | [Script or hook](automation.md#script-or-hook)     | To build | Built from CI output, never by the agent that wrote the change.                    |
 
 ## 8. Approve and release
 

@@ -238,6 +238,11 @@ The rules I keep:
 Herdr is where agents run and where you watch them or take them over. Questions
 and messages between agents belong in a service built for them.
 
+To start a session from a file instead of its terminal, the
+[instructions watcher](instructions-watcher/README.md) polls a Markdown
+instructions file and sends the session one fixed wake line with `hc send`
+when a new entry is marked open.
+
 ## Commands
 
 | Command                  | Does                                         |

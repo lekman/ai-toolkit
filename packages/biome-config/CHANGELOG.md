@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/lekman/ai-toolkit/compare/biome-config@v0.2.1...biome-config@v0.2.2) (2026-12-10)
+
+
+### Fixes
+
+* **biome-config:** let static classes pass Biome's noStaticOnlyClass ([#241](https://github.com/lekman/ai-toolkit/issues/241)) ([f3f17b0](https://github.com/lekman/ai-toolkit/commit/f3f17b07c9c716d0b7c2b931efbeee7a61644244))
+
 ## [0.2.1](https://github.com/lekman/ai-toolkit/compare/biome-config@v0.2.0...biome-config@v0.2.1) (2026-12-08)
 
 

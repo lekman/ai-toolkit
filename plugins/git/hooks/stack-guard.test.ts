@@ -1,7 +1,13 @@
 // Runs stack-guard.sh against a throwaway repository and a fake `gh` that
 // answers from files, so each case sets the open pull requests it needs.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -167,11 +173,53 @@ test("blocks when this branch's changes cannot be read", () => {
   expect(result.said).toContain("could not be read");
 });
 
-test("STACK_OK=1 lets an overlap through", () => {
+test("STACK_OK=1 no longer lets an overlap through", () => {
   openPullRequests([{ number: 7, head: "docs/readme", files: ["b.txt"] }]);
   git("checkout", "-q", "-b", "feat/a");
   commit("b.txt", "b");
-  expect(guard("STACK_OK=1 gh pr create --title x").code).toBe(0);
+  const result = guard("STACK_OK=1 gh pr create --title x");
+  expect(result.code).toBe(2);
+  expect(result.said).not.toContain("STACK_OK");
+  expect(result.said).toContain("take that edit out");
+});
+
+test("passes when every shared file is on the harmless list", () => {
+  openPullRequests([
+    {
+      number: 7,
+      head: "docs/readme",
+      files: ["CHANGELOG.md", "bun.lock", "packages/x/package-lock.json"],
+    },
+  ]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("CHANGELOG.md", "changelog");
+  commit("bun.lock", "lock");
+  mkdirSync(join(work, "packages/x"), { recursive: true });
+  commit("packages/x/package-lock.json", "nested lock");
+  commit("b.txt", "b");
+  expect(guard("gh pr create --title x").code).toBe(0);
+});
+
+test("blocks when a harmless file is shared with one that is not", () => {
+  openPullRequests([
+    { number: 7, head: "docs/readme", files: ["bun.lock", "b.txt"] },
+  ]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("bun.lock", "lock");
+  commit("b.txt", "b");
+  const result = guard("gh pr create --title x");
+  expect(result.code).toBe(2);
+  expect(result.said).toContain("1 of the same file(s)");
+});
+
+test("a harmless name only counts as the whole file name", () => {
+  openPullRequests([
+    { number: 7, head: "docs/readme", files: ["docs/CHANGELOG.md.bak"] },
+  ]);
+  git("checkout", "-q", "-b", "feat/a");
+  mkdirSync(join(work, "docs"), { recursive: true });
+  commit("docs/CHANGELOG.md.bak", "backup");
+  expect(guard("gh pr create --title x").code).toBe(2);
 });
 
 test("an explicit --base other than the default branch is already a stack", () => {
@@ -183,7 +231,7 @@ test("an explicit --base other than the default branch is already a stack", () =
 
 test("ignores gh pr create inside a quoted string", () => {
   openPullRequests([{ number: 7, head: "docs/readme", files: ["README.md"] }]);
-  const rule = `jq '.allow += ["Bash(STACK_OK=1 gh pr create:*)"]' settings.json`;
+  const rule = `jq '.allow += ["Bash(gh pr create:*)"]' settings.json`;
   expect(guard(rule).code).toBe(0);
   expect(guard('git commit -m "docs: how gh pr create is guarded"').code).toBe(
     0,

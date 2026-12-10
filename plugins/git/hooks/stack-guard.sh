@@ -15,14 +15,43 @@
 # default branch. When the branch's own changes cannot be read, it blocks as if
 # it overlapped, since a guess that it is independent is the costlier mistake.
 #
-# Prefixing the command with STACK_OK=1 lets an overlap through, for when the
-# shared file is harmless (a lockfile, a changelog).
+# A shared file on the harmless list below (a lockfile, a changelog) does not
+# count as an overlap, because two independent branches often both touch one.
+# There is no typed way past any other overlap: stack the branch, or take the
+# shared edit out of it.
 #
 # It fails open on purpose. No `gh`, no network, not a GitHub repo, unreadable
 # payload — every one of those exits 0. A guard that blocks pull requests when
 # it cannot reach GitHub is worse than no guard.
 
 set -uo pipefail
+
+# Files that two independent branches often both change. A shared file whose
+# name (the last part of its path) is in this list does not make the branch
+# depend on the other pull request. Keep the list short: every name here is an
+# overlap the guard no longer sees.
+harmless=(
+  CHANGELOG.md
+  bun.lock
+  bun.lockb
+  package-lock.json
+  npm-shrinkwrap.json
+  yarn.lock
+  pnpm-lock.yaml
+)
+
+# Prints the lines of stdin whose file name is not in the harmless list.
+not_harmless() {
+  local path name h
+  while IFS= read -r path; do
+    [ -z "$path" ] && continue
+    name="${path##*/}"
+    for h in "${harmless[@]}"; do
+      [ "$name" = "$h" ] && continue 2
+    done
+    printf '%s\n' "$path"
+  done
+}
 
 payload="$(cat)"
 command="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null)"
@@ -40,11 +69,6 @@ pr_create='(^|[^[:alnum:]_-])gh([[:space:]]+-[^[:space:]]+)*[[:space:]]+pr[[:spa
 # extension and never reaches this, so stacking is never blocked by the guard
 # that asks for it.
 printf '%s' "$bare" | grep -Eq "$pr_create" || exit 0
-
-# The typed escape. Read from the command text rather than the environment:
-# the hook is a separate process and never sees a variable the agent exported
-# for `gh` alone.
-printf '%s' "$bare" | grep -Eq '(^|[[:space:]])STACK_OK=1' && exit 0
 
 # The hook runs in the session's folder, but the command may `cd` elsewhere
 # first, often into another repository. Follow every `cd` before `gh pr create`,
@@ -115,7 +139,7 @@ while IFS=$'\t' read -r number head oid; do
     if [ -z "$theirs" ]; then
       why="its files could not be read"
     else
-      shared="$(comm -12 <(printf '%s\n' "$mine") <(printf '%s\n' "$theirs") | grep -c .)"
+      shared="$(comm -12 <(printf '%s\n' "$mine") <(printf '%s\n' "$theirs") | not_harmless | grep -c .)"
       [ "${shared:-0}" -gt 0 ] && why="${shared} of the same file(s)"
     fi
   fi
@@ -161,8 +185,8 @@ top_head="$(printf '%s' "$open" | jq -r --argjson n "$top_number" '.[] | select(
   echo "  gh extension install github/gh-stack"
   echo "  Settings > General > Pull Requests > stacked pull requests"
   echo
-  echo "If the overlap is harmless — a lockfile, a changelog — re-run the same"
-  echo "command prefixed with STACK_OK=1."
+  echo "If this branch changes a shared file only in passing, take that edit out"
+  echo "of the branch: with no file in common, it is independent and passes."
 } >&2
 
 exit 2

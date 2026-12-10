@@ -128,20 +128,20 @@ Each line names one pull request this branch depends on and why: the
 number of files both change, "this branch is built on it", or that something
 could not be read. Open pull requests it does not depend on are left out.
 
-### The Escape
+### Harmless Files
 
 Sharing a file is not always a dependency. Two branches that each add a line
-to a lockfile or a changelog are still independent. Prefix the command to say
-so:
+to a lockfile or a changelog are still independent. A shared file whose name is
+on the harmless list at the top of
+[stack-guard.sh](hooks/stack-guard.sh) does not count: today that is
+`CHANGELOG.md` and the lockfiles of Bun, npm, Yarn and pnpm, in any folder.
+When every shared file is on the list, the pull request goes straight to the
+default branch.
 
-```bash
-STACK_OK=1 gh pr create --title "..." --body "..."
-```
-
-It is read from the command text, not the environment, because the hook is a
-separate process and never sees a variable exported for `gh` alone. That it has
-to be typed is the point: the default answer is "stack it", and overriding is a
-decision you make rather than a setting you forget.
+Any other overlap blocks, and there is no prefix or setting that lets it
+through. Stack the branch with `gh stack`, or, when the branch changes a shared
+file only in passing, take that edit out of the branch. With no file in common
+it is independent and passes.
 
 ### Prerequisites
 

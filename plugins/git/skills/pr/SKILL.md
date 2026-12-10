@@ -89,9 +89,9 @@ prefix. Write the body to a file rather than passing it inline; heredocs mangle
 backticks and emoji.
 
 The [stack guard](../../hooks/stack-guard.sh) runs on this command. If it blocks,
-you already have an open pull request against the default branch: follow its
-instructions and stack, or, only when this work is genuinely independent, re-run
-with the `STACK_OK=1` prefix it names.
+this branch depends on an open pull request against the default branch. Stack
+it with `gh stack` as the message shows, or take the shared edit out of the
+branch. Never bypass the guard.
 
 ## Step 4: Report
 

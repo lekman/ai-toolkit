@@ -28,9 +28,14 @@ export const pluginMarker =
  * node_modules, a biome.json that extends one config, and the fixture folders.
  * This is the layout `npm install` gives a consumer. Each fixture folder is
  * copied to the same path in the project, so the paths the configs scope by
- * stay the same.
+ * stay the same. The `recommended` preset keeps Biome's own recommended
+ * rules on, as a consumer's project does.
  */
-export function consumerProject(config: string, folders: string[]): string {
+export function consumerProject(
+  config: string,
+  folders: string[],
+  preset: "none" | "recommended" = "none",
+): string {
   const root = mkdtempSync(join(tmpdir(), "biome-config-"));
   const installed = join(root, "node_modules", "@lekman", "biome-config");
   const manifest = JSON.parse(
@@ -47,7 +52,7 @@ export function consumerProject(config: string, folders: string[]): string {
       assist: { enabled: false },
       extends: [`@lekman/biome-config/configs/${config}`],
       formatter: { enabled: false },
-      linter: { enabled: true, rules: { preset: "none" } },
+      linter: { enabled: true, rules: { preset } },
       root: true,
     }),
   );

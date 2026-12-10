@@ -54,3 +54,28 @@ describe("architecture config", () => {
     }
   });
 });
+
+// Biome's recommended rule noStaticOnlyClass warns on a class with only static
+// members, which is the shape logic-static-classes asks for. The architecture
+// config turns it off for the files that rule covers.
+describe("architecture config with Biome's recommended rules", () => {
+  const invoices = `${passes}/packages/acme/src/invoices.ts`;
+  const staticOnly = (root: string) =>
+    found(lint(root, passes)).filter((line) =>
+      line.endsWith(" lint/complexity/noStaticOnlyClass"),
+    );
+
+  test("Biome's recommended rules warn on the static class", () => {
+    const root = consumerProject("silent-failures", [passes], "recommended");
+    expect(staticOnly(root).some((line) => line.startsWith(invoices))).toBe(
+      true,
+    );
+  });
+
+  for (const config of ["architecture", "all"]) {
+    test(`${config} lets the static class pass`, () => {
+      const root = consumerProject(config, [passes], "recommended");
+      expect(staticOnly(root)).toEqual([]);
+    });
+  }
+});

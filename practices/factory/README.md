@@ -131,6 +131,9 @@ first and the pages after, because no check compares the two yet.
 screen for each stage, the full inventory with filters, and the reference
 pages. It reads the file with `fetch`, so open it through a web server, such
 as `python3 -m http.server` in this folder, and not straight from disk.
+The published copy is at
+[lekman.github.io/ai-toolkit/factory](https://lekman.github.io/ai-toolkit/factory/),
+beside the day report Storybook.
 
 Each automation has a kind and a status. A status of `exists` means the file
 at its `source` path was read on 10 December 2026, and its `checks` text says

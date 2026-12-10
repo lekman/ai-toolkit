@@ -155,6 +155,17 @@ machine runs.
 - [Third-Party Skills](engineering/third-party-skills.md): queue, read,
   isolate and evaluate a skill someone else wrote before installing it.
 
+## Software Factory
+
+Engineering with Agents sets the method for one change. A software factory
+runs it as one pipeline, from exploration to measured value, with agents
+doing the code work and people approving risk and signing releases.
+
+- [Software Factory](factory/README.md): ten stages from exploration to
+  measured value, the automation behind each stage and whether it exists
+  today, verification by risk class, and the governance and measures that
+  show whether the pipeline works.
+
 ## An Agent-Operated Notes Vault
 
 Where the working notes live and how an agent maintains them. Obsidian holds

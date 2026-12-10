@@ -13,7 +13,10 @@ Top level is flat and grouped by how each thing is consumed:
   workspace; `meetings/`: notes from meetings recorded and transcribed on
   your own machine; `context/`: keep each session's context window small;
   `engineering/`: specifications, mechanical checks, prototypes, short
-  sessions, agent code review and skill feedback for production work with agents; `observability/`: see what the agent does and get notified
+  sessions, agent code review and skill feedback for production work with agents; `factory/`:
+  run that method as one pipeline from exploration to measured value, and
+  list the automation behind each stage (runnable factory code goes in
+  `packages/`); `observability/`: see what the agent does and get notified
   (notifications now, progress and access visibility to come); `graphs/`:
   build a structural graph of a repository, and where to run the analysis
   given that it reads every file and fans out across the repo; and `herdr/`:

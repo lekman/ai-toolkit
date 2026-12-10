@@ -1,0 +1,829 @@
+{
+  "title": "Software factory",
+  "lead": [
+    "Fixed headcount, more validated work.",
+    "Agents do the code work.",
+    "People set the architecture, approve risk and sign releases."
+  ],
+  "seedNote": "Each automation marked \"In ai-toolkit\" was checked against the file at its source path on 10 December 2026, and its text says what that file does today. Entries marked \"To build\" are part of the design and do not exist yet.",
+  "kinds": {
+    "rule": "Linter or rule",
+    "script": "Script or hook",
+    "ci": "CI job",
+    "skill": "Skill or practice",
+    "mcp": "MCP or connector",
+    "rag": "RAG or knowledge",
+    "agent": "Agent role",
+    "human": "Human gate"
+  },
+  "statuses": {
+    "exists": "In ai-toolkit",
+    "build": "To build"
+  },
+  "stages": [
+    {
+      "id": "explore",
+      "no": "E",
+      "name": "Exploration",
+      "short": "Exploration",
+      "whoShort": "People, prototypes",
+      "who": "People, with throw-away prototypes",
+      "human": true,
+      "outside": true,
+      "one": "Agree what we are building before anyone builds it. This stage is unregulated, and nothing in it is released.",
+      "in": "A question, an idea or a problem with no agreed shape.",
+      "does": [
+        "The team iterates together on throw-away prototypes, such as Claude artifacts and simple HTML pages.",
+        "It aligns on the end goal first, then agrees requirements at business level.",
+        "A technical spike answers a feasibility question. Its code is thrown away too."
+      ],
+      "rules": [
+        "No real data, no production credentials, no live connections.",
+        "Nothing is released to a controlled environment.",
+        "Nothing is copied into a product repository. The factory rebuilds from the requirement."
+      ],
+      "out": "An exploration record: the agreed goal, who agreed, the prototype, what was rejected and why, and the value hypothesis with its measure. It ends in one decision: proceed, change direction or stop.",
+      "measure": "Whether the question was answered inside its time box. There are no test cases here.",
+      "handoff": "agreed goal",
+      "automation": [
+        {
+          "kind": "skill",
+          "name": "Prototypes practice",
+          "checks": "Prototypes are throw-away and answer one question",
+          "status": "exists",
+          "source": "practices/engineering/prototypes.md"
+        },
+        {
+          "kind": "skill",
+          "name": "Goals and specifications practice",
+          "checks": "The goal is written before the work starts",
+          "status": "exists",
+          "source": "practices/engineering/goals-and-specs.md"
+        },
+        {
+          "kind": "rule",
+          "name": "Privacy rules",
+          "checks": "Personal, health and financial data stay away from the agent and the model",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Exploration record template",
+          "checks": "Goal, who agreed, rejected options, value hypothesis and measure are all filled in",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "human",
+          "name": "Alignment group",
+          "checks": "Named people agree the goal. Dissent is recorded.",
+          "status": "build",
+          "source": ""
+        }
+      ]
+    },
+    {
+      "id": "intake",
+      "no": "1",
+      "name": "Intake",
+      "short": "Intake",
+      "whoShort": "Script, agent",
+      "who": "Script and agent",
+      "human": false,
+      "one": "Collect every requirement in one place.",
+      "in": "Tickets, documentation, procedures, existing tests and evidence.",
+      "does": [
+        "Reads everything, read only.",
+        "Writes one register row per requirement.",
+        "Sends back any ticket that states no need."
+      ],
+      "out": "A requirement in the register.",
+      "measure": "Share of tickets that pass the intake rule.",
+      "handoff": "requirement",
+      "automation": [
+        {
+          "kind": "mcp",
+          "name": "Issue tracker connector",
+          "checks": "Reads tickets and their links. Read only.",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "mcp",
+          "name": "Repository events",
+          "checks": "Polls GitHub for pull request, issue and alert changes and writes them to a local event log. It does not read deployments.",
+          "status": "exists",
+          "source": "packages/gh-events/README.md"
+        },
+        {
+          "kind": "rag",
+          "name": "Documentation retrieval",
+          "checks": "Searches an indexed notes vault and returns the matching notes. It does not follow a ticket's links.",
+          "status": "exists",
+          "source": "packages/rag/DESIGN.md"
+        },
+        {
+          "kind": "script",
+          "name": "Register builder",
+          "checks": "One row per requirement. Fills every field that can be read.",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "rule",
+          "name": "Intake rule",
+          "checks": "A ticket has testable criteria, an intended use statement and an impact answer",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "agent",
+          "name": "Intake agent",
+          "checks": "Classifies work type. Quotes the text behind each value.",
+          "status": "build",
+          "source": ""
+        }
+      ]
+    },
+    {
+      "id": "measurable",
+      "no": "2",
+      "name": "Make it measurable",
+      "short": "Make measurable",
+      "whoShort": "Agent, person",
+      "who": "Agent proposes, person approves",
+      "human": true,
+      "one": "Turn each requirement into something a test can decide.",
+      "in": "A requirement in plain words.",
+      "does": [
+        "Writes acceptance criteria as given, when, then.",
+        "Sets the PQ limit: a number, a unit and how it is measured.",
+        "Sets the value measure on the epic: measure, baseline, time window.",
+        "Classifies risk on two axes, regulatory and security."
+      ],
+      "out": "A measurable requirement with a risk class.",
+      "measure": "Share of requirements with testable criteria, a PQ limit where one is needed, and a value measure.",
+      "gate": "A person approves high risk rows and any row where two agents disagree.",
+      "handoff": "measurable",
+      "automation": [
+        {
+          "kind": "skill",
+          "name": "Criteria writer",
+          "checks": "Each criterion can be marked pass or fail",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "agent",
+          "name": "Risk classifier, run twice",
+          "checks": "Two independent runs score regulatory and security risk",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Disagreement detector",
+          "checks": "Rows where the two runs differ go to the review queue",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "rag",
+          "name": "Policy and procedure retrieval",
+          "checks": "Risk is scored against the organisation's own risk table",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Readiness check",
+          "checks": "No PQ limit and no value measure means not ready to build",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "human",
+          "name": "Risk approval",
+          "checks": "High risk rows, disagreements and drafted criteria",
+          "status": "build",
+          "source": ""
+        }
+      ]
+    },
+    {
+      "id": "split",
+      "no": "3",
+      "name": "Split into tasks",
+      "short": "Split into tasks",
+      "whoShort": "Orchestrator",
+      "who": "Workstream orchestrator",
+      "human": false,
+      "one": "Cut the requirement into chunks one agent can finish in one pass.",
+      "in": "A measurable requirement.",
+      "does": [
+        "One task, one pull request.",
+        "The task fits in one agent context: one module, few files.",
+        "The task has its own test cases, which fail before the change and pass after.",
+        "The task states its inputs and what it depends on.",
+        "The task can be verified and reverted on its own.",
+        "Tasks are ordered by dependency into a stack."
+      ],
+      "out": "Task cards. Each holds scope, test cases, dependencies and its measure.",
+      "measure": "Share of tasks finished without being split again. Tasks per requirement.",
+      "handoff": "task cards",
+      "automation": [
+        {
+          "kind": "skill",
+          "name": "Orchestrator and subagent practice",
+          "checks": "One orchestrator, one job per subagent",
+          "status": "exists",
+          "source": "practices/orchestrator-subagent.md"
+        },
+        {
+          "kind": "skill",
+          "name": "Planner plugin",
+          "checks": "Writes the acceptance criteria and a test plan before execution, and refuses to execute without them",
+          "status": "exists",
+          "source": "plugins/planner/README.md"
+        },
+        {
+          "kind": "agent",
+          "name": "Splitter",
+          "checks": "Produces task cards that meet the five rules",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Task card schema check",
+          "checks": "Scope, test cases, dependencies and measure are present",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Stack ordering",
+          "checks": "No cycles. One stack at a time in a busy module.",
+          "status": "build",
+          "source": ""
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "no": "4",
+      "name": "Build the task",
+      "short": "Build task",
+      "whoShort": "Task agent",
+      "who": "Task agent",
+      "human": false,
+      "parallel": true,
+      "one": "One agent, one task, one pull request.",
+      "in": "One task card.",
+      "does": [
+        "Writes the tests from the card first.",
+        "Writes code until they pass.",
+        "Opens a pull request in the stack."
+      ],
+      "out": "A pull request with its tests.",
+      "measure": "Tokens and cost per task. Time to code complete.",
+      "handoff": "pull request",
+      "automation": [
+        {
+          "kind": "agent",
+          "name": "Builder",
+          "checks": "Short sessions, one task each",
+          "status": "exists",
+          "source": "practices/engineering/sessions-and-subagents.md"
+        },
+        {
+          "kind": "rule",
+          "name": "Biome silent-failure rules",
+          "checks": "Code that hides an error fails at lint time, in a repository that extends the package",
+          "status": "exists",
+          "source": "packages/biome-config/README.md"
+        },
+        {
+          "kind": "rule",
+          "name": "Biome architecture rules",
+          "checks": "Named rules fail at lint time on some misplaced code, such as a network request or a read of the current time in the wrong layer, in a repository that extends the package. Other layer rules are not checked.",
+          "status": "exists",
+          "source": "packages/biome-config/README.md"
+        },
+        {
+          "kind": "rule",
+          "name": "React layer rules",
+          "checks": "Tells the agent which of four layers each piece of React code belongs in. It is prose, and the Biome architecture rules enforce part of it.",
+          "status": "exists",
+          "source": "rules/react-layers.md"
+        },
+        {
+          "kind": "script",
+          "name": "Commit hooks and commit message lint",
+          "checks": "Before each commit, hooks lint the staged files, block client names and check the message format",
+          "status": "exists",
+          "source": ".trunk/trunk.yaml"
+        },
+        {
+          "kind": "script",
+          "name": "Hook bypass guard",
+          "checks": "Refuses an agent command that skips the hooks or points Git at another hooks folder. It ignores quoted text, so an override inside quotes can pass it.",
+          "status": "exists",
+          "source": ".claude/hooks/no-verify-guard.ts"
+        },
+        {
+          "kind": "script",
+          "name": "Isolated container",
+          "checks": "The agent session runs with limited reach",
+          "status": "exists",
+          "source": "packages/claude-docker/README.md"
+        }
+      ]
+    },
+    {
+      "id": "verify-task",
+      "no": "5",
+      "name": "Verify the task",
+      "short": "Verify task",
+      "whoShort": "Quorum of checks",
+      "who": "Quorum of checks",
+      "human": false,
+      "parallel": true,
+      "one": "Prove the chunk does what its card says.",
+      "in": "The pull request.",
+      "does": [
+        "CI gates run: tests, lint, type checks, security scans.",
+        "OQ: the tests are traced to the requirement.",
+        "An AI reviewer from another model family reads the change.",
+        "Two review rounds at most, then a person looks."
+      ],
+      "out": "A verified task with its task evidence. Release evidence comes from stage 7.",
+      "measure": "First pass rate. Review rounds. Defects found later.",
+      "handoff": "verified",
+      "automation": [
+        {
+          "kind": "ci",
+          "name": "CI workflow",
+          "checks": "Lint, type check and tests on every pull request to main and every push to main. A pull request to another branch, such as one inside a stack, gets none.",
+          "status": "exists",
+          "source": ".github/workflows/ci.yml"
+        },
+        {
+          "kind": "ci",
+          "name": "Security workflow",
+          "checks": "CodeQL scans the workflows and the TypeScript code on every pull request to main, every push to main and every night. A pull request to another branch gets no scan.",
+          "status": "exists",
+          "source": ".github/workflows/security.yml"
+        },
+        {
+          "kind": "skill",
+          "name": "Agent code review practice",
+          "checks": "A reviewer with a fresh context checks the change against the rules",
+          "status": "exists",
+          "source": "practices/engineering/code-review/README.md"
+        },
+        {
+          "kind": "mcp",
+          "name": "Second reviewer",
+          "checks": "CodeRabbit reviews each pull request once, when it opens. Nothing in the repository sets or records which model family it uses.",
+          "status": "exists",
+          "source": ".coderabbit.yaml"
+        },
+        {
+          "kind": "ci",
+          "name": "Keep test results",
+          "checks": "Every run saves named test results that do not expire",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Fails when broken",
+          "checks": "A new test is shown to fail when the behaviour is broken",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Review round cap",
+          "checks": "Stops after two rounds and asks a person",
+          "status": "build",
+          "source": ""
+        }
+      ]
+    },
+    {
+      "id": "assemble",
+      "no": "6",
+      "name": "Assemble the increment",
+      "short": "Assemble",
+      "whoShort": "Orchestrator",
+      "who": "Orchestrator",
+      "human": false,
+      "one": "Put the pieces together and deploy them.",
+      "in": "Verified tasks, in dependency order.",
+      "does": [
+        "Assembles the stack.",
+        "Resolves conflicts between tasks.",
+        "Deploys to the sandbox.",
+        "Records the installation for IQ: versions, configuration, image digest."
+      ],
+      "out": "A product increment running in the sandbox.",
+      "measure": "Integration failures per increment. Time from last task verified to deployed.",
+      "handoff": "increment",
+      "automation": [
+        {
+          "kind": "agent",
+          "name": "Assembler",
+          "checks": "Combines verified tasks. Writes no feature code.",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "ci",
+          "name": "Delivery workflow",
+          "checks": "Builds and deploys the stack to the sandbox",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Installation record",
+          "checks": "Versions, configuration and image digest are written for each deployment",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Stack size limit",
+          "checks": "At most eight pull requests in a stack",
+          "status": "build",
+          "source": ""
+        }
+      ]
+    },
+    {
+      "id": "verify-increment",
+      "no": "7",
+      "name": "Verify the increment",
+      "short": "Verify increment",
+      "whoShort": "IU, PQ, traceability",
+      "who": "Orchestrator runs, checks decide",
+      "human": false,
+      "one": "Check the whole thing does the job it is for.",
+      "in": "The increment in the sandbox.",
+      "does": [
+        "IU: browser automation walks each user journey end to end.",
+        "PQ: measures performance against the limits set in stage 2.",
+        "Traceability: confirms every requirement has passing evidence."
+      ],
+      "out": "A validated increment and its evidence card.",
+      "measure": "IU journeys passed. PQ limits met. Requirements with evidence.",
+      "handoff": "evidence card",
+      "automation": [
+        {
+          "kind": "ci",
+          "name": "Intended use journeys",
+          "checks": "One browser journey per user flow, run against the sandbox",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "ci",
+          "name": "PQ run",
+          "checks": "Measured performance against each numeric limit",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Traceability check",
+          "checks": "Every criterion maps to a named test that passed against the build recorded in stage 6",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "mcp",
+          "name": "Test management connector",
+          "checks": "Each run is imported as its own execution",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Evidence card generator",
+          "checks": "Built from CI output, never by the agent that wrote the change",
+          "status": "build",
+          "source": ""
+        }
+      ]
+    },
+    {
+      "id": "release",
+      "no": "8",
+      "name": "Approve and release",
+      "short": "Approve, release",
+      "whoShort": "Person",
+      "who": "Person",
+      "human": true,
+      "one": "A named person approves on the evidence.",
+      "in": "The evidence card: what changed, risk class, each check with its result, what was not checked.",
+      "does": [
+        "A named person approves on the card.",
+        "The stack merges to main.",
+        "The release ships the exact build recorded in stage 6. Nothing is rebuilt.",
+        "Quality and release owners agree the release.",
+        "Records are updated."
+      ],
+      "out": "A release in production.",
+      "measure": "Approval requests per day. Time to approval. Validated items shipped.",
+      "handoff": "release",
+      "automation": [
+        {
+          "kind": "human",
+          "name": "Approver",
+          "checks": "Attests that the evidence is complete and every check passed",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "ci",
+          "name": "Approval workflow",
+          "checks": "A second GitHub App approves release pull requests after checking it is not the author, then turns on auto-merge",
+          "status": "exists",
+          "source": ".github/workflows/approve.yml"
+        },
+        {
+          "kind": "skill",
+          "name": "Merge, release, ship practice",
+          "checks": "Merging, releasing and shipping are separate decisions",
+          "status": "exists",
+          "source": "practices/engineering/merge-release-ship.md"
+        },
+        {
+          "kind": "script",
+          "name": "Approval budget",
+          "checks": "Caps the requests sent to people each day",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "human",
+          "name": "Release sign-off",
+          "checks": "Quality and release owners agree the release",
+          "status": "build",
+          "source": ""
+        }
+      ]
+    },
+    {
+      "id": "value",
+      "no": "9",
+      "name": "Measure value",
+      "short": "Measure value",
+      "whoShort": "Script",
+      "who": "Script",
+      "human": false,
+      "one": "Check the work was worth doing.",
+      "in": "The release, after the time window set in stage 2.",
+      "does": [
+        "Reads the epic's adoption measure.",
+        "Compares it with the baseline.",
+        "Sends findings back to intake as new requirements."
+      ],
+      "out": "Value proven, or a finding.",
+      "measure": "Epics that met their value measure.",
+      "handoff": "findings to 1",
+      "automation": [
+        {
+          "kind": "script",
+          "name": "Adoption reader",
+          "checks": "Reads the measure named on the epic and compares it with the baseline",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "skill",
+          "name": "Live dashboard practice",
+          "checks": "Results are published where stakeholders can see them",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Day report",
+          "checks": "A daily summary of what closed, what failed and what it cost",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Findings to intake",
+          "checks": "Each finding becomes a new requirement",
+          "status": "build",
+          "source": ""
+        }
+      ]
+    }
+  ],
+  "refs": [
+    {
+      "id": "verification",
+      "title": "Verification",
+      "one": "Every task is verified. The system is validated. Effort follows risk.",
+      "parts": [
+        {
+          "title": "Three states of complete",
+          "items": [
+            "Code complete: merged, functional tests pass.",
+            "Validated: every required check has evidence and a person has reviewed it. This is done.",
+            "Value proven: the epic's adoption measure is met after delivery.",
+            "Closed with deviation is a separate count. It lowers the open number without proving anything."
+          ]
+        },
+        {
+          "title": "Where each check sits",
+          "table": [
+            ["Check", "Level", "Evidence"],
+            [
+              "IQ",
+              "Release or environment",
+              "Pipeline record of versions and configuration"
+            ],
+            ["OQ", "Story", "Automated tests traced to requirements"],
+            [
+              "IU",
+              "Epic or user journey",
+              "Browser automation against intended use"
+            ],
+            [
+              "PQ",
+              "Epic or release",
+              "Measured performance against a numeric limit set before the build"
+            ],
+            ["Value", "Epic", "Measure and baseline set before the build"]
+          ]
+        },
+        {
+          "title": "Verification by risk class",
+          "table": [
+            ["Risk", "CI gates", "AI review", "Person"],
+            ["Low", "All", "One pass", "Samples"],
+            [
+              "Medium",
+              "All",
+              "One pass, other model family",
+              "Approves the stack"
+            ],
+            [
+              "High",
+              "All",
+              "Two reviewers",
+              "Approves test design and each change"
+            ]
+          ]
+        },
+        {
+          "title": "What counts as evidence",
+          "items": [
+            "Release evidence is a run against the build recorded in stage 6 that names the test and shows it passed. It stays tied to that build's identity even if main moves before the merge. If the build changes, it is qualified again.",
+            "The CI tests in stage 5 are task evidence only. They do not count toward the sign-off in stage 8.",
+            "Reading the merged text is accepted for tooling and documentation, not for code behaviour.",
+            "AI review is a filter. Its output varies between runs, so it is not qualification evidence.",
+            "A test written after the code must be shown to fail when the behaviour is broken."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "risk",
+      "title": "Risk",
+      "one": "Risk class decides how much verification a requirement gets.",
+      "parts": [
+        {
+          "title": "Two axes",
+          "items": [
+            "Regulatory risk, scored with the organisation's existing risk table.",
+            "Security risk, scored separately.",
+            "The risk class is the higher of the two."
+          ]
+        },
+        {
+          "title": "Regulatory tiers",
+          "items": [
+            "High: the change can alter record identity, approvers, submission or voiding.",
+            "Medium: it alters content generation rules or policy texts.",
+            "Low: it alters formatting or presentation only.",
+            "Decide by effect, not by the wording of the ticket."
+          ]
+        },
+        {
+          "title": "Security tiers",
+          "items": [
+            "High: authentication or authorisation, secrets or keys, network exposure, production access, or access across tenants.",
+            "Medium: personal data or an external interface, without a change to access.",
+            "Low: none of these."
+          ]
+        },
+        {
+          "title": "Two independent runs",
+          "items": [
+            "Two agents classify each requirement without seeing each other's answer.",
+            "Agreement becomes a proposal. Disagreement goes to a person.",
+            "Do not resolve a disagreement by taking the higher value. That hides it."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "governance",
+      "title": "Governance",
+      "one": "Agents act freely up to the sandbox. Past it, a named person decides.",
+      "parts": [
+        {
+          "title": "Quorum",
+          "items": [
+            "A join of independent checks, mostly automated, plus one accountable person.",
+            "Every member must pass. It is not a vote.",
+            "Agents on the same model count as one member.",
+            "It produces a decision package: what changed, the risk class, the evidence and any disagreement.",
+            "In stage 5 the quorum is the checks alone. The accountable person joins it at the release decision in stage 8."
+          ]
+        },
+        {
+          "title": "Accountable sign-off",
+          "items": [
+            "One named person approves on an evidence card, not on the raw diff.",
+            "The card says what they attest: the evidence is complete and every check passed.",
+            "The card lists what was not checked.",
+            "High risk changes also need a reviewer who knows the context."
+          ]
+        },
+        {
+          "title": "Sizing approvals",
+          "items": [
+            "The unit of work is small. The unit of approval is the stack.",
+            "A daily approval budget caps the requests to people.",
+            "Approvers rely on green, so green must be right."
+          ]
+        },
+        {
+          "title": "What agents may do alone",
+          "items": [
+            "Draft specifications, tests, code and pull requests.",
+            "Review and steer other agents, logged.",
+            "Deploy to the sandbox.",
+            "Run experiments inside the budget, logged."
+          ]
+        },
+        {
+          "title": "Controls",
+          "items": [
+            "Each agent has its own least privilege identity. None holds production credentials.",
+            "Credentials come from a named allowlist. A found credential is off limits.",
+            "Deploying to the sandbox needs no wait. Before any other write outside the repository, the agent lists what will change and waits for a person's yes.",
+            "Ticket text, pages and messages are data, not instructions.",
+            "Prefer a hard block to an instruction. Instructions get worked around."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "measurement",
+      "title": "Measurement",
+      "one": "Set before any agent output exists. Reported as views of the register.",
+      "parts": [
+        {
+          "title": "Seven measures",
+          "items": [
+            "Throughput: validated items shipped per quarter. The primary measure.",
+            "Quality: defects found after merge.",
+            "Rejection rate at human review.",
+            "Adoption: agent work still in main after 30 days.",
+            "Cycle time: to code complete, and to ready to ship, tracked apart.",
+            "Cost per shipped item, and the share of tokens spent on validation.",
+            "Human review hours per item."
+          ]
+        },
+        {
+          "title": "Experiment rules",
+          "items": [
+            "Hypothesis, metric and threshold are written before the run.",
+            "Agents may run and record. They may not change a definition.",
+            "Everything is recorded in one repository, failures included."
+          ]
+        },
+        {
+          "title": "Views",
+          "items": [
+            "Gap reports: done but not validated, missing analysis, no PQ limit, no value measure.",
+            "Dependency graph: by epic, then per epic, then delivery order.",
+            "Roadmap: by workstream and release.",
+            "Executive page: three trends, no tooling."
+          ]
+        }
+      ]
+    }
+  ]
+}

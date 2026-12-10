@@ -39,8 +39,8 @@ Then invoke a skill, for example `/git:commit`.
   [default](git/templates/pull_request_template.md). Ships a `PreToolUse`
   [stack guard](git/hooks/stack-guard.sh) that blocks a `gh pr create`
   against the default branch when the branch shares files or commits with one
-  of your open pull requests, and redirects to `gh stack`, with a typed
-  `STACK_OK=1` escape for an overlap that is harmless. A second `PreToolUse`
+  of your open pull requests, and redirects to `gh stack`. A shared lockfile or
+  changelog does not count, and no typed escape gets past any other overlap. A second `PreToolUse`
   [config guard](git/hooks/config-guard.ts) refuses an edit to an existing
   lint, format or check config and tells the agent to fix the code, with an
   exemption file that only a person writes. Purge fast-forwards the default branch and clears

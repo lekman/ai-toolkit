@@ -121,6 +121,7 @@ class Watcher:
     notified: set[int] = field(default_factory=set)
     next_try: float = 0.0
     last_logged: Optional[tuple] = None
+    unsaved: bool = False
 
     @property
     def state_file(self) -> Path:
@@ -145,16 +146,41 @@ class Watcher:
             return None
         return lines[0].split("\t")[0]
 
+    def _save(self) -> None:
+        """Write the sent entries. A failed write is kept and tried again on the next check."""
+        try:
+            save_notified(self.state_file, self.notified)
+            self.unsaved = False
+        except OSError as e:
+            self.unsaved = True
+            self.log(f"state: could not save {self.state_file} ({e}); retry on the next check")
+
+    def _settled_text(self, now: float) -> Optional[str]:
+        """The instructions file's text, once it has been unchanged for the settle time.
+
+        A file that changes while it is read is read again on a later check.
+        """
+        try:
+            before = self.s.instructions.stat()
+        except FileNotFoundError:
+            return None
+        if now - before.st_mtime < self.s.settle:
+            return None
+        text = self._read(self.s.instructions)
+        try:
+            after = self.s.instructions.stat()
+        except FileNotFoundError:
+            return None
+        if (after.st_mtime_ns, after.st_size) != (before.st_mtime_ns, before.st_size):
+            return None
+        return text
+
     def check(self) -> int:
         """One check. Returns the number of sends made (0 or 1)."""
         now = self.clock()
-        try:
-            st = self.s.instructions.stat()
-        except FileNotFoundError:
-            return 0
-        if now - st.st_mtime < self.s.settle:
-            return 0
-        text = self._read(self.s.instructions)
+        if self.unsaved:
+            self._save()
+        text = self._settled_text(now)
         if text is None:
             return 0
         found = open_entries(text)
@@ -185,6 +211,11 @@ class Watcher:
         if address is None:
             self.next_try = now + self.s.retry
             return 0
+        # The lookup takes time, so the agent may have started working meanwhile.
+        if self.s.find_cmd and agent_working(self._read(self.s.progress)):
+            log_once("held, agent_status is working")
+            self.next_try = now + self.s.retry
+            return 0
         r = self.run([self.s.hc, "send", "--json", address, self.s.wake_line], capture_output=True, text=True)
         if r.returncode != 0:
             err = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or [""]
@@ -193,7 +224,7 @@ class Watcher:
             self.last_logged = None
             return 0
         self.notified |= new
-        save_notified(self.state_file, self.notified)
+        self._save()
         log_once(f"sent to {address}")
         return 1
 

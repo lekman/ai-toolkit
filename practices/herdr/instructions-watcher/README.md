@@ -35,12 +35,17 @@ Rename the export command and update its tests.
   entry, even after a restart. Several new entries at once cause one send.
 - **Waits for the file to settle.** It reads the file only after it has been
   unchanged for the settle time, so a file that syncs from another machine has
-  arrived in full.
+  arrived in full. A file that changes while it is read is read again on a
+  later check.
 - **Holds while the agent works.** When the progress file's front matter says
   `agent_status: working`, it holds the send and checks again after the retry
-  time.
+  time. With `--find`, it reads the progress file again after
+  the lookup, in case the agent started meanwhile.
 - **Retries a failed send.** When `hc send` fails, it records nothing and
   tries again after the retry time.
+- **Keeps what it sent.** When `notified.json` cannot be written, it keeps the
+  sent entries in memory and tries the write again on each check, without
+  sending again.
 - **Runs once.** A second copy with the same state folder sees the lock and
   exits.
 - **Reacts only to `open`.** Changing an entry to any other state, or saving

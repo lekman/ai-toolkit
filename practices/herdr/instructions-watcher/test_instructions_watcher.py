@@ -173,6 +173,63 @@ class CaseTests(Base):
         self.assertEqual(self.sends(), [])
 
 
+    def test_file_changed_during_read_waits(self):
+        self.write(self.ins, entry(1, "open"))
+        original = self.w._read
+
+        def read_then_change(path):
+            text = original(path)
+            if path == self.ins:
+                self.ins.write_text(entry(1, "open") + "more")
+                os.utime(self.ins, (self.now, self.now))
+            return text
+
+        self.w._read = read_then_change
+        self.w.check()
+        self.assertEqual(len(self.sends()), 0)
+        self.w._read = original
+        self.now += 10
+        self.w.check()
+        self.assertEqual(len(self.sends()), 1)
+
+    def test_working_after_lookup_holds(self):
+        def run(cmd, **kw):
+            self.hc.calls.append(cmd)
+            if cmd[0] == "find":
+                self.write(self.prog, "---\nagent_status: working\n---\n")
+                return subprocess.CompletedProcess(cmd, 0, "server/t2\tidle\n", "")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        self.w.run = run
+        self.w.s.find_cmd, self.w.s.target = "find", "Builder"
+        self.write(self.ins, entry(1, "open"))
+        self.w.check()
+        self.assertEqual(self.sends(), [])
+        self.assertEqual(iw.load_notified(self.w.state_file), set())
+
+    def test_failed_save_is_retried_without_a_second_send(self):
+        self.write(self.ins, entry(1, "open"))
+        real = iw.save_notified
+        calls = []
+
+        def flaky(path, numbers):
+            calls.append(1)
+            if len(calls) == 1:
+                raise OSError("disk full")
+            real(path, numbers)
+
+        iw.save_notified = flaky
+        try:
+            self.w.check()
+            self.assertEqual(len(self.sends()), 1)
+            self.assertEqual(iw.load_notified(self.w.state_file), set())
+            self.now += 5
+            self.w.check()
+        finally:
+            iw.save_notified = real
+        self.assertEqual(len(self.sends()), 1)
+        self.assertEqual(iw.load_notified(self.w.state_file), {1})
+
+
 class LockTest(unittest.TestCase):
     def test_second_instance_exits(self):
         tmp = Path(tempfile.mkdtemp())

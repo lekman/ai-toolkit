@@ -122,6 +122,14 @@
         font-family: var(--font-mono);
         font-size: 13px;
       }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
       .muted {
         color: var(--ink-3);
       }
@@ -793,6 +801,7 @@
         </div>
       </section>
     </main>
+    <p id="status" class="sr-only" role="status" aria-live="polite"></p>
     <noscript
       ><div class="wrap">
         <p class="lede">This page needs JavaScript to show its screens.</p>
@@ -810,7 +819,9 @@
       (function () {
         var D = null,
           app = document.getElementById("app"),
-          tabs = document.getElementById("tabs");
+          tabs = document.getElementById("tabs"),
+          statusEl = document.getElementById("status"),
+          countText = "";
         var tb = { kind: "all", status: "all" };
         function esc(s) {
           return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -1312,12 +1323,11 @@
               })
               .join("") +
             "</div>";
+          countText = list.length + " of " + all.length + " shown.";
           o +=
             '<p class="hint" style="margin:6px 0 16px">' +
-            list.length +
-            " of " +
-            all.length +
-            ' shown.</p><div class="box">' +
+            countText +
+            '</p><div class="box">' +
             grouped(list, true) +
             '</div><p class="note">' +
             esc(D.seedNote) +
@@ -1417,18 +1427,35 @@
         app.addEventListener("click", function (e) {
           var b = e.target.closest && e.target.closest(".filters button");
           if (!b) return;
-          tb[b.getAttribute("data-g")] = b.getAttribute("data-v");
+          var g = b.getAttribute("data-g"),
+            v = b.getAttribute("data-v");
+          tb[g] = v;
           render();
+          var same = app.querySelector(
+            '.filters button[data-g="' + g + '"][data-v="' + v + '"]',
+          );
+          if (same) same.focus();
+          statusEl.textContent = countText;
         });
         window.addEventListener("hashchange", function () {
           render();
+          // The tab bar is sticky, so its own offset moves with the page. The
+          // top of #app does not, so scroll to it less both bars' heights.
           var bar = document.querySelector(".tabbar");
+          var top =
+            app.getBoundingClientRect().top +
+            window.scrollY -
+            68 -
+            bar.offsetHeight;
           window.scrollTo(
             0,
-            location.hash && location.hash !== "#overview"
-              ? bar.offsetTop - 68
-              : 0,
+            location.hash && location.hash !== "#overview" ? top : 0,
           );
+          var heading = app.querySelector("h2");
+          if (heading) {
+            heading.setAttribute("tabindex", "-1");
+            heading.focus({ preventScroll: true });
+          }
         });
         fetch("factory.json")
           .then(function (r) {

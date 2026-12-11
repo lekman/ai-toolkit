@@ -868,14 +868,7 @@
               return "<span>" + esc(l) + "</span>";
             })
             .join(" ");
-          var t = { e: 0, b: 0, h: 0, n: 0 };
-          D.stages.forEach(function (s) {
-            var c = count(s);
-            t.e += c.e;
-            t.b += c.b;
-            t.h += c.h;
-            t.n += c.n;
-          });
+          var t = count({ automation: inventory() });
           var tiles = [
             [
               "Stages",
@@ -1264,7 +1257,8 @@
           return sec(o);
         }
 
-        function toolbox() {
+        // Every automation once, with the stages that use it.
+        function inventory() {
           var all = [];
           D.stages.forEach(function (s) {
             s.automation.forEach(function (a) {
@@ -1284,6 +1278,11 @@
                 });
             });
           });
+          return all;
+        }
+
+        function toolbox() {
+          var all = inventory();
           var list = all.filter(function (a) {
             return (
               (tb.kind === "all" || a.kind === tb.kind) &&

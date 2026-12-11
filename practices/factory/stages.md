@@ -175,13 +175,13 @@ Share of tasks finished without being split again. Tasks per requirement.
 
 ### Automation
 
-| Name                               | Kind                                                 | Status        | What it checks                                                                                        |
-| ---------------------------------- | ---------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------- |
-| Orchestrator and subagent practice | [Skill or practice](automation.md#skill-or-practice) | In ai-toolkit | One orchestrator, one job per subagent.                                                               |
-| Planner plugin                     | [Skill or practice](automation.md#skill-or-practice) | In ai-toolkit | Writes the acceptance criteria and a test plan before execution, and refuses to execute without them. |
-| Splitter                           | [Agent role](automation.md#agent-role)               | To build      | Produces task cards that meet the five rules.                                                         |
-| Task card schema check             | [Script or hook](automation.md#script-or-hook)       | To build      | Scope, test cases, dependencies and measure are present.                                              |
-| Stack ordering                     | [Script or hook](automation.md#script-or-hook)       | To build      | No cycles. One stack at a time in a busy module.                                                      |
+| Name                               | Kind                                                 | Status        | What it checks                                                                                                                                                                                         |
+| ---------------------------------- | ---------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Orchestrator and subagent practice | [Skill or practice](automation.md#skill-or-practice) | In ai-toolkit | One orchestrator, one job per subagent.                                                                                                                                                                |
+| Planner plugin                     | [Skill or practice](automation.md#skill-or-practice) | In ai-toolkit | Writes the acceptance criteria and a test plan before execution, and refuses to execute without them.                                                                                                  |
+| Splitter                           | [Agent role](automation.md#agent-role)               | To build      | Produces task cards that meet the five rules.                                                                                                                                                          |
+| Task packet check                  | [Script or hook](automation.md#script-or-hook)       | To build      | Objective and non-goals, context, acceptance criteria, capabilities, checks, terminal states (complete, retry, no-op, escalate), evidence and rollback are present, and nothing is left to be decided. |
+| Stack ordering                     | [Script or hook](automation.md#script-or-hook)       | To build      | No cycles. One stack at a time in a busy module.                                                                                                                                                       |
 
 ## 4. Build the task
 
@@ -211,15 +211,17 @@ Tokens and cost per task. Time to code complete.
 
 ### Automation
 
-| Name                                 | Kind                                           | Status        | What it checks                                                                                                                                                                                                 |
-| ------------------------------------ | ---------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Builder                              | [Agent role](automation.md#agent-role)         | In ai-toolkit | Short sessions, one task each.                                                                                                                                                                                 |
-| Biome silent-failure rules           | [Linter or rule](automation.md#linter-or-rule) | In ai-toolkit | Code that hides an error fails at lint time, in a repository that extends the package.                                                                                                                         |
-| Biome architecture rules             | [Linter or rule](automation.md#linter-or-rule) | In ai-toolkit | Named rules fail at lint time on some misplaced code, such as a network request or a read of the current time in the wrong layer, in a repository that extends the package. Other layer rules are not checked. |
-| React layer rules                    | [Linter or rule](automation.md#linter-or-rule) | In ai-toolkit | Tells the agent which of four layers each piece of React code belongs in. It is prose, and the Biome architecture rules enforce part of it.                                                                    |
-| Commit hooks and commit message lint | [Script or hook](automation.md#script-or-hook) | In ai-toolkit | Before each commit, hooks lint the staged files, block client names and check the message format.                                                                                                              |
-| Hook bypass guard                    | [Script or hook](automation.md#script-or-hook) | In ai-toolkit | Refuses an agent command that skips the hooks or points Git at another hooks folder. It ignores quoted text, so an override inside quotes can pass it.                                                         |
-| Isolated container                   | [Script or hook](automation.md#script-or-hook) | In ai-toolkit | The agent session runs with limited reach.                                                                                                                                                                     |
+| Name                                 | Kind                                               | Status        | What it checks                                                                                                                                                                                                 |
+| ------------------------------------ | -------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Builder                              | [Agent role](automation.md#agent-role)             | In ai-toolkit | Short sessions, one task each.                                                                                                                                                                                 |
+| Biome silent-failure rules           | [Linter or rule](automation.md#linter-or-rule)     | In ai-toolkit | Code that hides an error fails at lint time, in a repository that extends the package.                                                                                                                         |
+| Biome architecture rules             | [Linter or rule](automation.md#linter-or-rule)     | In ai-toolkit | Named rules fail at lint time on some misplaced code, such as a network request or a read of the current time in the wrong layer, in a repository that extends the package. Other layer rules are not checked. |
+| React layer rules                    | [Linter or rule](automation.md#linter-or-rule)     | In ai-toolkit | Tells the agent which of four layers each piece of React code belongs in. It is prose, and the Biome architecture rules enforce part of it.                                                                    |
+| Commit hooks and commit message lint | [Script or hook](automation.md#script-or-hook)     | In ai-toolkit | Before each commit, hooks lint the staged files, block client names and check the message format.                                                                                                              |
+| Hook bypass guard                    | [Script or hook](automation.md#script-or-hook)     | In ai-toolkit | Refuses an agent command that skips the hooks or points Git at another hooks folder. It ignores quoted text, so an override inside quotes can pass it.                                                         |
+| Isolated container                   | [Script or hook](automation.md#script-or-hook)     | In ai-toolkit | The agent session runs with limited reach.                                                                                                                                                                     |
+| Guard attack tests                   | [Script or hook](automation.md#script-or-hook)     | To build      | Tries each forbidden action on purpose (a bypass of a hook, a deploy to a forbidden account, a merge by an agent) and fails unless the guard blocks it.                                                        |
+| Credential broker                    | [MCP or connector](automation.md#mcp-or-connector) | To build      | Holds each secret outside the agent's reach and uses it on the agent's behalf, scoped to the task. The agent never reads the value.                                                                            |
 
 ## 5. Verify the task
 
@@ -289,12 +291,13 @@ Integration failures per increment. Time from last task verified to deployed.
 
 ### Automation
 
-| Name                | Kind                                           | Status   | What it checks                                                            |
-| ------------------- | ---------------------------------------------- | -------- | ------------------------------------------------------------------------- |
-| Assembler           | [Agent role](automation.md#agent-role)         | To build | Combines verified tasks. Writes no feature code.                          |
-| Delivery workflow   | [CI job](automation.md#ci-job)                 | To build | Builds and deploys the stack to the sandbox.                              |
-| Installation record | [Script or hook](automation.md#script-or-hook) | To build | Versions, configuration and image digest are written for each deployment. |
-| Stack size limit    | [Script or hook](automation.md#script-or-hook) | To build | At most eight pull requests in a stack.                                   |
+| Name                | Kind                                               | Status   | What it checks                                                                                                                      |
+| ------------------- | -------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Assembler           | [Agent role](automation.md#agent-role)             | To build | Combines verified tasks. Writes no feature code.                                                                                    |
+| Delivery workflow   | [CI job](automation.md#ci-job)                     | To build | Builds and deploys the stack to the sandbox.                                                                                        |
+| Installation record | [Script or hook](automation.md#script-or-hook)     | To build | Versions, configuration and image digest are written for each deployment.                                                           |
+| Stack size limit    | [Script or hook](automation.md#script-or-hook)     | To build | At most eight pull requests in a stack.                                                                                             |
+| Credential broker   | [MCP or connector](automation.md#mcp-or-connector) | To build | Holds each secret outside the agent's reach and uses it on the agent's behalf, scoped to the task. The agent never reads the value. |
 
 ## 7. Verify the increment
 
@@ -324,13 +327,13 @@ IU journeys passed. PQ limits met. Requirements with evidence.
 
 ### Automation
 
-| Name                      | Kind                                               | Status   | What it checks                                                                          |
-| ------------------------- | -------------------------------------------------- | -------- | --------------------------------------------------------------------------------------- |
-| Intended use journeys     | [CI job](automation.md#ci-job)                     | To build | One browser journey per user flow, run against the sandbox.                             |
-| PQ run                    | [CI job](automation.md#ci-job)                     | To build | Measured performance against each numeric limit.                                        |
-| Traceability check        | [Script or hook](automation.md#script-or-hook)     | To build | Every criterion maps to a named test that passed against the build recorded in stage 6. |
-| Test management connector | [MCP or connector](automation.md#mcp-or-connector) | To build | Each run is imported as its own execution.                                              |
-| Evidence card generator   | [Script or hook](automation.md#script-or-hook)     | To build | Built from CI output, never by the agent that wrote the change.                         |
+| Name                      | Kind                                               | Status   | What it checks                                                                                                  |
+| ------------------------- | -------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| Intended use journeys     | [CI job](automation.md#ci-job)                     | To build | One browser journey per user flow, run against the sandbox.                                                     |
+| PQ run                    | [CI job](automation.md#ci-job)                     | To build | Measured performance against each numeric limit.                                                                |
+| Traceability check        | [Script or hook](automation.md#script-or-hook)     | To build | Every criterion maps to a named test that passed against the build recorded in stage 6.                         |
+| Test management connector | [MCP or connector](automation.md#mcp-or-connector) | To build | Each run is imported as its own execution.                                                                      |
+| Evidence card generator   | [Script or hook](automation.md#script-or-hook)     | To build | Built from CI output, never by the agent that wrote the change. Lists every check as passed, failed or skipped. |
 
 ## 8. Approve and release
 
@@ -362,13 +365,14 @@ Approval requests per day. Time to approval. Validated items shipped.
 
 ### Automation
 
-| Name                          | Kind                                                 | Status        | What it checks                                                                                                    |
-| ----------------------------- | ---------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Approver                      | [Human gate](automation.md#human-gate)               | To build      | Attests that the evidence is complete and every check passed.                                                     |
-| Approval workflow             | [CI job](automation.md#ci-job)                       | In ai-toolkit | A second GitHub App approves release pull requests after checking it is not the author, then turns on auto-merge. |
-| Merge, release, ship practice | [Skill or practice](automation.md#skill-or-practice) | In ai-toolkit | Merging, releasing and shipping are separate decisions.                                                           |
-| Approval budget               | [Script or hook](automation.md#script-or-hook)       | To build      | Caps the requests sent to people each day.                                                                        |
-| Release sign-off              | [Human gate](automation.md#human-gate)               | To build      | Quality and release owners agree the release.                                                                     |
+| Name                          | Kind                                                 | Status        | What it checks                                                                                                                                          |
+| ----------------------------- | ---------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Approver                      | [Human gate](automation.md#human-gate)               | To build      | Attests that the evidence is complete and every check passed.                                                                                           |
+| Approval workflow             | [CI job](automation.md#ci-job)                       | In ai-toolkit | A second GitHub App approves release pull requests after checking it is not the author, then turns on auto-merge.                                       |
+| Merge, release, ship practice | [Skill or practice](automation.md#skill-or-practice) | In ai-toolkit | Merging, releasing and shipping are separate decisions.                                                                                                 |
+| Approval budget               | [Script or hook](automation.md#script-or-hook)       | To build      | Caps the requests sent to people each day.                                                                                                              |
+| Release sign-off              | [Human gate](automation.md#human-gate)               | To build      | Quality and release owners agree the release.                                                                                                           |
+| Guard attack tests            | [Script or hook](automation.md#script-or-hook)       | To build      | Tries each forbidden action on purpose (a bypass of a hook, a deploy to a forbidden account, a merge by an agent) and fails unless the guard blocks it. |
 
 ## 9. Measure value
 

@@ -256,8 +256,8 @@
         },
         {
           "kind": "script",
-          "name": "Task card schema check",
-          "checks": "Scope, test cases, dependencies and measure are present",
+          "name": "Task packet check",
+          "checks": "Objective and non-goals, context, acceptance criteria, capabilities, checks, terminal states (complete, retry, no-op, escalate), evidence and rollback are present, and nothing is left to be decided",
           "status": "build",
           "source": ""
         },
@@ -338,6 +338,20 @@
           "checks": "The agent session runs with limited reach",
           "status": "exists",
           "source": "packages/claude-docker/README.md"
+        },
+        {
+          "kind": "script",
+          "name": "Guard attack tests",
+          "checks": "Tries each forbidden action on purpose (a bypass of a hook, a deploy to a forbidden account, a merge by an agent) and fails unless the guard blocks it",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "mcp",
+          "name": "Credential broker",
+          "checks": "Holds each secret outside the agent's reach and uses it on the agent's behalf, scoped to the task. The agent never reads the value.",
+          "status": "build",
+          "source": ""
         }
       ]
     },
@@ -460,6 +474,13 @@
           "checks": "At most eight pull requests in a stack",
           "status": "build",
           "source": ""
+        },
+        {
+          "kind": "mcp",
+          "name": "Credential broker",
+          "checks": "Holds each secret outside the agent's reach and uses it on the agent's behalf, scoped to the task. The agent never reads the value.",
+          "status": "build",
+          "source": ""
         }
       ]
     },
@@ -513,7 +534,7 @@
         {
           "kind": "script",
           "name": "Evidence card generator",
-          "checks": "Built from CI output, never by the agent that wrote the change",
+          "checks": "Built from CI output, never by the agent that wrote the change. Lists every check as passed, failed or skipped.",
           "status": "build",
           "source": ""
         }
@@ -572,6 +593,13 @@
           "kind": "human",
           "name": "Release sign-off",
           "checks": "Quality and release owners agree the release",
+          "status": "build",
+          "source": ""
+        },
+        {
+          "kind": "script",
+          "name": "Guard attack tests",
+          "checks": "Tries each forbidden action on purpose (a bypass of a hook, a deploy to a forbidden account, a merge by an agent) and fails unless the guard blocks it",
           "status": "build",
           "source": ""
         }

@@ -179,6 +179,7 @@ class Watcher:
         log_once(f"sent to {address}")
         self.notified |= new
         save_notified(self.state_file, self.notified)
+        self.pending_since = None
         return 1
 
 

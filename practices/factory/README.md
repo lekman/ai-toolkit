@@ -20,8 +20,6 @@ automation behind each stage.
 
 ## Pipeline
 
-<!-- mmd:pipeline -->
-
 ![Pipeline](pipeline.svg)
 
 <details>

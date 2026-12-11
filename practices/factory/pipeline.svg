@@ -1,82 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -20 532.2774999999999 1713" width="492.2775" height="1673" style="--bg:#FFFFFF;--fg:#27272A;background:var(--bg)"><rect x="-20" y="-20" width="532.2774999999999" height="1713" rx="10" ry="10" fill="#ffffff" stroke="#cccccc" stroke-width="1"/><g transform="translate(0,0)">
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
-  text { font-family: 'Inter', system-ui, sans-serif; }
-  svg {
-    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
-    --_text:          var(--fg);
-    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
-    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
-    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
-    --_line:          var(--line, color-mix(in srgb, var(--fg) 30%, var(--bg)));
-    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 50%, var(--bg)));
-    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
-    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
-    --_group-fill:    var(--bg);
-    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
-    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
-    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
-  }
-</style>
-<defs>
-  <marker id="arrowhead" markerWidth="8" markerHeight="4.8" refX="8" refY="2.4" orient="auto">
-    <polygon points="0 0, 8 2.4, 0 4.8" fill="var(--_arrow)" />
-  </marker>
-  <marker id="arrowhead-start" markerWidth="8" markerHeight="4.8" refX="0" refY="2.4" orient="auto-start-reverse">
-    <polygon points="8 0, 0 2.4, 8 4.8" fill="var(--_arrow)" />
-  </marker>
-</defs>
-<rect x="57.32499999999999" y="676" width="283.35" height="285" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
-<rect x="57.32499999999999" y="676" width="283.35" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
-<text x="69.32499999999999" y="690" dy="0.35em" font-size="12" font-weight="600" fill="var(--_text-sec)">Per task, in parallel</text>
-<polyline points="293.27750000000003,76 293.27750000000003,213" fill="none" stroke="var(--_line)" stroke-width="0.75" marker-end="url(#arrowhead)" />
-<polyline points="293.27750000000003,249 293.27750000000003,269 199,269 199,386" fill="none" stroke="var(--_line)" stroke-width="0.75" marker-end="url(#arrowhead)" />
-<polyline points="199,422 199,559" fill="none" stroke="var(--_line)" stroke-width="0.75" marker-end="url(#arrowhead)" />
-<polyline points="199,595 199,732" fill="none" stroke="var(--_line)" stroke-width="0.75" marker-end="url(#arrowhead)" />
-<polyline points="199,768 199,905" fill="none" stroke="var(--_line)" stroke-width="0.75" marker-end="url(#arrowhead)" />
-<polyline points="199,941 199,1078" fill="none" stroke="var(--_line)" stroke-width="0.75" marker-end="url(#arrowhead)" />
-<polyline points="199,1114 199,1251" fill="none" stroke="var(--_line)" stroke-width="0.75" marker-end="url(#arrowhead)" />
-<polyline points="199,1287 199,1424" fill="none" stroke="var(--_line)" stroke-width="0.75" marker-end="url(#arrowhead)" />
-<polyline points="199,1460 199,1615 191.47750000000002,1615" fill="none" stroke="var(--_line)" stroke-width="0.75" marker-end="url(#arrowhead)" />
-<polyline points="293.27750000000003,1597 293.27750000000003,1577 387.555,1577 387.555,231 405.8025,231" fill="none" stroke="var(--_line)" stroke-width="0.75" stroke-dasharray="4 4" marker-end="url(#arrowhead)" />
-<rect x="253.81750000000002" y="131" width="78.92" height="27" rx="4" ry="4" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="0.5" />
-<text x="293.27750000000003" y="144.5" text-anchor="middle" dy="0.35em" font-size="11" font-weight="400" fill="var(--_text-muted)">agreed goal</text>
-<rect x="159.54" y="304" width="78.92" height="27" rx="4" ry="4" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="0.5" />
-<text x="199" y="317.5" text-anchor="middle" dy="0.35em" font-size="11" font-weight="400" fill="var(--_text-muted)">requirement</text>
-<rect x="162.4" y="477" width="73.2" height="27" rx="4" ry="4" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="0.5" />
-<text x="199" y="490.5" text-anchor="middle" dy="0.35em" font-size="11" font-weight="400" fill="var(--_text-muted)">measurable</text>
-<rect x="162.4" y="650" width="73.2" height="27" rx="4" ry="4" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="0.5" />
-<text x="199" y="663.5" text-anchor="middle" dy="0.35em" font-size="11" font-weight="400" fill="var(--_text-muted)">task cards</text>
-<rect x="156.68" y="823" width="84.64" height="27" rx="4" ry="4" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="0.5" />
-<text x="199" y="836.5" text-anchor="middle" dy="0.35em" font-size="11" font-weight="400" fill="var(--_text-muted)">pull request</text>
-<rect x="168.12" y="996" width="61.760000000000005" height="27" rx="4" ry="4" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="0.5" />
-<text x="199" y="1009.5" text-anchor="middle" dy="0.35em" font-size="11" font-weight="400" fill="var(--_text-muted)">verified</text>
-<rect x="165.26" y="1169" width="67.48" height="27" rx="4" ry="4" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="0.5" />
-<text x="199" y="1182.5" text-anchor="middle" dy="0.35em" font-size="11" font-weight="400" fill="var(--_text-muted)">increment</text>
-<rect x="153.82" y="1342" width="90.36" height="27" rx="4" ry="4" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="0.5" />
-<text x="199" y="1355.5" text-anchor="middle" dy="0.35em" font-size="11" font-weight="400" fill="var(--_text-muted)">evidence card</text>
-<rect x="170.98" y="1515" width="56.04" height="27" rx="4" ry="4" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="0.5" />
-<text x="199" y="1528.5" text-anchor="middle" dy="0.35em" font-size="11" font-weight="400" fill="var(--_text-muted)">release</text>
-<rect x="356.675" y="909.5" width="61.760000000000005" height="27" rx="4" ry="4" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="0.5" />
-<text x="387.555" y="923" text-anchor="middle" dy="0.35em" font-size="11" font-weight="400" fill="var(--_text-muted)">findings</text>
-<rect x="134.27750000000003" y="40" width="318" height="36" rx="0" ry="0" fill="#ddf4ff" stroke="#0969da" stroke-width="0.75" />
-<rect x="180.75250000000003" y="213" width="225.05" height="36" rx="0" ry="0" fill="#fff8c5" stroke="#9a6700" stroke-width="0.75" />
-<rect x="40" y="386" width="318" height="36" rx="0" ry="0" fill="#fff8c5" stroke="#9a6700" stroke-width="0.75" />
-<rect x="65.02499999999998" y="559" width="267.95000000000005" height="36" rx="0" ry="0" fill="#fff8c5" stroke="#9a6700" stroke-width="0.75" />
-<rect x="43.57499999999999" y="1078" width="310.85" height="36" rx="0" ry="0" fill="#fff8c5" stroke="#9a6700" stroke-width="0.75" />
-<rect x="72.175" y="1251" width="253.65" height="36" rx="0" ry="0" fill="#dafbe1" stroke="#1a7f37" stroke-width="0.75" />
-<rect x="75.74999999999999" y="1424" width="246.50000000000003" height="36" rx="0" ry="0" fill="#ddf4ff" stroke="#0969da" stroke-width="0.75" />
-<rect x="191.47750000000002" y="1597" width="203.60000000000002" height="36" rx="0" ry="0" fill="#dafbe1" stroke="#1a7f37" stroke-width="0.75" />
-<rect x="79.32499999999999" y="732" width="239.35000000000002" height="36" rx="0" ry="0" fill="#fff8c5" stroke="#9a6700" stroke-width="0.75" />
-<rect x="90.05" y="905" width="217.9" height="36" rx="0" ry="0" fill="#dafbe1" stroke="#1a7f37" stroke-width="0.75" />
-<text x="293.27750000000003" y="58" text-anchor="middle" dy="0.35em" font-size="13" font-weight="500" fill="#1f2328">E. Exploration, people, nothing released</text>
-<text x="293.27750000000003" y="231" text-anchor="middle" dy="0.35em" font-size="13" font-weight="500" fill="#1f2328">1. Intake, script and agent</text>
-<text x="199" y="404" text-anchor="middle" dy="0.35em" font-size="13" font-weight="500" fill="#1f2328">2. Make it measurable, agent then person</text>
-<text x="199" y="577" text-anchor="middle" dy="0.35em" font-size="13" font-weight="500" fill="#1f2328">3. Split into tasks, orchestrator</text>
-<text x="199" y="1096" text-anchor="middle" dy="0.35em" font-size="13" font-weight="500" fill="#1f2328">6. Assemble the increment, orchestrator</text>
-<text x="199" y="1269" text-anchor="middle" dy="0.35em" font-size="13" font-weight="500" fill="#1f2328">7. Verify the increment, checks</text>
-<text x="199" y="1442" text-anchor="middle" dy="0.35em" font-size="13" font-weight="500" fill="#1f2328">8. Approve and release, person</text>
-<text x="293.27750000000003" y="1615" text-anchor="middle" dy="0.35em" font-size="13" font-weight="500" fill="#1f2328">9. Measure value, script</text>
-<text x="199" y="750" text-anchor="middle" dy="0.35em" font-size="13" font-weight="500" fill="#1f2328">4. Build the task, task agent</text>
-<text x="199" y="923" text-anchor="middle" dy="0.35em" font-size="13" font-weight="500" fill="#1f2328">5. Verify the task, checks</text>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 868" role="img" aria-labelledby="pipeline-title pipeline-desc"><title id="pipeline-title">The software factory pipeline</title><desc id="pipeline-desc">Exploration, run by people and never released, agrees a goal that enters stage 1. 1, a script and an agent take every requirement into one register. 2, an agent makes it measurable with criteria, a performance limit, a value measure and a risk class, and a person approves. 3, an orchestrator splits it into task cards. Stages 4 and 5 run once per task, in parallel: 4, a task agent builds one card as one pull request; 5, a quorum of checks verifies it. 6, the orchestrator assembles the verified tasks and deploys them to a sandbox. 7, checks verify the increment and produce an evidence card. 8, a named person approves on the evidence card and the release ships. 9, a script measures value after its time window, and its findings go back to intake as new requirements.</desc><style>
+svg{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+.t{font-size:20px;font-weight:700;fill:#1f2328}
+.d{font-size:15px;fill:#32383f}
+.s{font-size:14px;fill:#32383f}
+.bh{font-size:18px;font-weight:700;fill:#1f2328}
+.lb{font-size:12.5px;font-weight:700;letter-spacing:1.2px}
+.loose{font-size:14px;fill:#6f7780} .ql{fill:#6f7780}
+.ln{stroke:#6f7780;stroke-width:2.5;fill:none}
+.dash{stroke-dasharray:7 5}
+.ah{fill:#6f7780}
+.band{fill:#f6f8fa;stroke:#d0d7de;stroke-width:1.5}
+.nb{fill:#f6f8fa;stroke:#8c959f;stroke-width:2} .nl{fill:#57606a} .f0{fill:#57606a}
+.b1{fill:#ddf4ff;stroke:#0969da;stroke-width:2} .l1{fill:#0550ae} .f1{fill:#0969da}
+.b2{fill:#fff8c5;stroke:#9a6700;stroke-width:2} .l2{fill:#7d4e00} .f2{fill:#9a6700}
+.b3{fill:#dafbe1;stroke:#1a7f37;stroke-width:2} .l3{fill:#116329} .f3{fill:#1a7f37}
+.nc{font-size:14px;font-weight:700;fill:#ffffff}
+.land{fill:#f6f8fa;stroke:#8c959f;stroke-width:1.5}
+@media (prefers-color-scheme: dark){
+.t,.bh{fill:#f0f6fc} .d,.s{fill:#d1d9e0} .loose,.ql{fill:#9198a1}
+.ln{stroke:#9198a1} .ah{fill:#9198a1}
+.band{fill:#151b23;stroke:#3d444d}
+.nb,.land{fill:#151b23;stroke:#656d76} .nl{fill:#9198a1} .f0{fill:#656d76}
+.b1{fill:#121d2f;stroke:#4493f8} .l1{fill:#79c0ff} .f1{fill:#4493f8}
+.b2{fill:#2a2111;stroke:#d29922} .l2{fill:#e3b341} .f2{fill:#d29922}
+.b3{fill:#12261e;stroke:#3fb950} .l3{fill:#56d364} .f3{fill:#3fb950}
+.nc{fill:#0d1117}
+}
+</style><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs><rect x="30" y="20" width="250" height="124" rx="10" class="b1"/><circle cx="54" cy="44" r="13" class="f1"/><text x="54" y="49" class="nc" text-anchor="middle">E</text><text x="76" y="49" class="lb l1">PEOPLE</text><text x="48" y="84" class="t">Exploration</text><text x="48" y="110" class="d">Agree what to build;</text><text x="48" y="130" class="d">nothing here is released</text><path class="ln" marker-end="url(#a)" d="M155,148 L155,202"/><text x="169" y="180" class="loose">agreed goal</text><rect x="30" y="208" width="250" height="124" rx="10" class="b2"/><circle cx="54" cy="232" r="13" class="f2"/><text x="54" y="237" class="nc" text-anchor="middle">1</text><text x="76" y="237" class="lb l2">SCRIPT AND AGENT</text><text x="48" y="272" class="t">Intake</text><text x="48" y="298" class="d">Every requirement in</text><text x="48" y="318" class="d">one register</text><rect x="325" y="208" width="250" height="124" rx="10" class="b2"/><circle cx="349" cy="232" r="13" class="f2"/><text x="349" y="237" class="nc" text-anchor="middle">2</text><text x="371" y="237" class="lb l2">AGENT, THEN PERSON</text><text x="343" y="272" class="t">Make it measurable</text><text x="343" y="298" class="d">Criteria, limit, value</text><text x="343" y="318" class="d">measure and risk class</text><rect x="620" y="208" width="250" height="124" rx="10" class="b2"/><circle cx="644" cy="232" r="13" class="f2"/><text x="644" y="237" class="nc" text-anchor="middle">3</text><text x="666" y="237" class="lb l2">ORCHESTRATOR</text><text x="638" y="272" class="t">Split into tasks</text><text x="638" y="298" class="d">Cards one agent can</text><text x="638" y="318" class="d">finish in one pass</text><path class="ln" marker-end="url(#a)" d="M284,270 L319,270"/><path class="ln" marker-end="url(#a)" d="M579,270 L614,270"/><rect x="310" y="362" width="575" height="188" rx="12" class="band"/><text x="328" y="392" class="bh">Per task, in parallel</text><path class="ln" marker-end="url(#a)" d="M745,336 L745,404"/><rect x="620" y="410" width="250" height="124" rx="10" class="b2"/><circle cx="644" cy="434" r="13" class="f2"/><text x="644" y="439" class="nc" text-anchor="middle">4</text><text x="666" y="439" class="lb l2">TASK AGENT</text><text x="638" y="474" class="t">Build the task</text><text x="638" y="500" class="d">One card, one agent,</text><text x="638" y="520" class="d">one pull request</text><rect x="325" y="410" width="250" height="124" rx="10" class="b3"/><circle cx="349" cy="434" r="13" class="f3"/><text x="349" y="439" class="nc" text-anchor="middle">5</text><text x="371" y="439" class="lb l3">CHECKS</text><text x="343" y="474" class="t">Verify the task</text><text x="343" y="500" class="d">A quorum of checks</text><text x="343" y="520" class="d">proves the card is met</text><rect x="30" y="410" width="250" height="124" rx="10" class="b2"/><circle cx="54" cy="434" r="13" class="f2"/><text x="54" y="439" class="nc" text-anchor="middle">6</text><text x="76" y="439" class="lb l2">ORCHESTRATOR</text><text x="48" y="474" class="t">Assemble increment</text><text x="48" y="500" class="d">Verified tasks together,</text><text x="48" y="520" class="d">deployed to a sandbox</text><path class="ln" marker-end="url(#a)" d="M616,472 L581,472"/><path class="ln" marker-end="url(#a)" d="M321,472 L286,472"/><path class="ln" marker-end="url(#a)" d="M155,538 L155,616"/><rect x="30" y="622" width="250" height="124" rx="10" class="b3"/><circle cx="54" cy="646" r="13" class="f3"/><text x="54" y="651" class="nc" text-anchor="middle">7</text><text x="76" y="651" class="lb l3">CHECKS</text><text x="48" y="686" class="t">Verify increment</text><text x="48" y="712" class="d">Journeys and performance,</text><text x="48" y="732" class="d">then an evidence card</text><rect x="325" y="622" width="250" height="124" rx="10" class="b1"/><circle cx="349" cy="646" r="13" class="f1"/><text x="349" y="651" class="nc" text-anchor="middle">8</text><text x="371" y="651" class="lb l1">PERSON</text><text x="343" y="686" class="t">Approve and release</text><text x="343" y="712" class="d">A named person approves</text><text x="343" y="732" class="d">on the evidence card</text><rect x="620" y="622" width="250" height="124" rx="10" class="b3"/><circle cx="644" cy="646" r="13" class="f3"/><text x="644" y="651" class="nc" text-anchor="middle">9</text><text x="666" y="651" class="lb l3">SCRIPT</text><text x="638" y="686" class="t">Measure value</text><text x="638" y="712" class="d">Reads the value measure</text><text x="638" y="732" class="d">after its time window</text><path class="ln" marker-end="url(#a)" d="M284,684 L319,684"/><path class="ln" marker-end="url(#a)" d="M579,684 L614,684"/><path class="ln dash" marker-end="url(#a)" d="M745,750 L745,782 L14,782 L14,270 L24,270"/><text x="380" y="806" class="loose" text-anchor="middle">findings, as new requirements</text><rect x="30" y="830" width="18" height="18" rx="4" class="b1"/><text x="58" y="844" class="loose">Person</text><rect x="200" y="830" width="18" height="18" rx="4" class="b2"/><text x="228" y="844" class="loose">Agent</text><rect x="370" y="830" width="18" height="18" rx="4" class="b3"/><text x="398" y="844" class="loose">Check or script</text></svg>

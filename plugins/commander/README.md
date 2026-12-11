@@ -381,6 +381,8 @@ fails when the committed schema is out of date.
 
 ## Files
 
+- `~/.claude/commander/decisions/questions.jsonl`: every question an agent
+  asked and its answer, from the [question log](#the-question-log).
 - `~/.claude/commander/todo-tasks.log`: what the to-do recorder added,
   skipped or failed on.
 - `~/.claude/commander.json`: the roster. Who exists, where they run, what
@@ -428,6 +430,27 @@ these signs passes the hook, and Atlas shows nothing for it.
 - It reads only the transcript's last 512 KB, and lets the stop through when
   the transcript cannot be read.
 
+## The Question Log
+
+[scripts/question-log.ts](scripts/question-log.ts) runs on `PreToolUse` and
+`PostToolUse` for `AskUserQuestion`. It appends one record when an agent asks
+and one when the answer comes back, to
+`~/.claude/commander/decisions/questions.jsonl` (in the account folder). It
+never answers, blocks or changes a question.
+
+The records use the decision log's shape from
+[Agent Channel and Steering: What We Tried](../../practices/factory/steering-what-we-tried.md):
+an `id`, the time, the project (the session folder's name), the session,
+`decided_by`, and the question in `input`. The answer record points at its
+question with `answers`, and keeps the tool's response whole in `outcome`,
+because the hooks reference does not document its shape. The two times give
+how long the work waited on the operator.
+
+- `QUESTION_LOG=off` turns it off; `QUESTION_LOG_FILE` writes somewhere else.
+- The file holds the question text, which can be client text, so it stays on
+  the machine. Never copy it into a repository or onto a shared page.
+- Every failure is silent, and the question goes ahead.
+
 ## Questions and Messages Across Accounts
 
 These hooks run in every session where the plugin is enabled, on every
@@ -442,8 +465,9 @@ is the reader of the event inbox.
 | `Stop`             | [deliver.ts](scripts/deliver.ts)   | Blocks the stop with new messages as its reason, so the agent reads them and goes on        |
 | `Stop`, background | `deliver.ts watch` (`asyncRewake`) | Waits while the session is idle, 55 minutes by default, and wakes it when a message arrives |
 
-**Questions.** No hook touches `AskUserQuestion`, so a session asks the
-operator with the real dialog wherever it runs. A question asked with the
+**Questions.** No hook answers or changes `AskUserQuestion`, so a session
+asks the operator with the real dialog wherever it runs. The
+[question log](#the-question-log) only records it. A question asked with the
 [ask](skills/ask/SKILL.md) skill does not stop the session. The owner
 answers it in Atlas. Atlas closes the question on its first answer and
 sends the answer to the session as a message through the tasks server,

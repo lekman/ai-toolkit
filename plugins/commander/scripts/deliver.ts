@@ -15,6 +15,10 @@
  *   over, and a watcher stops when its session's record is gone or its
  *   time is up.
  *
+ * The same events deliver numbered instructions from a folder, when
+ * `ask.json` names one for the session (see `instructions.system.ts`). This
+ * needs no tasks server.
+ *
  * Each message is shown once: its id goes into the session's shown list
  * before it is printed, and it is marked delivered on the tasks server, so
  * Atlas can move the question to delivered. Every path fails open: no tasks
@@ -34,7 +38,6 @@ import {
 } from "./ask-logic.ts";
 import {
   addSeen,
-  askConfig,
   callTool,
   claimWatch,
   type Endpoint,
@@ -46,6 +49,7 @@ import {
   tasksEndpoint,
   watchOwner,
 } from "./ask.system.ts";
+import { instructionsOf } from "./instructions.system.ts";
 
 /** New messages for the session, recorded as shown and marked delivered. */
 async function take(
@@ -67,24 +71,43 @@ async function take(
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+/** What `get` gives, or null when it fails: one source's failure never stops the other. */
+async function orNull<T>(get: () => Promise<T> | T): Promise<null | T> {
+  try {
+    return await get();
+  } catch {
+    return null;
+  }
+}
+
 if (import.meta.main) {
   const input = await hookInput();
   if (!input) process.exit(0);
   const sessionId = String(input.session_id ?? "");
   const event = String(input.hook_event_name ?? "");
+  if (!sessionId) process.exit(0);
   const tasks = tasksEndpoint();
-  if (!sessionId || !tasks) process.exit(0);
+  const context = sessionContext(sessionId, String(input.cwd ?? process.cwd()));
+  const { addresses } = context;
+  const instructions = instructionsOf(context);
+  if (!tasks && !instructions) process.exit(0);
+
+  /** New messages as the agent reads them, or null. */
+  const messages = async (): Promise<null | string> => {
+    const fresh = tasks ? await take(tasks, sessionId, addresses) : [];
+    return fresh.length ? messagesText(fresh, addresses[0]!) : null;
+  };
+  /** What both sources have to say, or an empty text. */
+  const gather = async (read: () => null | string | undefined) =>
+    [await orNull(read), await orNull(messages)].filter(Boolean).join("\n\n");
 
   if (process.argv[2] === "watch") {
-    if (!watchOn(process.env, askConfig())) process.exit(0);
-    const { addresses } = sessionContext(
-      sessionId,
-      String(input.cwd ?? process.cwd()),
-    );
+    if (!watchOn(process.env, context.config)) process.exit(0);
     claimWatch(sessionId, process.pid);
     const seconds = Number(process.env.ASK_WATCH_SECONDS) || 3300;
     const interval = Number(process.env.ASK_WATCH_INTERVAL_SECONDS) || 30;
     const deadline = Date.now() + seconds * 1000;
+    await orNull(() => instructions?.watching(deadline));
     for (;;) {
       await sleep(interval * 1000);
       const goesOn = watchGoesOn({
@@ -95,14 +118,9 @@ if (import.meta.main) {
         sessionAlive: sessionAlive(sessionId),
       });
       if (!goesOn) process.exit(0);
-      let fresh: InboxMessage[];
-      try {
-        fresh = await take(tasks, sessionId, addresses);
-      } catch {
-        continue;
-      }
-      if (fresh.length) {
-        console.error(messagesText(fresh, addresses[0]!));
+      const text = await gather(() => instructions?.onPoll());
+      if (text) {
+        console.error(text);
         process.exit(2);
       }
     }
@@ -111,17 +129,8 @@ if (import.meta.main) {
   if (!["SessionStart", "Stop", "UserPromptSubmit"].includes(event))
     process.exit(0);
   if (event === "Stop" && input.stop_hook_active === true) process.exit(0);
-  const { addresses } = sessionContext(
-    sessionId,
-    String(input.cwd ?? process.cwd()),
-  );
-  let fresh: InboxMessage[];
-  try {
-    fresh = await take(tasks, sessionId, addresses);
-  } catch {
-    process.exit(0);
-  }
-  if (!fresh.length) process.exit(0);
-  const output = deliveryOutput(event, messagesText(fresh, addresses[0]!));
+  const text = await gather(() => instructions?.onEvent(event));
+  if (!text) process.exit(0);
+  const output = deliveryOutput(event, text);
   if (output) console.log(JSON.stringify(output));
 }

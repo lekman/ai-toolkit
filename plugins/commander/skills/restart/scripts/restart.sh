@@ -124,7 +124,7 @@ while IFS= read -r s; do
 
   if [ "$dry" = 1 ]; then
     log "[$label] terminal $term, account $account, now pid $(term_pid "$term"), Herdr state ${state:-unknown}"
-    [ "$(term_pid "$term")" = "$pid" ] || bad "[$label] terminal $term no longer holds pid $pid"
+    holds_session "$(term_pid "$term")" "$pid" || bad "[$label] terminal $term no longer holds pid $pid"
     [ -d "$cwd" ] || bad "[$label] folder $cwd does not exist"
     if ready "$term" "$pid" "$self"; then
       log "[$label] not working, ready to restart"

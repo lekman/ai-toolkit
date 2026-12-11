@@ -78,6 +78,24 @@ find_self() {
   done
 }
 
+# The pid a terminal may show in place of a session's own: its parent, when the
+# parent is the claude launcher (~/.local/bin/claude), which starts the installed
+# version as a child and stays in the foreground. Empty when the parent is a
+# session itself, because the terminal then belongs to the parent.
+launcher_pid() {
+  local parent
+  parent=$(ps -o ppid= -p "$1" 2>/dev/null | tr -d ' ')
+  [ -n "$parent" ] && [ "$parent" -gt 1 ] || return 0
+  [ -z "$(session_file "$parent")" ] || return 0
+  echo "$parent"
+}
+
+# True when a terminal whose foreground pid is $1 holds the session with pid $2.
+holds_session() {
+  [ -n "$1" ] || return 1
+  [ "$1" = "$2" ] || [ "$1" = "$(launcher_pid "$2")" ]
+}
+
 # A file's last-write time in epoch seconds: GNU stat first, then BSD stat.
 # In that order a miss prints nothing: GNU stat reads "-f %m" as a file
 # system query and prints its details, while BSD stat rejects -c.
@@ -123,7 +141,7 @@ transcript_written() {
 # but returns 1 when Herdr's terminal list or one of its terminals could not be
 # read, so the caller can tell a session that closed from one it did not see.
 collect_sessions() {
-  local self terms dir conf f pid term sid transcript tfile written w now seen=" " t list got missed=0
+  local self terms dir conf f pid parent term sid transcript tfile written w now seen=" " t list got missed=0
   self=$(find_self)
   terms=$(mktemp)
   if herdr_available; then
@@ -151,6 +169,10 @@ collect_sessions() {
     case "$seen" in *" $pid "*) continue ;; esac
     seen="$seen$pid "
     term=$(jq -c --argjson p "$pid" 'select(.pid == $p)' "$terms" | head -1)
+    if [ -z "$term" ]; then
+      parent=$(launcher_pid "$pid")
+      [ -z "$parent" ] || term=$(jq -c --argjson p "$parent" 'select(.pid == $p)' "$terms" | head -1)
+    fi
     [ -n "$term" ] || term='{}'
     sid=$(jq -r '.sessionId' "$f")
     # The newest copy, when the transcript is under more than one project folder.

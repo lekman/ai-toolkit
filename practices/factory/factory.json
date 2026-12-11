@@ -138,6 +138,13 @@
           "source": ""
         },
         {
+          "kind": "script",
+          "name": "Issue forms",
+          "checks": "Four GitHub issue forms (epic, story, task, bug) make numbered acceptance criteria, a verification line for each criterion, non-goals and the evidence required at close into required fields. Issues created through the API do not pass through a form, and GitHub enforces required fields only in public repositories.",
+          "status": "exists",
+          "source": "practices/factory/issue-templates/README.md"
+        },
+        {
           "kind": "agent",
           "name": "Intake agent",
           "checks": "Classifies work type. Quotes the text behind each value.",

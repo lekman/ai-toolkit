@@ -1,0 +1,74 @@
+name: Bug Report
+description: Behaviour that differs from an accepted criterion.
+title: "[Bug] "
+labels: ["bug"]
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Version 0.1. A bug breaks something that was agreed. If nothing was agreed about this behaviour, it is a missing requirement. Write a story for it.
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Numbered steps that a person who has never seen the problem can follow.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What should happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happens. Attach the error text, a log extract or a screenshot.
+    validations:
+      required: true
+
+  - type: input
+    id: broken-criterion
+    attributes:
+      label: Broken Criterion
+      description: The issue number and criterion number that this breaks, for example 123 AC-2. Write "none" if no criterion covers it.
+    validations:
+      required: true
+
+  - type: input
+    id: where
+    attributes:
+      label: Where It Was Seen
+      description: Environment and version or commit.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - Blocks users with no way around it
+        - Blocks users but there is a way around it
+        - Wrong but does not block anyone
+        - Cosmetic
+    validations:
+      required: true
+
+  - type: textarea
+    id: fix-evidence
+    attributes:
+      label: Evidence Required at Close
+      description: What proves the fix. As a minimum, the broken criterion passes and an automated test now guards it.
+    validations:
+      required: true

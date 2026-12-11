@@ -1,0 +1,112 @@
+name: Epic
+description: A result for a user or the business. It is delivered through child issues and closed when its value has been measured.
+title: "[Epic] "
+labels: ["epic", "needs-ready-check"]
+type: Epic
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Version 0.1. An epic is not built directly. It says what result is wanted and how the result will be measured after release.
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: Who needs this, what they cannot do today, and what they can do afterwards. Describe the result, not the solution.
+      placeholder: |
+        Who:
+        Problem today:
+        Result afterwards:
+    validations:
+      required: true
+
+  - type: textarea
+    id: value-measure
+    attributes:
+      label: Value Measure
+      description: How we will know, after release, that this was worth building. Name one number, its value today, the target, and when it is read.
+      placeholder: |
+        Measure:
+        Value today:
+        Target:
+        Read on (date or days after release):
+        Where the number comes from:
+    validations:
+      required: true
+
+  - type: textarea
+    id: adoption-measure
+    attributes:
+      label: Adoption Measure
+      description: How we will know that people use it. Name the number, the target and when it is read.
+      placeholder: |
+        Measure:
+        Target:
+        Read on:
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and Non-Goals
+      description: What is included, and what is deliberately left out.
+      placeholder: |
+        In scope:
+        -
+        Non-goals:
+        -
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Links and facts that every child issue needs. Designs, constraints, dependencies.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk Class
+      description: The highest risk of any part of this epic.
+      options:
+        - Low
+        - Medium
+        - High
+    validations:
+      required: true
+
+  - type: input
+    id: risk-basis
+    attributes:
+      label: Risk Basis
+      description: One line. Which assessment or rule gave this risk class.
+    validations:
+      required: true
+
+  - type: textarea
+    id: open-questions
+    attributes:
+      label: Open Questions
+      description: Anything undecided, with the name of the person who decides.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: ready
+    attributes:
+      label: Ready Check
+      description: Child issues may be written only when every box is ticked.
+      options:
+        - label: The value measure names a number, a target and a date
+          required: true
+        - label: The adoption measure names a number, a target and a date
+          required: true
+        - label: Non-goals are listed
+          required: true
+        - label: There are no open questions
+          required: true

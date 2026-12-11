@@ -1,0 +1,151 @@
+name: Story
+description: One buildable, user-visible slice of an epic, with numbered acceptance criteria.
+title: "[Story] "
+labels: ["story", "needs-ready-check"]
+type: Story
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Version 0.1. A story is ready when someone who was not in the conversation can build it and prove it is done.
+
+  - type: input
+    id: parent
+    attributes:
+      label: Parent Epic
+      description: The issue number of the epic this belongs to. Also add this story as a sub-issue of that epic.
+      placeholder: "#"
+    validations:
+      required: true
+
+  - type: textarea
+    id: result
+    attributes:
+      label: Result
+      description: What a user can do when this story is done. One or two sentences.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance Criteria
+      description: Number each one (AC-1, AC-2). One observable result per criterion. Tests and evidence refer to these numbers, so do not renumber after work has started.
+      placeholder: |
+        AC-1
+        Given
+        When
+        Then
+
+        AC-2
+        Given
+        When
+        Then
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification
+      description: For each criterion, how it is checked and where. If a criterion cannot be checked, rewrite the criterion.
+      placeholder: |
+        AC-1: automated test | manual step | inspection. Environment:
+        AC-2:
+    validations:
+      required: true
+
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: Non-Goals
+      description: What this story deliberately does not do.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Links and facts the builder needs beyond what the epic gives. Affected components, dependencies that must be finished first.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk Class
+      description: Risk decides who may close the issue and how much evidence is needed.
+      options:
+        - Low
+        - Medium
+        - High
+    validations:
+      required: true
+
+  - type: input
+    id: risk-basis
+    attributes:
+      label: Risk Basis
+      description: One line. Which assessment or rule gave this risk class.
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence Required at Close
+      description: What must be attached before the issue is closed, for each criterion. Include any check that was skipped and why.
+    validations:
+      required: true
+
+  - type: textarea
+    id: permissions
+    attributes:
+      label: Permissions and Limits
+      description: What the builder may touch and what is off limits. Systems, environments, data and credentials.
+      placeholder: |
+        May change:
+        May read:
+        Must not touch:
+    validations:
+      required: false
+
+  - type: textarea
+    id: stop-conditions
+    attributes:
+      label: Stop Conditions
+      description: When the builder must stop and ask instead of deciding alone.
+    validations:
+      required: false
+
+  - type: textarea
+    id: rollback
+    attributes:
+      label: Rollback
+      description: How the change is undone if it causes harm, and who decides.
+    validations:
+      required: false
+
+  - type: textarea
+    id: open-questions
+    attributes:
+      label: Open Questions
+      description: Anything undecided, with the name of the person who decides.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: ready
+    attributes:
+      label: Ready Check
+      description: The story may be started only when every box is ticked.
+      options:
+        - label: Every acceptance criterion has a number and one observable result
+          required: true
+        - label: Every acceptance criterion has a verification line
+          required: true
+        - label: Non-goals are listed
+          required: true
+        - label: There are no open questions
+          required: true

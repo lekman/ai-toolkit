@@ -149,6 +149,11 @@ while IFS= read -r s; do
     log "[$label] waiting for $term to finish its turn"
     wait_for 600 "$term to be idle or done" ready "$term" "$pid" "$self" || continue
   fi
+  # The wait and the plan both take time, and the keys reach whatever the terminal holds now.
+  if ! holds_session "$(term_pid "$term")" "$pid" \
+      || [ "$(jq -r '.sessionId' "$(session_file "$pid")" 2>/dev/null)" != "$sid" ]; then
+    bad "[$label] skipped: terminal $term no longer holds this session; make the plan again"; continue
+  fi
   log "[$label] sending /exit to $term"
   # hc send wraps text in an <hc> tag, so claude would read /exit as a message. hc keys types the keys as they are.
   hc_raw keys "$term" / e x i t enter >/dev/null || { bad "[$label] could not type /exit"; continue; }

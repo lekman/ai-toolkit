@@ -4,8 +4,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -36,7 +38,7 @@ beforeEach(() => {
 case "$1" in
   ls) echo '{"terminals":[{"address":"t1"}]}' ;;
   get) cat "${root}/get-$2.json" ;;
-  *) exit 1 ;;
+  *) echo "$*" >>"${root}/calls.txt"; exit 1 ;;
 esac
 `,
   );
@@ -78,6 +80,7 @@ function sessionFile(pid: number, name: string) {
       name,
       pid,
       sessionId: `id-${name}`,
+      startedAt: 0,
       status: "idle",
       version: "2.1.0",
     }),
@@ -85,12 +88,12 @@ function sessionFile(pid: number, name: string) {
 }
 
 /** Makes terminal t1 show this process in its foreground. */
-function foreground(pid: number) {
+function foreground(pid: number, program = "/home/me/.local/bin/claude") {
   writeFileSync(
     join(root, "get-t1.json"),
     JSON.stringify({
       foreground: {
-        argv: ["/home/me/.local/bin/claude", "--name", "Builder"],
+        argv: [program, "--name", "Builder"],
         cwd: root,
         pid,
       },
@@ -125,7 +128,7 @@ function found(): Record<string, string | null> {
   return JSON.parse(out);
 }
 
-function dryRun(pid: number) {
+function restart(pid: number, sessionId: string, ...flags: string[]) {
   const plan = join(root, "plan.json");
   writeFileSync(
     plan,
@@ -138,7 +141,7 @@ function dryRun(pid: number) {
           label: "Builder",
           launch: ["claude", "--name", "Builder"],
           pid,
-          sessionId: "id-Builder",
+          sessionId,
           status: "idle",
           terminal: "t1",
           transcript: false,
@@ -146,7 +149,15 @@ function dryRun(pid: number) {
       ],
     }),
   );
-  return bash(join(HERE, "restart.sh"), "--dry-run", "--plan", plan);
+  return bash(join(HERE, "restart.sh"), ...flags, "--plan", plan);
+}
+
+const dryRun = (pid: number) => restart(pid, "id-Builder", "--dry-run");
+
+/** What a real run typed into a terminal. */
+function typed(): string {
+  const file = join(root, "calls.txt");
+  return existsSync(file) ? readFileSync(file, "utf8") : "";
 }
 
 test("finds a session that is the terminal's foreground process", async () => {
@@ -189,4 +200,38 @@ test("a dry run reports a terminal that holds another process", async () => {
   const { code, all } = dryRun(child);
   expect(all).toContain(`terminal t1 no longer holds pid ${child}`);
   expect(code).toBe(1);
+});
+
+test("a parent that is not claude does not give its child a terminal", async () => {
+  const { parent, child } = await launcher();
+  sessionFile(child, "Builder");
+  foreground(parent, "/usr/bin/wrapper");
+  expect(found()).toEqual({ Builder: null });
+});
+
+test("a real run types into the terminal that holds the session", async () => {
+  const { parent, child } = await launcher();
+  sessionFile(child, "Builder");
+  foreground(parent);
+  restart(child, "id-Builder");
+  expect(typed()).toContain("keys t1 / e x i t enter");
+});
+
+test("a real run types nothing when the terminal holds another process", async () => {
+  const { child } = await launcher();
+  const other = await launcher();
+  sessionFile(child, "Builder");
+  foreground(other.parent);
+  const { code, all } = restart(child, "id-Builder");
+  expect(typed()).toBe("");
+  expect(all).toContain("no longer holds this session");
+  expect(code).toBe(1);
+});
+
+test("a real run types nothing when the process holds another session", async () => {
+  const { parent, child } = await launcher();
+  sessionFile(child, "Builder");
+  foreground(parent);
+  restart(child, "id-Earlier");
+  expect(typed()).toBe("");
 });

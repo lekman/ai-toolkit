@@ -171,7 +171,8 @@ collect_sessions() {
     term=$(jq -c --argjson p "$pid" 'select(.pid == $p)' "$terms" | head -1)
     if [ -z "$term" ]; then
       parent=$(launcher_pid "$pid")
-      [ -z "$parent" ] || term=$(jq -c --argjson p "$parent" 'select(.pid == $p)' "$terms" | head -1)
+      [ -z "$parent" ] || term=$(jq -c --argjson p "$parent" \
+        'select(.pid == $p and ((.argv[0] // "") | test("(^|/)claude$")))' "$terms" | head -1)
     fi
     [ -n "$term" ] || term='{}'
     sid=$(jq -r '.sessionId' "$f")

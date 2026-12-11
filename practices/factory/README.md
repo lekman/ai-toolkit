@@ -124,7 +124,7 @@ runs a check takes it from them and keeps no copy of the rule.
 
 ## What It Costs
 
-- **Most of it is not built.** Of the 56 automations in the inventory, 19
+- **Most of it is not built.** Of the 57 automations in the inventory, 20
   exist in this repository and 37 are still to build. Every stage from 6 on
   depends on parts that do not exist yet.
 - **People's time moves, and does not disappear.** A person approves risk in

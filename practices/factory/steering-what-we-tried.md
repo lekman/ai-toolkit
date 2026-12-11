@@ -154,14 +154,18 @@ repository already holds.
   [deliver.ts](../../plugins/commander/scripts/deliver.ts) blocks a stop with
   new messages as its reason, does nothing while the session already continues
   because of a stop hook, and starts a background check on stop that polls
-  every 30 seconds and wakes an idle session when a message arrives. Messages
+  every 30 seconds and wakes an idle session when a message arrives. That
+  check stops after 55 minutes by default, and a message that arrives later
+  waits for the session's next event, such as a prompt. Messages
   travel through the tasks server, addressed to the session's own address, and
   are marked delivered there. What it lacks is a way in for a supervisor that
   can only write files, and a visible error when the tasks server does not
   answer. Today it fails open, with no message and no report.
 - **Row 9's typed override is gone.** The guard override was the stack guard's
   `STACK_OK=1` prefix. The [git plugin](../../plugins/git/README.md) removed
-  it, so any overlap other than a lockfile or a changelog now blocks.
+  it, so an overlap other than a lockfile or a changelog now blocks. The guard
+  compares only with the author's own open pull requests against the default
+  branch, and lets the command through when it cannot list them.
 - **Row 8 has a likely cause in the watcher.** The
   [instructions watcher](../herdr/instructions-watcher/README.md) adds an entry
   to its notified list once `hc send` succeeds and never sends it again. A

@@ -4,7 +4,13 @@
  * tasks server, in a throwaway home and configuration folder.
  */
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -241,6 +247,176 @@ describe("the watcher", () => {
     );
     expect(code).toBe(0);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("instructions from a folder", () => {
+  let folder = "";
+  let state = "";
+  const write = (top: number, readTo: number) => {
+    writeFileSync(
+      join(folder, "instructions.jsonl"),
+      Array.from({ length: top }, (_, i) =>
+        JSON.stringify({ body: "Secret plan", n: i + 1 }),
+      ).join("\n"),
+    );
+    writeFileSync(
+      join(folder, "agent.json"),
+      JSON.stringify({ read_to: readTo }),
+    );
+  };
+  const delivery = () =>
+    JSON.parse(readFileSync(join(folder, "delivery.json"), "utf8"));
+  const stop = { hook_event_name: "Stop", session_id: "s-1" };
+  const deliver = (
+    input: Record<string, unknown>,
+    extra: Record<string, string> = {},
+    args: string[] = [],
+  ) => run("deliver.ts", input, { ASK_STATE_DIR: state, ...extra }, args);
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(root, "notes-"));
+    state = mkdtempSync(join(root, "state-"));
+    writeAsk({ instructions: [{ folder, session: "Builder" }] });
+  });
+
+  it("blocks a stop once for each new entry, with numbers and no text", async () => {
+    write(2, 1);
+    const blocked = JSON.parse((await deliver(stop)).stdout);
+    expect(blocked.decision).toBe("block");
+    expect(blocked.reason).toContain("Entry 2 is unread");
+    expect(blocked.reason).not.toContain("Secret");
+    expect((await deliver(stop)).stdout).toBe("");
+    write(3, 2);
+    expect((await deliver(stop)).stdout).toContain("Entry 3 is unread");
+  });
+
+  it("lets the stop through when everything is read, or a hook already continued it", async () => {
+    write(2, 2);
+    expect((await deliver(stop)).stdout).toBe("");
+    write(3, 2);
+    const continued = await deliver({ ...stop, stop_hook_active: true });
+    expect(continued.stdout).toBe("");
+  });
+
+  it("adds unread entries to every prompt until they are read", async () => {
+    write(1, 0);
+    const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s-1" };
+    for (let i = 0; i < 2; i++)
+      expect((await deliver(prompt)).stdout).toContain("Entry 1 is unread");
+    write(1, 1);
+    expect((await deliver(prompt)).stdout).toBe("");
+  });
+
+  it("works without the tasks server, and beside its messages", async () => {
+    write(1, 0);
+    const none = await deliver(stop, { TASKS_MCP_URL: "" });
+    expect(none.stdout).toContain("Entry 1 is unread");
+    write(2, 1);
+    const down = await deliver(stop, {
+      TASKS_MCP_URL: "http://127.0.0.1:9/tasks",
+    });
+    expect(down.stdout).toContain("Entry 2 is unread");
+    write(3, 2);
+    inbox = [
+      {
+        createdAt: "2026-03-12T09:06:00Z",
+        from: "reviewer",
+        id: "m-10",
+        text: "The review is done",
+        to: "builder",
+      },
+    ];
+    const both = await deliver(stop);
+    expect(both.stdout).toContain("Entry 3 is unread");
+    expect(both.stdout).toContain("The review is done");
+  });
+
+  it("shows the supervisor the delivery state in the folder", async () => {
+    write(2, 1);
+    await deliver(stop);
+    expect(delivery()).toMatchObject({
+      error: null,
+      event: "Stop",
+      read_to: 1,
+      session: "builder",
+      top: 2,
+      unread: [2],
+    });
+    writeFileSync(join(folder, "agent.json"), "{}");
+    await deliver(stop);
+    expect(delivery().error).toBe("agent.json has no read_to number");
+  });
+
+  it("still blocks one stop for an entry that a session start showed", async () => {
+    write(1, 0);
+    const start = { hook_event_name: "SessionStart", session_id: "s-1" };
+    expect((await deliver(start)).stdout).toContain("Entry 1 is unread");
+    expect((await deliver(stop)).stdout).toContain("Entry 1 is unread");
+    expect((await deliver(stop)).stdout).toBe("");
+  });
+
+  it("still delivers messages when the setting is malformed", async () => {
+    writeAsk({ instructions: [null] });
+    inbox = [
+      {
+        createdAt: "2026-03-12T09:06:00Z",
+        from: "reviewer",
+        id: "m-11",
+        text: "The review is done",
+        to: "builder",
+      },
+    ];
+    expect((await deliver(stop)).stdout).toContain("The review is done");
+  });
+
+  it("leaves a session with another name alone", async () => {
+    write(2, 0);
+    const other = await deliver({ ...stop, session_id: "s-2" });
+    expect(other.stdout).toBe("");
+    expect(existsSync(join(folder, "delivery.json"))).toBe(false);
+  });
+
+  const quick = {
+    ASK_WATCH_INTERVAL_SECONDS: "0.05",
+    ASK_WATCH_SECONDS: "0.5",
+  };
+
+  it("wakes an idle session for an entry that arrives, with no tasks server", async () => {
+    write(1, 1);
+    const waiting = deliver(
+      stop,
+      { ...quick, ASK_WATCH_SECONDS: "5", TASKS_MCP_URL: "" },
+      ["watch"],
+    );
+    await Bun.sleep(300);
+    write(2, 1);
+    const { code, stderr } = await waiting;
+    expect(code).toBe(2);
+    expect(stderr).toContain("Entry 2 is unread");
+    expect(delivery()).toMatchObject({ event: "wake", wakes: 1 });
+    expect(Date.parse(delivery().watching_until)).toBeGreaterThan(Date.now());
+  });
+
+  it("waits out the gap after a stop was blocked for the same entry", async () => {
+    write(1, 0);
+    await deliver(stop);
+    expect((await deliver(stop, quick, ["watch"])).code).toBe(0);
+  });
+
+  it("wakes again for an entry that stayed unread past the gap", async () => {
+    write(1, 0);
+    writeFileSync(
+      join(state, "s-1.instructions.json"),
+      JSON.stringify({
+        at: Date.now() - 6 * 60_000,
+        blocked: 1,
+        repeats: 0,
+        top: 1,
+        wakes: 0,
+      }),
+    );
+    expect((await deliver(stop, quick, ["watch"])).code).toBe(2);
   });
 });
 

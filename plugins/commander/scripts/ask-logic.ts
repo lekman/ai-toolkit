@@ -17,6 +17,8 @@ export interface AskConfig {
   client?: string;
   /** Folder prefix to client id. */
   clients?: Record<string, string>;
+  /** Folders that hold numbered instructions, each for the session of that name. */
+  instructions?: { folder: string; session: string }[];
   /** A link pattern back to a card's task, by client id. `{task}` is the task id. */
   links?: Record<string, string>;
   /** `false` turns the background watcher off on this machine. */

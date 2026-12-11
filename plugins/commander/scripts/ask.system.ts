@@ -26,6 +26,8 @@ import {
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
+import type { Notice } from "./instructions-logic.ts";
+
 import {
   accountOf,
   addressesOf,
@@ -308,6 +310,21 @@ export function addSeen(sessionId: string, ids: readonly string[]): void {
   writeAtomic(
     join(stateDir(), `${safeId(sessionId)}.seen.json`),
     JSON.stringify(all),
+  );
+}
+
+/** What the session was last told about its instructions folder, or null. */
+export function readNotice(sessionId: string): Notice | null {
+  return readJson<Notice>(
+    join(stateDir(), `${safeId(sessionId)}.instructions.json`),
+  );
+}
+
+/** Records what the session was told about its instructions folder. */
+export function writeNotice(sessionId: string, notice: Notice): void {
+  writeAtomic(
+    join(stateDir(), `${safeId(sessionId)}.instructions.json`),
+    JSON.stringify(notice),
   );
 }
 

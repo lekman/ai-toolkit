@@ -486,6 +486,51 @@ The account is the folder's name without `.claude-`.
 
 **Fails open.** No tasks server means no messages this time.
 
+### Instructions From a Folder
+
+A supervisor that can only write files, such as a chat session with access
+to one synced folder, gives a session numbered instructions through that
+folder. Name the folder and the session in `ask.json`, on the machine where
+the session runs:
+
+```json
+{
+  "instructions": [{ "folder": "~/notes/acme/agent", "session": "Builder" }]
+}
+```
+
+Each file in the folder has one writer:
+
+| File                 | Writer         | Holds                                                             |
+| -------------------- | -------------- | ----------------------------------------------------------------- |
+| `instructions.jsonl` | The supervisor | One instruction a line, appended, with its number in `n`          |
+| `agent.json`         | The agent      | The highest entry it has read, in `read_to`                       |
+| `delivery.json`      | These hooks    | The last delivery: the unread entries, wakes, errors and the time |
+
+```json
+{ "n": 39, "at": "2026-12-11", "authority": "operator", "body": "…" }
+```
+
+An entry is unread while its number is above `read_to`. The same hooks
+deliver it, with or without the tasks server:
+
+- **At a stop**, the hook blocks once for each new top entry.
+- **While the session is idle**, the watcher wakes it for a new top entry at
+  its next check. While the entry stays unread it wakes the session again
+  after 5 minutes, then 10, 20 and 40, then every hour, up to 8 times for one
+  top entry.
+- **At a session start and at each prompt**, unread entries are added as
+  context.
+
+The notice gives the entry numbers and the folder, and never an
+instruction's text. Read `delivery.json` to see that delivery works. Its
+`error` names a missing file or a line that cannot be read, and an old `at`
+means the hooks do not run for that session, for example because its name
+differs from the one in `ask.json`.
+
+The watcher ends after 55 minutes idle, at the time in `watching_until`. An
+entry that arrives later waits for the session's next start, prompt or stop.
+
 ### Configuration
 
 Atlas's address is `ATLAS_MCP_URL` (or `atlasUrl` below, or the `env` block

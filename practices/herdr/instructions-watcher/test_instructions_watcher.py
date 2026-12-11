@@ -133,6 +133,20 @@ class CaseTests(Base):
         self.w.check()
         self.assertEqual(len(self.sends()), 1)
 
+    def test_entry_right_after_a_send_waits_the_delay(self):
+        self.w = self.make(delay=30)
+        self.write(self.ins, entry(1, "open"))
+        self.w.check()
+        self.now += 31
+        self.w.check()
+        self.assertEqual(len(self.sends()), 1)
+        self.write(self.ins, entry(1, "open") + entry(2, "open"))
+        self.w.check()
+        self.assertEqual(len(self.sends()), 1)
+        self.now += 31
+        self.w.check()
+        self.assertEqual(len(self.sends()), 2)
+
     def test_unstable_file_waits(self):
         self.ins.write_text(entry(1, "open"))
         os.utime(self.ins, (self.now - 2, self.now - 2))

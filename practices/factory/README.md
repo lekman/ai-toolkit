@@ -112,8 +112,12 @@ for each language are generated from the records, so a rule either fails the
 build or says openly that it relies on review. The first records are still in
 review there.
 
-A factory stage that runs a check takes the check from those records, and
-does not keep its own copy of the rule.
+This is the intended design, and it is not in place yet. Today the stage 4
+checks are the Biome rules in
+[@lekman/biome-config](../../packages/biome-config/README.md), which live in
+this repository, and the stage 7 checks are still to build, as
+[Automation](automation.md) shows. Once the records are in place, a stage that
+runs a check takes it from them and keeps no copy of the rule.
 
 ## What It Costs
 

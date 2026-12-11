@@ -58,11 +58,12 @@ Then do three things in each repository, or once in the organisation:
 1. Create the labels the forms set: `epic`, `story`, `task`, `bug` and
    `needs-ready-check`. GitHub does not add a label that does not exist in the
    repository.
-2. Check the issue types. The bug form sets the issue type `Bug` and the task
-   form sets `Task`, with the top-level `type` key. Both types exist in a new
-   organisation by default. The epic and story forms set no type, because an
-   organisation must define `Epic` and `Story` first. Once it does, add
-   `type: Epic` and `type: Story` to those forms.
+2. Define the issue types. Each form sets an issue type with the top-level
+   `type` key: `Epic`, `Story`, `Task` and `Bug`. GitHub creates `Task` and
+   `Bug` in a new organisation. Create `Epic` and `Story` in the
+   organisation's settings, under Planning, Issue types. GitHub's
+   documentation does not say what a form does with a type the organisation
+   lacks, so define the types before you copy the forms, or remove the key.
 3. Open the new issue page and check that four forms appear. A form with a
    YAML error does not appear in the list. Open the file on GitHub to see the
    parse error at the top.

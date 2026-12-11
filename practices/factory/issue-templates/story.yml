@@ -2,6 +2,7 @@ name: Story
 description: One buildable, user-visible slice of an epic, with numbered acceptance criteria.
 title: "[Story] "
 labels: ["story", "needs-ready-check"]
+type: Story
 body:
   - type: markdown
     attributes:

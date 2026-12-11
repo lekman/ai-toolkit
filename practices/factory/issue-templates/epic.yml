@@ -2,6 +2,7 @@ name: Epic
 description: A result for a user or the business. It is delivered through child issues and closed when its value has been measured.
 title: "[Epic] "
 labels: ["epic", "needs-ready-check"]
+type: Epic
 body:
   - type: markdown
     attributes:

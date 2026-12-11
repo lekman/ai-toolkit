@@ -89,7 +89,7 @@ if (import.meta.main) {
   const tasks = tasksEndpoint();
   const context = sessionContext(sessionId, String(input.cwd ?? process.cwd()));
   const { addresses } = context;
-  const instructions = instructionsOf(context);
+  const instructions = await orNull(() => instructionsOf(context));
   if (!tasks && !instructions) process.exit(0);
 
   /** New messages as the agent reads them, or null. */
@@ -97,9 +97,15 @@ if (import.meta.main) {
     const fresh = tasks ? await take(tasks, sessionId, addresses) : [];
     return fresh.length ? messagesText(fresh, addresses[0]!) : null;
   };
-  /** What both sources have to say, or an empty text. */
-  const gather = async (read: () => null | string | undefined) =>
-    [await orNull(read), await orNull(messages)].filter(Boolean).join("\n\n");
+  /**
+   * What both sources have to say, or an empty text. The folder is read
+   * last, so its notice is recorded only when the text is about to be shown
+   * and not before a slow tasks server has answered.
+   */
+  const gather = async (read: () => null | string | undefined) => {
+    const inbox = await orNull(messages);
+    return [await orNull(read), inbox].filter(Boolean).join("\n\n");
+  };
 
   if (process.argv[2] === "watch") {
     if (!watchOn(process.env, context.config)) process.exit(0);

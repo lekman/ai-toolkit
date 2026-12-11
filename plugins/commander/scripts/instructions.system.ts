@@ -49,8 +49,11 @@ export function instructionsOf(
       read(join(folder, "instructions.jsonl")),
       read(join(folder, "agent.json")),
     );
-  const tell = (now: ReturnType<typeof look>, woken: boolean) => {
-    const notice = told(readNotice(sessionId), now.top, Date.now(), woken);
+  const tell = (
+    now: ReturnType<typeof look>,
+    how: "block" | "context" | "wake",
+  ) => {
+    const notice = told(readNotice(sessionId), now.top, Date.now(), how);
     writeNotice(sessionId, notice);
     return instructionsText(now, folder);
   };
@@ -92,14 +95,16 @@ export function instructionsOf(
         event === "Stop"
           ? blocksStop(now, readNotice(sessionId))
           : now.unread.length > 0;
-      const text = due ? tell(now, false) : null;
+      const text = due
+        ? tell(now, event === "Stop" ? "block" : "context")
+        : null;
       report(event);
       return text;
     },
     onPoll() {
       const now = look();
       if (!wakeDue(now, readNotice(sessionId), Date.now())) return null;
-      const text = tell(now, true);
+      const text = tell(now, "wake");
       report("wake");
       return text;
     },

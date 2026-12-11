@@ -14,6 +14,10 @@ import { address, type AskConfig } from "./ask-logic.ts";
 export interface Notice {
   /** When, in milliseconds. */
   at: number;
+  /** The top entry a stop was last blocked for, or 0. */
+  blocked: number;
+  /** How many wakes repeated what the session was already told about that entry. */
+  repeats: number;
   /** The highest entry it was told about. */
   top: number;
   /** How many times the watcher has woken it for that entry. */
@@ -44,7 +48,8 @@ export function folderFor(
   addresses: readonly string[],
 ): null | string {
   if (!Array.isArray(config.instructions)) return null;
-  for (const { folder, session } of config.instructions) {
+  for (const entry of config.instructions as unknown[]) {
+    const { folder, session } = (entry ?? {}) as Record<string, unknown>;
     if (typeof folder !== "string" || typeof session !== "string") continue;
     const named = address(session);
     if (named && addresses.includes(named)) return folder;
@@ -82,9 +87,9 @@ export function standing(
   };
 }
 
-/** Whether a stop is blocked: something is unread, and its top entry is new to the session. */
+/** Whether a stop is blocked: something is unread, and no stop was blocked for its top entry yet. */
 export function blocksStop(now: Standing, notice: Notice | null): boolean {
-  return now.unread.length > 0 && now.top > (notice?.top ?? 0);
+  return now.unread.length > 0 && now.top > (notice?.blocked ?? 0);
 }
 
 /** Whether an idle session is woken: for a new top entry at once, else again after a growing gap. */
@@ -96,7 +101,7 @@ export function wakeDue(
   if (!now.unread.length) return false;
   if (!notice || now.top > notice.top) return true;
   if (notice.wakes >= MOST_WAKES) return false;
-  const gap = Math.min(FIRST_GAP_MS * 2 ** notice.wakes, LONGEST_GAP_MS);
+  const gap = Math.min(FIRST_GAP_MS * 2 ** notice.repeats, LONGEST_GAP_MS);
   return time - notice.at >= gap;
 }
 
@@ -105,10 +110,17 @@ export function told(
   notice: Notice | null,
   top: number,
   time: number,
-  woken: boolean,
+  how: "block" | "context" | "wake",
 ): Notice {
-  const wakes = notice?.top === top ? notice.wakes : 0;
-  return { at: time, top, wakes: wakes + (woken ? 1 : 0) };
+  const same = notice?.top === top ? notice : null;
+  const wake = how === "wake" ? 1 : 0;
+  return {
+    at: time,
+    blocked: how === "block" ? top : (notice?.blocked ?? 0),
+    repeats: same ? same.repeats + wake : 0,
+    top,
+    wakes: (same?.wakes ?? 0) + wake,
+  };
 }
 
 /** The notice as the agent reads it: entry numbers and where they are, never their text. */

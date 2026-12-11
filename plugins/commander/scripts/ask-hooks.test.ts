@@ -348,6 +348,28 @@ describe("instructions from a folder", () => {
     expect(delivery().error).toBe("agent.json has no read_to number");
   });
 
+  it("still blocks one stop for an entry that a session start showed", async () => {
+    write(1, 0);
+    const start = { hook_event_name: "SessionStart", session_id: "s-1" };
+    expect((await deliver(start)).stdout).toContain("Entry 1 is unread");
+    expect((await deliver(stop)).stdout).toContain("Entry 1 is unread");
+    expect((await deliver(stop)).stdout).toBe("");
+  });
+
+  it("still delivers messages when the setting is malformed", async () => {
+    writeAsk({ instructions: [null] });
+    inbox = [
+      {
+        createdAt: "2026-03-12T09:06:00Z",
+        from: "reviewer",
+        id: "m-11",
+        text: "The review is done",
+        to: "builder",
+      },
+    ];
+    expect((await deliver(stop)).stdout).toContain("The review is done");
+  });
+
   it("leaves a session with another name alone", async () => {
     write(2, 0);
     const other = await deliver({ ...stop, session_id: "s-2" });
@@ -386,7 +408,13 @@ describe("instructions from a folder", () => {
     write(1, 0);
     writeFileSync(
       join(state, "s-1.instructions.json"),
-      JSON.stringify({ at: Date.now() - 6 * 60_000, top: 1, wakes: 0 }),
+      JSON.stringify({
+        at: Date.now() - 6 * 60_000,
+        blocked: 1,
+        repeats: 0,
+        top: 1,
+        wakes: 0,
+      }),
     );
     expect((await deliver(stop, quick, ["watch"])).code).toBe(2);
   });

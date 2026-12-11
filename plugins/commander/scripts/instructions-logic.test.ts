@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 
 import {
   blocksStop,
-  FIRST_GAP_MS,
   folderFor,
   instructionsText,
   LONGEST_GAP_MS,
@@ -35,12 +34,10 @@ describe("folderFor", () => {
     expect(folderFor({}, ["builder"])).toBeNull();
   });
 
-  it("skips a setting with the wrong shape", () => {
-    const wrong = [{ session: "Builder" }] as unknown as {
-      folder: string;
-      session: string;
-    }[];
-    expect(folderFor({ instructions: wrong }, ["builder"])).toBeNull();
+  it("skips a setting with the wrong shape and reads the next", () => {
+    const wrong = [null, "x", { session: "Builder" }, config.instructions[0]];
+    const instructions = wrong as typeof config.instructions;
+    expect(folderFor({ instructions }, ["builder"])).toBe("/notes/builder");
   });
 });
 
@@ -81,9 +78,18 @@ describe("blocksStop", () => {
   it("blocks once for each new top entry", () => {
     const now = standing(entries(1, 2), readTo(1));
     expect(blocksStop(now, null)).toBe(true);
-    expect(blocksStop(now, { at: 0, top: 2, wakes: 0 })).toBe(false);
+    const blocked = told(null, 2, 0, "block");
+    expect(blocksStop(now, blocked)).toBe(false);
     const more = standing(entries(1, 2, 3), readTo(1));
-    expect(blocksStop(more, { at: 0, top: 2, wakes: 0 })).toBe(true);
+    expect(blocksStop(more, blocked)).toBe(true);
+  });
+
+  it("still blocks once for an entry that was only shown as context, or in a wake", () => {
+    const now = standing(entries(1, 2), readTo(1));
+    expect(blocksStop(now, told(null, 2, 0, "context"))).toBe(true);
+    expect(blocksStop(now, told(null, 2, 0, "wake"))).toBe(true);
+    const blocked = told(null, 2, 0, "block");
+    expect(blocksStop(now, told(blocked, 2, 1, "wake"))).toBe(false);
   });
 
   it("never blocks when everything is read", () => {
@@ -96,22 +102,31 @@ describe("wakeDue", () => {
 
   it("wakes at once for a new top entry", () => {
     expect(wakeDue(now, null, 0)).toBe(true);
-    expect(wakeDue(now, { at: 0, top: 1, wakes: MOST_WAKES }, 0)).toBe(true);
+    const spent = { ...told(null, 1, 0, "wake"), wakes: MOST_WAKES };
+    expect(wakeDue(now, spent, 0)).toBe(true);
   });
 
-  it("wakes again while the entry stays unread, with growing gaps", () => {
-    const first = { at: 0, top: 2, wakes: 0 };
-    expect(wakeDue(now, first, FIRST_GAP_MS - 1)).toBe(false);
-    expect(wakeDue(now, first, FIRST_GAP_MS)).toBe(true);
-    const second = { at: 0, top: 2, wakes: 1 };
-    expect(wakeDue(now, second, FIRST_GAP_MS)).toBe(false);
-    expect(wakeDue(now, second, FIRST_GAP_MS * 2)).toBe(true);
-    const sixth = { at: 0, top: 2, wakes: 6 };
-    expect(wakeDue(now, sixth, LONGEST_GAP_MS)).toBe(true);
+  /** The minutes between wakes while the entry stays unread. */
+  const gaps = (how: "block" | "wake") => {
+    const out: number[] = [];
+    let notice = told(null, 2, 0, how);
+    for (let minute = 0; minute < 24 * 60; minute++) {
+      const time = minute * 60_000;
+      if (!wakeDue(now, notice, time)) continue;
+      out.push((time - notice.at) / 60_000);
+      notice = told(notice, 2, time, "wake");
+    }
+    return out;
+  };
+
+  it("wakes again after 5, 10, 20 and 40 minutes, then every hour, 8 times in all", () => {
+    expect(gaps("block")).toEqual([5, 10, 20, 40, 60, 60, 60, 60]);
+    // The first wake of these 8 came when the entry arrived.
+    expect(gaps("wake")).toEqual([5, 10, 20, 40, 60, 60, 60]);
   });
 
   it("stops after the most wakes, and when the entry is read", () => {
-    const spent = { at: 0, top: 2, wakes: MOST_WAKES };
+    const spent = { ...told(null, 2, 0, "wake"), wakes: MOST_WAKES };
     expect(wakeDue(now, spent, LONGEST_GAP_MS * 10)).toBe(false);
     expect(wakeDue(standing(entries(1, 2), readTo(2)), null, 0)).toBe(false);
   });
@@ -119,11 +134,12 @@ describe("wakeDue", () => {
 
 describe("told", () => {
   it("counts wakes for one top entry and starts again for the next", () => {
-    const first = told(null, 2, 100, false);
-    expect(first).toEqual({ at: 100, top: 2, wakes: 0 });
-    const second = told(first, 2, 200, true);
-    expect(second).toEqual({ at: 200, top: 2, wakes: 1 });
-    expect(told(second, 3, 300, false)).toEqual({ at: 300, top: 3, wakes: 0 });
+    const first = told(null, 2, 100, "block");
+    expect(first).toMatchObject({ at: 100, blocked: 2, top: 2, wakes: 0 });
+    const second = told(first, 2, 200, "wake");
+    expect(second).toMatchObject({ at: 200, blocked: 2, top: 2, wakes: 1 });
+    const third = told(second, 3, 300, "context");
+    expect(third).toMatchObject({ at: 300, blocked: 2, top: 3, wakes: 0 });
   });
 });
 

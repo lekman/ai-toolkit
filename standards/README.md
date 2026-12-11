@@ -23,6 +23,9 @@ tune in isolation.
 - **[PULL_REQUESTS.md](PULL_REQUESTS.md)**: turn on Auto-fix for every pull
   request it opens, so CI failures and review comments come back to the session,
   and stop after two review rounds.
+- **[ISSUES.md](ISSUES.md)**: write every issue it creates in the shape of
+  the matching issue form (epic, story, task or bug), with numbered criteria
+  that tests and pull requests refer to.
 - **[SESSIONS.md](SESSIONS.md)**: follow up every session or subagent it
   starts, with a scheduled check-in that nudges one that has gone idle with
   its work unfinished. A turn that an event started reports only a result, a

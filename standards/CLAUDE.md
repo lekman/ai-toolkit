@@ -14,6 +14,8 @@
 
 @PULL_REQUESTS.md
 
+@ISSUES.md
+
 @SESSIONS.md
 
 @../rules/sharing.md

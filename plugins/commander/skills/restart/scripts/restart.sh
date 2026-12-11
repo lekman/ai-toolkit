@@ -124,7 +124,7 @@ while IFS= read -r s; do
 
   if [ "$dry" = 1 ]; then
     log "[$label] terminal $term, account $account, now pid $(term_pid "$term"), Herdr state ${state:-unknown}"
-    [ "$(term_pid "$term")" = "$pid" ] || bad "[$label] terminal $term no longer holds pid $pid"
+    holds_session "$(term_pid "$term")" "$pid" || bad "[$label] terminal $term no longer holds pid $pid"
     [ -d "$cwd" ] || bad "[$label] folder $cwd does not exist"
     if ready "$term" "$pid" "$self"; then
       log "[$label] not working, ready to restart"
@@ -148,6 +148,11 @@ while IFS= read -r s; do
     if [ "$idle_only" = true ] && [ "$self" != true ]; then log "[$label] skipped: started working since the plan"; continue; fi
     log "[$label] waiting for $term to finish its turn"
     wait_for 600 "$term to be idle or done" ready "$term" "$pid" "$self" || continue
+  fi
+  # The wait and the plan both take time, and the keys reach whatever the terminal holds now.
+  if ! holds_session "$(term_pid "$term")" "$pid" \
+      || [ "$(jq -r '.sessionId' "$(session_file "$pid")" 2>/dev/null)" != "$sid" ]; then
+    bad "[$label] skipped: terminal $term no longer holds this session; make the plan again"; continue
   fi
   log "[$label] sending /exit to $term"
   # hc send wraps text in an <hc> tag, so claude would read /exit as a message. hc keys types the keys as they are.

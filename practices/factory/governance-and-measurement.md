@@ -11,6 +11,10 @@ Agents act freely up to the sandbox. Past it, a named person decides. That
 person's time is the scarce part, so the governance here is built to spend
 it on evidence and not on raw diffs.
 
+[Agent Channel and Steering: What We Tried](steering-what-we-tried.md) records the first runs of
+one agent under a supervisor: what held, what failed, and the design for
+delivering instructions and logging decisions that came out of it.
+
 ## Governance
 
 ### Quorum

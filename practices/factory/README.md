@@ -102,6 +102,19 @@ approves on evidence from a running sandbox.
 [Verification and Risk](verification-and-risk.md) explains how that keeps
 the rule that nothing is rebuilt between test and production.
 
+## Where the Rules Come From
+
+The checks in stages 4, 5 and 7 enforce engineering rules. Those rules are
+written once, in [lekman/engineering](https://github.com/lekman/engineering),
+as one record for each rule. A record holds a plain sentence, the reason, any
+exception, and the check that enforces the rule in each language. The guides
+for each language are generated from the records, so a rule either fails the
+build or says openly that it relies on review. The first records are still in
+review there.
+
+A factory stage that runs a check takes the check from those records, and
+does not keep its own copy of the rule.
+
 ## What It Costs
 
 - **Most of it is not built.** Of the 54 automations in the inventory, 19

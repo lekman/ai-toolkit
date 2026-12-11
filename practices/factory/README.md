@@ -82,6 +82,9 @@ it is released. Control starts at Intake.
 - [Governance and Measurement](governance-and-measurement.md) sets what
   agents may do alone, who signs, and the measures that show whether the
   factory works.
+- [Agent Channel and Steering: What We Tried](steering-what-we-tried.md)
+  records the first runs of one agent under a supervisor, what held and what
+  failed, and the design for delivering instructions and logging decisions.
 
 ## How It Maps to Engineering with Agents
 

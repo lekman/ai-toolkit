@@ -124,8 +124,8 @@ runs a check takes it from them and keeps no copy of the rule.
 
 ## What It Costs
 
-- **Most of it is not built.** Of the 54 automations in the inventory, 19
-  exist in this repository and 35 are still to build. Every stage from 6 on
+- **Most of it is not built.** Of the 56 automations in the inventory, 19
+  exist in this repository and 37 are still to build. Every stage from 6 on
   depends on parts that do not exist yet.
 - **People's time moves, and does not disappear.** A person approves risk in
   stage 2 and signs in stage 8. A daily approval budget caps those requests,

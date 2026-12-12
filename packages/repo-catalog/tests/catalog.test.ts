@@ -12,7 +12,7 @@ const generated = () => Entities.fromInventory(Inventories.scan(harbourRepo()));
 
 test("makes kebab refs and readable titles", () => {
   expect(Entities.slug("@acme/Hosted_API v2")).toBe("hosted-api-v2");
-  expect(Entities.slug("fortress.core")).toBe("fortress-core");
+  expect(Entities.slug("lending.core")).toBe("lending-core");
   expect(Entities.slug("ledgerService")).toBe("ledger-service");
   expect(Entities.title("@acme/hosted-api")).toBe("Hosted API");
 });
@@ -87,7 +87,7 @@ test("a rerun with nothing changed gives the same text", () => {
 test("a rerun keeps operator entries and their comments, and rewrites generated ones", () => {
   const first = CatalogFile.merge(null, generated(), settings).text;
   const edited = first
-    .replace("title: Core\n", "title: Core\n    cell: cell:ledgers\n")
+    .replace("title: Core\n", "title: Core\n    zone: zone:ledgers\n")
     .replace(
       "entities:\n",
       'entities:\n  # Written by hand.\n  - ref: component:ledger-service\n    kind: component\n    title: Ledger\n    source: operator\n    system: system:harbour\n    owner: "@acme/payments"\n  - ref: component:gone\n    kind: component\n    title: Gone\n    source: generated\n',
@@ -105,8 +105,8 @@ test("a rerun keeps operator entries and their comments, and rewrites generated 
       title: "Ledger",
     },
   ]);
-  expect(entities.find((e) => e.ref === "component:harbour-core")?.cell).toBe(
-    "cell:ledgers",
+  expect(entities.find((e) => e.ref === "component:harbour-core")?.zone).toBe(
+    "zone:ledgers",
   );
   expect(report).toEqual({
     added: [],
@@ -151,7 +151,7 @@ test("a generated component keeps its fields when its ref moves to another folde
     settings,
   ).text.replace(
     "    path: packages/core\n",
-    "    path: packages/core\n    cell: cell:shared\n",
+    "    path: packages/core\n    zone: zone:shared\n",
   );
   // packages/core goes, so services/other now gets the unsuffixed ref.
   const after = harbourRepo({
@@ -168,7 +168,7 @@ test("a generated component keeps its fields when its ref moves to another folde
     (e) => e.path === "services/other",
   );
   expect(other?.ref).toBe("component:harbour-core");
-  expect(other?.cell).toBeUndefined();
+  expect(other?.zone).toBeUndefined();
 });
 
 test("entries that are not objects are left to the schema", () => {

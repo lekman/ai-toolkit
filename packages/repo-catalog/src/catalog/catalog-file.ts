@@ -28,7 +28,6 @@ const KEY_ORDER = [
   "path",
   "system",
   "owner",
-  "cell",
 ];
 
 /** Reads, merges and checks a catalog file. */
@@ -87,7 +86,7 @@ export class CatalogFile {
    * Writes the generated entities into the file. Operator entries, and their
    * comments, stay as they are; a generated entry with an operator entry's
    * ref, or a component with an operator entry's path, is left out, and an old generated entry for it is removed. A generated entry that is still found is rewritten, and
-   * keeps any field the generator does not write, such as an owner or a cell
+   * keeps any field the generator does not write, such as an owner
    * set by hand. One that is no longer found is removed.
    */
   static merge(

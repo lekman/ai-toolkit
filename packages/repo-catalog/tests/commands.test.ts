@@ -105,7 +105,7 @@ test("a catalog that exists and cannot be read is never replaced", async () => {
   };
   const t = io(store);
   expect(await Commands.run(["generate", "/r"], t.io)).toBe(1);
-  expect(t.lines).toEqual(["EACCES: permission denied"]);
+  expect(t.lines).toEqual(["repo-catalog: EACCES: permission denied"]);
   expect(await Commands.run(["check", "/r"], t.io)).toBe(1);
   expect(t.lines[1]).toBe("repo-catalog: EACCES: permission denied");
 });

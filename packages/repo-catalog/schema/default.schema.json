@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/catalog/default.json",
+  "title": "Catalog file, built-in default",
+  "description": "A minimal invented catalog format. repo-catalog uses it when no schema is given. Point the tool at your own schema to use your own kinds, link types and required fields.",
+  "type": "object",
+  "required": ["apiVersion", "entities"],
+  "properties": {
+    "apiVersion": { "type": "string" },
+    "entities": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entity" }
+    }
+  },
+  "$defs": {
+    "link": {
+      "type": "object",
+      "required": ["rel", "to"],
+      "properties": {
+        "rel": {
+          "enum": ["providesApi", "consumesApi", "dependsOn", "provisions"]
+        },
+        "to": { "type": "string" }
+      }
+    },
+    "entity": {
+      "type": "object",
+      "required": ["ref", "kind", "title"],
+      "properties": {
+        "ref": { "type": "string", "pattern": "^[a-z]+:[a-z0-9][a-z0-9-]*$" },
+        "kind": { "enum": ["system", "component", "api", "resource"] },
+        "title": { "type": "string" },
+        "source": { "enum": ["generated", "operator"] },
+        "description": { "type": "string" },
+        "type": { "type": "string" },
+        "lifecycle": { "type": "string" },
+        "owner": { "type": "string" },
+        "system": { "type": "string" },
+        "path": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/link" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "system" } } },
+          "then": { "required": ["owner"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "component" } } },
+          "then": { "required": ["system", "owner"] }
+        }
+      ]
+    }
+  }
+}

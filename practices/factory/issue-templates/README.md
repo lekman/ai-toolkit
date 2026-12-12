@@ -2,7 +2,7 @@
 
 [ai-toolkit](../../../README.md) / [Practices](../../README.md) / [Software Factory](../README.md)
 
-Four GitHub issue forms that make an agent-ready requirement the default. Each
+Five GitHub issue forms that make an agent-ready requirement the default. Each
 form turns the parts a builder needs into required fields, such as numbered
 acceptance criteria, a verification line for each criterion, non-goals and the
 evidence required at close. Every project copies the forms from this folder,
@@ -12,17 +12,18 @@ The forms answer a gap seen in practice. A review of 795 past tickets on one
 project found that 313 had no acceptance criteria, and 196 linked tests to
 criteria by text match only.
 
-## The Four Types
+## The Five Types
 
-| Type  | What it is                                                     | Closes when                                                                 | Form                   |
-| ----- | -------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------- |
-| Epic  | A result for a user or the business. It is not built directly. | All child issues are closed and the value measure has been read on its date | [epic.yml](epic.yml)   |
-| Story | One buildable, user-visible slice of an epic                   | Every acceptance criterion has evidence                                     | [story.yml](story.yml) |
-| Task  | Technical work with no user-visible change                     | Every done-when line has evidence                                           | [task.yml](task.yml)   |
-| Bug   | Behaviour that differs from an accepted criterion              | The broken criterion passes and a test guards it                            | [bug.yml](bug.yml)     |
+| Type    | What it is                                                       | Closes when                                                                 | Form                       |
+| ------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------- |
+| Epic    | A result for a user or the business. It is not built directly.   | All child issues are closed and the value measure has been read on its date | [epic.yml](epic.yml)       |
+| Feature | A capability a user can name and that can be released on its own | All child issues are closed                                                 | [feature.yml](feature.yml) |
+| Story   | One buildable, user-visible slice of a feature                   | Every acceptance criterion has evidence                                     | [story.yml](story.yml)     |
+| Task    | Technical work with no user-visible change                       | Every done-when line has evidence                                           | [task.yml](task.yml)       |
+| Bug     | Behaviour that differs from an accepted criterion                | The broken criterion passes and a test guards it                            | [bug.yml](bug.yml)         |
 
 [config.yml](config.yml) turns off the blank issue for people with read or
-triage access, so they choose one of the four forms.
+triage access, so they choose one of the five forms.
 
 Use a story when a user would notice the change, and a task when no user
 would. A bug names the criterion it breaks. If no criterion covers the
@@ -36,13 +37,15 @@ These rules shape every form:
   work starts. Tests and evidence refer to the numbers, not to matching text.
 - Every criterion has a verification line. A criterion that cannot be checked
   is rewritten.
-- The ready check is a set of required boxes. It is self-declared for now, and
+- The ready check is a set of boxes that are not required, so a box stays
+  unticked while it is not true and the `needs-ready-check` label stays on
+  the issue. It is self-declared for now, and
   a scripted check replaces it later.
 - The forms name no client, product or person, so they can be public.
 
 ## Adopting the Forms
 
-For one repository, copy the five files into `.github/ISSUE_TEMPLATE/` of that
+For one repository, copy the six files into `.github/ISSUE_TEMPLATE/` of that
 repository.
 
 For every repository in a GitHub organisation, copy them into
@@ -55,16 +58,16 @@ shared forms, delete its own folder.
 
 Then do three things in each repository, or once in the organisation:
 
-1. Create the labels the forms set: `epic`, `story`, `task`, `bug` and
+1. Create the labels the forms set: `epic`, `feature`, `story`, `task`, `bug` and
    `needs-ready-check`. GitHub does not add a label that does not exist in the
    repository.
 2. Define the issue types. Each form sets an issue type with the top-level
-   `type` key: `Epic`, `Story`, `Task` and `Bug`. GitHub creates `Task` and
-   `Bug` in a new organisation. Create `Epic` and `Story` in the
+   `type` key: `Epic`, `Feature`, `Story`, `Task` and `Bug`. GitHub creates
+   `Task`, `Bug` and `Feature` in a new organisation. Create `Epic` and `Story` in the
    organisation's settings, under Planning, Issue types. GitHub's
    documentation does not say what a form does with a type the organisation
    lacks, so define the types before you copy the forms, or remove the key.
-3. Open the new issue page and check that four forms appear. A form with a
+3. Open the new issue page and check that five forms appear. A form with a
    YAML error does not appear in the list. Open the file on GitHub to see the
    parse error at the top.
 

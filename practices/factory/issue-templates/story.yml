@@ -1,5 +1,5 @@
 name: Story
-description: One buildable, user-visible slice of an epic, with numbered acceptance criteria.
+description: One buildable, user-visible slice of a feature, with numbered acceptance criteria.
 title: "[Story] "
 labels: ["story", "needs-ready-check"]
 type: Story
@@ -12,8 +12,8 @@ body:
   - type: input
     id: parent
     attributes:
-      label: Parent Epic
-      description: The issue number of the epic this belongs to. Also add this story as a sub-issue of that epic.
+      label: Parent Feature
+      description: The issue number of the feature this belongs to. Also add this story as a sub-issue of that feature.
       placeholder: "#"
     validations:
       required: true
@@ -87,9 +87,9 @@ body:
     id: risk-basis
     attributes:
       label: Risk Basis
-      description: One line. Which assessment or rule gave this risk class.
+      description: One line. Which assessment or rule gave this risk class. Leave it empty until a risk assessment exists.
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: evidence
@@ -139,13 +139,13 @@ body:
     id: ready
     attributes:
       label: Ready Check
-      description: The story may be started only when every box is ticked.
+      description: The story may be started only when every box is ticked. Leave a box unticked while it is not true; the needs-ready-check label stays until every box is ticked.
       options:
         - label: Every acceptance criterion has a number and one observable result
-          required: true
+          required: false
         - label: Every acceptance criterion has a verification line
-          required: true
+          required: false
         - label: Non-goals are listed
-          required: true
+          required: false
         - label: There are no open questions
-          required: true
+          required: false

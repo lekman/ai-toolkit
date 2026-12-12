@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tree.schema.json",
+  "title": "Work breakdown tree",
+  "description": "wbs/tree.yaml: one delivery broken into epics, features, stories and tasks. Shape and types only; the rules that need the whole tree are checks A2 to A12.",
+  "type": "object",
+  "required": ["delivery", "version", "nodes"],
+  "additionalProperties": false,
+  "properties": {
+    "delivery": { "type": "string", "minLength": 1 },
+    "version": { "type": "integer", "minimum": 1 },
+    "baseline": {
+      "description": "Set when the operator approves the shape and the issues are created. From then on the issues are the source of truth and every node has an issue number.",
+      "type": "object",
+      "required": ["approved_on", "approved_by"],
+      "additionalProperties": false,
+      "properties": {
+        "approved_on": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "approved_by": { "type": "string", "minLength": 1 }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/node" }
+    }
+  },
+  "$defs": {
+    "sourceId": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$"
+    },
+    "nodeId": { "type": "string", "pattern": "^[EFST]-[1-9][0-9]*$" },
+    "text": { "type": "string" },
+    "measure": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "measure": { "$ref": "#/$defs/text" },
+        "today": { "$ref": "#/$defs/text" },
+        "target": { "$ref": "#/$defs/text" },
+        "read_on": { "$ref": "#/$defs/text" }
+      }
+    },
+    "node": {
+      "type": "object",
+      "required": ["id", "type", "title", "outcome", "parent"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/nodeId" },
+        "type": { "enum": ["epic", "feature", "story", "task"] },
+        "title": { "type": "string", "minLength": 1 },
+        "outcome": { "type": "string", "minLength": 1 },
+        "parent": {
+          "oneOf": [{ "$ref": "#/$defs/nodeId" }, { "type": "null" }]
+        },
+        "covers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sourceId" },
+          "uniqueItems": true
+        },
+        "non_goals": { "type": "array", "items": { "type": "string" } },
+        "value_measure": { "$ref": "#/$defs/measure" },
+        "adoption_measure": { "$ref": "#/$defs/measure" },
+        "depends_on": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/nodeId" },
+          "uniqueItems": true
+        },
+        "pipeline": {
+          "enum": ["exploration", "fleet", "pull-request", "release"]
+        },
+        "size": { "enum": ["S", "M", "L"] },
+        "issue": {
+          "description": "The GitHub issue number, set at stage 7.",
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "enum": ["epic", "feature"] } } },
+          "then": {
+            "required": ["covers", "non_goals"],
+            "properties": { "covers": { "type": "array", "minItems": 1 } }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "epic" } } },
+          "then": { "required": ["value_measure", "adoption_measure"] }
+        }
+      ]
+    }
+  }
+}

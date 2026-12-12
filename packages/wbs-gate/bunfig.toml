@@ -1,0 +1,2 @@
+[test]
+coveragePathIgnorePatterns = ["**/*.system.ts", "**/index.ts", "tests/**", "**/*.test.ts", "src/cli.ts", "build.ts"]

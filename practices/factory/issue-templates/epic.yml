@@ -84,9 +84,9 @@ body:
     id: risk-basis
     attributes:
       label: Risk Basis
-      description: One line. Which assessment or rule gave this risk class.
+      description: One line. Which assessment or rule gave this risk class. Leave it empty until a risk assessment exists.
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: open-questions
@@ -100,13 +100,13 @@ body:
     id: ready
     attributes:
       label: Ready Check
-      description: Child issues may be written only when every box is ticked.
+      description: Child issues may be written only when every box is ticked. Leave a box unticked while it is not true; the needs-ready-check label stays until every box is ticked.
       options:
         - label: The value measure names a number, a target and a date
-          required: true
+          required: false
         - label: The adoption measure names a number, a target and a date
-          required: true
+          required: false
         - label: Non-goals are listed
-          required: true
+          required: false
         - label: There are no open questions
-          required: true
+          required: false

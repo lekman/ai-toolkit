@@ -140,9 +140,16 @@
         {
           "kind": "script",
           "name": "Issue forms",
-          "checks": "Four GitHub issue forms (epic, story, task, bug) make numbered acceptance criteria, a verification line for each criterion, non-goals and the evidence required at close into required fields. Issues created through the API do not pass through a form, and GitHub enforces required fields only in public repositories.",
+          "checks": "Five GitHub issue forms (epic, feature, story, task, bug) make numbered acceptance criteria, a verification line for each criterion, non-goals and the evidence required at close into required fields. Issues created through the API do not pass through a form, and GitHub enforces required fields only in public repositories.",
           "status": "exists",
           "source": "practices/factory/issue-templates/README.md"
+        },
+        {
+          "kind": "script",
+          "name": "Work breakdown shape gate",
+          "checks": "Twelve scripted checks on a delivery's tree of epics, features, stories and tasks, then a rubric that graders score with a quotation for each score. It writes a shape view and a report with grader gaps, seeded defects caught and agreement with the operator, and reports drift between the approved tree and its issues.",
+          "status": "exists",
+          "source": "practices/factory/wbs/README.md"
         },
         {
           "kind": "agent",

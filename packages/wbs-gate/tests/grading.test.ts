@@ -101,6 +101,18 @@ describe("Records", () => {
   });
 });
 
+describe("Records.current", () => {
+  test("drops grades for a group the tree no longer has", () => {
+    const grades = [
+      ...allScores("F-1", 3),
+      ...allScores("F-9", 0),
+      ...allScores("TREE", 2, ["B9", "B10"]),
+    ];
+    const kept = Records.current(grades, lendingTree());
+    expect(new Set(kept.map((g) => g.group))).toEqual(new Set(["F-1", "TREE"]));
+  });
+});
+
 describe("ShapeView", () => {
   test("lists each epic with its counts and an outline", () => {
     const tree = lendingTree();

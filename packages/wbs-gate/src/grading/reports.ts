@@ -11,6 +11,7 @@ import type {
 import { Trees } from "../tree";
 import { Calibration } from "./calibration";
 import { GROUP_CRITERIA, PassRules, TREE_CRITERIA } from "./pass-rule";
+import { Records } from "./records";
 import { TREE_GROUP } from "./types";
 
 /** Everything `report.md` is built from. Missing parts are reported as missing. */
@@ -43,7 +44,8 @@ export class Reports {
 
   /** Render the report. */
   static render(input: ReportInput): string {
-    const results = PassRules.judge(input.grades);
+    const current = Records.current(input.grades, input.tree);
+    const results = PassRules.judge(current);
     const lines = [
       `# Shape Gate Report: ${input.tree.delivery}`,
       "",
@@ -57,11 +59,11 @@ export class Reports {
       ...Reports.models(input),
       "",
       ...Reports.checkSection(input.checks),
-      ...Reports.medianSection(input.grades),
-      ...Reports.gapSection(input.grades),
-      ...Reports.roundSection(input.tree, input.grades),
+      ...Reports.medianSection(current),
+      ...Reports.gapSection(current),
+      ...Reports.roundSection(input.tree, current),
       ...Reports.decisionSection(input.decisions),
-      ...Reports.calibrationSection(input.calibration, input.grades),
+      ...Reports.calibrationSection(input.calibration, current),
       ...Reports.seededSection(input.seeded),
     ];
     return lines.join("\n");

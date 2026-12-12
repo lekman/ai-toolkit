@@ -312,7 +312,10 @@ export class Commands {
       Commands.readOptional(io, join(p.dir, "grades.jsonl")),
     );
     const path = join(p.dir, "shape.md");
-    io.files.write(path, ShapeView.render(tree, PassRules.judge(grades)));
+    io.files.write(
+      path,
+      ShapeView.render(tree, PassRules.judge(Records.current(grades, tree))),
+    );
     io.out(`wrote ${path}`);
     return 0;
   }

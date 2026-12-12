@@ -1,5 +1,8 @@
-import type { CheckFailure } from "../tree";
+import type { CheckFailure, Tree } from "../tree";
 import type { DecisionRecord, GradeRecord } from "./types";
+
+import { Trees } from "../tree";
+import { TREE_GROUP } from "./types";
 
 /** One line of `checks.jsonl`: a scripted check that failed in one run. */
 export interface CheckRecord extends CheckFailure {
@@ -63,6 +66,15 @@ export class Records {
         throw new Error(`${where}: a score of 0 or 1 needs a fix`);
       return r as GradeRecord;
     });
+  }
+
+  /**
+   * The grades for groups the tree still has, and for the whole tree. A
+   * rewrite can remove a group, and its old grades must not be judged.
+   */
+  static current(grades: GradeRecord[], tree: Tree): GradeRecord[] {
+    const groups = new Set(Trees.groups(tree).map((g) => g.parent.id));
+    return grades.filter((g) => g.group === TREE_GROUP || groups.has(g.group));
   }
 
   /** Render records as JSON Lines, one record per line. */

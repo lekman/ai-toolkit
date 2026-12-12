@@ -88,10 +88,24 @@ question I must answer is a To do item too, unless it went out with
 AskUserQuestion. When nothing waits on me, the turn ends with no closing
 line.
 
+End each item with what stopped you, in brackets. Only three reasons make
+an item mine:
+
+- `(identity)`: only my account, my sign-in or my signature can do it.
+- `(money)`: it spends money or commits me to pay.
+- `(judgement)`: it is one of the six choices that stay mine under Decide
+  Alone, Report After in Judgment.
+
+A few words may follow the reason, as in
+`(identity: only a code owner can approve)`. "Not checked", "not sure" and
+"could not find it" are not reasons. They name work you still owe, so do the
+work and drop the item.
+
 Atlas reads only this list to tell an agent that finished from one that
 waits on me, so an ask left in the prose is an ask I never see. In a Herdr
 terminal, the commander plugin's Stop hook sends a turn back once when it
-reads as an ask and does not end with the list.
+reads as an ask and does not end with the list, and once when an item names
+none of the three reasons.
 
 ## Asking for What You Need
 

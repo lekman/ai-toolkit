@@ -6,10 +6,13 @@ import { join } from "node:path";
 import {
   handsOver,
   hasToDo,
+  itemsWithoutReason,
   lastReply,
   needsToDo,
   REASON,
+  toDoItems,
   verdict,
+  whyReason,
 } from "./closing.ts";
 
 const quick = { times: 2, waitMs: 20 };
@@ -92,9 +95,11 @@ describe("handsOver", () => {
     expect(needsToDo("**To do**\n1. Merge it.\n\nThen I deploy it.")).toBe(
       true,
     );
-    expect(needsToDo("Shall I merge it?\n\n**To do**\n1. Say yes or no.")).toBe(
-      false,
-    );
+    expect(
+      needsToDo(
+        "Shall I merge it?\n\n**To do**\n1. Say yes or no. (judgement)",
+      ),
+    ).toBe(false);
   });
 });
 
@@ -151,7 +156,7 @@ describe("verdict", () => {
   it("lets a reply that ends with a To do list through", async () => {
     const path = transcript(
       typed("go"),
-      said("Shall I merge it?\n\n**To do**\n1. Approve #4."),
+      said("Shall I merge it?\n\n**To do**\n1. Approve #4. (identity)"),
     );
     expect(await verdict({ transcript_path: path }, herdr, quick)).toBeNull();
   });
@@ -195,7 +200,10 @@ describe("a reply still being written", () => {
   it("reads the transcript again and passes once the To do list lands", async () => {
     const path = transcript(typed("go"), said("Shall I merge it?"));
     setTimeout(() => {
-      appendFileSync(path, said("**To do**\n1. Say yes or no.") + "\n");
+      appendFileSync(
+        path,
+        said("**To do**\n1. Say yes or no. (judgement)") + "\n",
+      );
     }, 60);
     expect(
       await verdict({ transcript_path: path }, herdr, {
@@ -218,5 +226,77 @@ describe("a reply still being written", () => {
         )
       )?.decision,
     ).toBe("block");
+  });
+});
+
+describe("a To do item says what stopped the agent", () => {
+  const list = [
+    "Merged.",
+    "",
+    "**To do**",
+    "1. Approve the pull request. (identity: only a code owner can approve)",
+    "2. Renew the licence, 40 a month (money)",
+    "3. Choose the supplier.",
+    "   The two quotes are in the note. (Judgment)",
+    "- Check whether the job ran.",
+    "",
+    "**Decide**",
+    "",
+    "| Decide | Options |",
+    "| --- | --- |",
+    "| Supplier | A · B |",
+  ].join("\n");
+
+  it("reads each item with the lines under it, and not the Decide table", async () => {
+    expect(toDoItems(list)).toHaveLength(4);
+    expect(toDoItems(list)[2]).toContain("The two quotes");
+    expect(toDoItems("To do: 1. merge it")).toEqual(["1. merge it"]);
+    expect(toDoItems("Done, nothing waits.")).toEqual([]);
+  });
+
+  it("finds the items with none of the three reasons", async () => {
+    expect(itemsWithoutReason(list)).toEqual(["- Check whether the job ran."]);
+    expect(itemsWithoutReason("**To do**\n1. Sign in. (identity)")).toEqual([]);
+    expect(
+      itemsWithoutReason("**To do**\n1. Look at it (not checked)"),
+    ).toHaveLength(1);
+    expect(
+      itemsWithoutReason("**To do**\n1. Fix my identity provider."),
+    ).toHaveLength(1);
+  });
+
+  it("sends the turn back once, and names the item", async () => {
+    const out = await verdict({ last_assistant_message: list }, herdr, quick);
+    expect(out).toEqual({
+      decision: "block",
+      reason: whyReason(["- Check whether the job ran."]),
+    });
+    expect(out?.reason).toContain("Check whether the job ran");
+    expect(
+      await verdict(
+        { last_assistant_message: list, stop_hook_active: true },
+        herdr,
+        quick,
+      ),
+    ).toBeNull();
+  });
+
+  it("lets a list through when every item names a reason", async () => {
+    const good = list.replace("- Check whether the job ran.\n", "");
+    expect(
+      await verdict({ last_assistant_message: good }, herdr, quick),
+    ).toBeNull();
+    const path = transcript(typed("go"), said(good));
+    expect(await verdict({ transcript_path: path }, herdr, quick)).toBeNull();
+  });
+
+  it("blocks a list from the transcript, and does nothing outside Herdr", async () => {
+    const path = transcript(typed("go"), said(list));
+    expect(
+      (await verdict({ transcript_path: path }, herdr, quick))?.decision,
+    ).toBe("block");
+    expect(
+      await verdict({ last_assistant_message: list }, {}, quick),
+    ).toBeNull();
   });
 });

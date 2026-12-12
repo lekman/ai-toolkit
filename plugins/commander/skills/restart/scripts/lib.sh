@@ -114,10 +114,13 @@ boot_time() {
 # the account folder for CLAUDE_CONFIG_DIR or "", then the argv.
 # Every line starts with env -u CLAUDE_CODE_CHILD_SESSION: a claude that
 # inherits that variable from another Claude session writes no session file
-# and no transcript. With a transcript, the line ends in --resume <id>.
+# and no transcript. It also sets CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false,
+# which turns off the grey suggestion Claude Code puts in an empty prompt:
+# whoever reads the terminal cannot tell it from text a person typed. With a
+# transcript, the line ends in --resume <id>.
 launch_cmd() {
   local cwd="$1" sid="$2" tr="$3" conf="$4"; shift 4
-  local cmd; cmd="cd $(printf '%q' "$cwd") && env -u CLAUDE_CODE_CHILD_SESSION "
+  local cmd; cmd="cd $(printf '%q' "$cwd") && env -u CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false "
   [ -n "$conf" ] && cmd="${cmd}CLAUDE_CONFIG_DIR=$(printf '%q' "$conf") "
   cmd="$cmd$(printf '%q ' "$@")"
   [ "$tr" = true ] && cmd="$cmd--resume $sid"

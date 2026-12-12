@@ -78,7 +78,9 @@ The rules from restart hold here too:
   it anyway; ask the operator first.
 - A session with no transcript starts fresh with the same arguments.
 - Commander sessions resume last.
-- Every launch line starts with `env -u CLAUDE_CODE_CHILD_SESSION`.
+- Every launch line starts with `env -u CLAUDE_CODE_CHILD_SESSION` and sets
+  `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`, which turns off the grey
+  suggestion in an empty prompt.
 - The session that runs the restore, and its terminal, are never typed
   into. Each terminal gets at most one launch line, and the restore checks
   again that the terminal sits at a shell and that the session is not

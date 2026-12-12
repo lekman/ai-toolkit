@@ -42,6 +42,10 @@ How a restart works:
 - Every launch line starts with `env -u CLAUDE_CODE_CHILD_SESSION`. A `claude`
   that inherits that variable from another Claude session writes no session
   file and no transcript, so the next restart finds nothing to resume.
+- Every launch line also sets `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`.
+  Claude Code then puts no grey suggestion in an empty prompt. Whoever reads
+  the terminal, a person or another session, cannot tell a suggestion from
+  text someone typed.
 - The session that runs this skill can be one of the sessions it restarts. It
   ends when the restart reaches it.
 - `/exit` on a session with a scheduled task opens "Background work is

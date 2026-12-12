@@ -1,0 +1,33 @@
+{
+  "name": "@lekman/repo-catalog",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Write and check a repository's catalog file: its system, components, APIs and resources, read from the code.",
+  "license": "MIT",
+  "author": "Tobias Lekman",
+  "type": "module",
+  "bin": {
+    "repo-catalog": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "bun build.ts",
+    "typecheck": "bun --bun tsc --noEmit",
+    "test": "bun test",
+    "check": "bun run typecheck && bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.14",
+    "@types/node": "^26.2.0",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "typescript": "^5.7.0",
+    "yaml": "2.9.1"
+  }
+}

@@ -153,6 +153,13 @@
       "description": "Standalone HTML slide decks for offline presentation: clicker builds, an address for each build, projection-sized type and reduced motion; brand themes with embedded fonts and logos, kept on this machine for clients; a reviewed third-party skill pinned to one upstream commit",
       "category": "writing",
       "tags": ["slides", "presentation", "html", "third-party"]
+    },
+    {
+      "name": "catalog",
+      "source": "./plugins/catalog",
+      "description": "Keep a catalog file in each repository, written from its code: the system, its components, the APIs they provide and the resources their infrastructure code declares; asks the operator only for what code cannot show, keeps those answers on every rerun, and checks the file against its schema and the code in CI",
+      "category": "development",
+      "tags": ["catalog", "architecture", "inventory", "schema", "ci"]
     }
   ]
 }

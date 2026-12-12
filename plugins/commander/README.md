@@ -488,7 +488,9 @@ Commander sends one message to Commander's address through the tasks
 server. Commander's inbox waiter wakes it. The listener also hands a
 waiting event's To do list to `todo-tasks.ts` on the hub, whose `day.json`
 names the operator. An event older than an hour, seen when the stream
-starts, is recorded and not sent. A session outside Herdr sends a waking
+starts, is recorded and not sent. A send that fails stays pending,
+and the listener tries it again at most once a minute, after the next line
+from the stream. A session outside Herdr sends a waking
 event to the tasks server itself, when it can reach it.
 
 **The event.** Each label holds `v`, `id` (unique, so a later event

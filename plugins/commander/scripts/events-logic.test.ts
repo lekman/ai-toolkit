@@ -166,6 +166,19 @@ describe("labelValue and seenEvent", () => {
     expect(seen?.id).toBe(event.id);
   });
 
+  it("ignores a label that is not an event object", () => {
+    const line = (value: string) =>
+      JSON.stringify({
+        params: {
+          data: { labels: { [LABEL]: value } },
+          terminal: "t1",
+          type: "labels",
+        },
+      });
+    for (const value of ["null", "[]", "42", '{"v":1,"id":"x"}', '{"v":2}'])
+      expect(seenEvent(line(value))).toBeNull();
+  });
+
   it("ignores other events and labels without an event", () => {
     expect(seenEvent('{"params":{"type":"state","terminal":"t1"}}')).toBeNull();
     expect(

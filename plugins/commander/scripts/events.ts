@@ -153,15 +153,21 @@ function herdrTurn(terminal: string): number | undefined {
 }
 
 /** Write the event as the terminal's label. Returns the outcome in a few words. */
-function writeLabel(terminal: string, event: WorkerEvent): string {
+function writeLabel(
+  terminal: string,
+  event: WorkerEvent,
+): { ok: boolean; outcome: string } {
   const out = spawnSync(
     hcBinary(),
     ["label", terminal, `${LABEL}=${labelValue(event)}`],
     { encoding: "utf8", timeout: 3000 },
   );
   return out.status === 0
-    ? "written to the Herdr label"
-    : `label not written: ${(out.stderr || out.error?.message || "hc failed").slice(0, 120)}`;
+    ? { ok: true, outcome: "written to the Herdr label" }
+    : {
+        ok: false,
+        outcome: `label not written: ${(out.stderr || out.error?.message || "hc failed").slice(0, 120)}`,
+      };
 }
 
 /** Send one message to Commander through the tasks server. */
@@ -265,23 +271,26 @@ export async function handle(input: Record<string, unknown>): Promise<void> {
     return;
   }
 
-  let outcome: string;
-  if (terminal) outcome = writeLabel(terminal, event);
-  else if (WAKES.includes(event.kind))
-    outcome = (
-      await send(
-        messageText(event),
-        context.addresses[0] ?? "worker",
-        config.clientId ?? context.clientId ?? null,
-        config,
-      )
-    ).outcome;
-  else outcome = "logged, wakes nobody";
-  writeState(
-    "last.json",
-    newest({ ...last, [slot]: { at: event.at, key } }, (v) => v.at, 200),
+  const result = terminal
+    ? writeLabel(terminal, event)
+    : WAKES.includes(event.kind)
+      ? await send(
+          messageText(event),
+          context.addresses[0] ?? "worker",
+          config.clientId ?? context.clientId ?? null,
+          config,
+        )
+      : { ok: true, outcome: "logged, wakes nobody" };
+  // Only an event that went out counts, so a failed one is tried again at
+  // the next hook call with the same content.
+  if (result.ok)
+    writeState(
+      "last.json",
+      newest({ ...last, [slot]: { at: event.at, key } }, (v) => v.at, 200),
+    );
+  record(
+    eventRecord(event, { ...fields, outcome: result.outcome }, new Date()),
   );
-  record(eventRecord(event, { ...fields, outcome }, new Date()));
 }
 
 /** Hand a waiting event's To do list to todo-tasks.ts on this machine. */
@@ -302,18 +311,48 @@ function recordToDos(event: SeenEvent): void {
   }
 }
 
-/** Act on one event the hub sees. Returns whether it was new. */
+/** An event the hub could not send yet, and when it last tried. */
+interface Pending {
+  event: SeenEvent;
+  tried: string;
+}
+
+/** How long the hub waits before it tries a failed send again. */
+export const RETRY_MS = 60 * 1000;
+
+function markSeen(id: string, now: Date): void {
+  writeState(
+    "seen.json",
+    newest(
+      { ...readState<string>("seen.json"), [id]: now.toISOString() },
+      (v) => v,
+    ),
+  );
+}
+
+/** Hand a waiting event's To do list over once, whatever happens to the send. */
+function recordToDosOnce(event: SeenEvent, now: Date): void {
+  const handed = readState<string>("todo.json");
+  if (handed[event.id] || event.kind !== "waiting" || !event.payload) return;
+  writeState(
+    "todo.json",
+    newest({ ...handed, [event.id]: now.toISOString() }, (v) => v),
+  );
+  recordToDos(event);
+}
+
+/**
+ * Act on one event the hub sees. Returns whether it was new. An event is
+ * seen once it is sent, or once it is one that is never sent. A failed send
+ * stays pending, and `retryPending` tries it again.
+ */
 export async function onSeen(
   event: SeenEvent,
   config: EventsConfig,
   now = new Date(),
 ): Promise<boolean> {
-  const seen = readState<string>("seen.json");
-  if (seen[event.id]) return false;
-  writeState(
-    "seen.json",
-    newest({ ...seen, [event.id]: now.toISOString() }, (v) => v),
-  );
+  if (readState<string>("seen.json")[event.id]) return false;
+  const pending = readState<Pending>("pending.json");
   const fields = {
     hookEvent: (event.kind === "question"
       ? "question"
@@ -324,27 +363,49 @@ export async function onSeen(
     rule: "hub-relay",
   };
   if (!WAKES.includes(event.kind)) {
+    markSeen(event.id, now);
     record(
       eventRecord(event, { ...fields, outcome: "seen, wakes nobody" }, now),
     );
     return true;
   }
-  // Herdr's opening snapshot repeats old labels; an old event is not news.
-  if (now.getTime() - Date.parse(event.at) > MAX_AGE_MS) {
+  // Herdr's opening snapshot repeats old labels; an old event is not news,
+  // unless it is one the hub failed to send.
+  if (!pending[event.id] && now.getTime() - Date.parse(event.at) > MAX_AGE_MS) {
+    markSeen(event.id, now);
     record(
       eventRecord(event, { ...fields, outcome: "seen, too old to send" }, now),
     );
     return true;
   }
+  recordToDosOnce(event, now);
   const result = await send(
     messageText(event),
     address(event.session) ?? "worker",
     config.clientId ?? null,
     config,
   );
+  const left = readState<Pending>("pending.json");
+  if (result.ok) {
+    markSeen(event.id, now);
+    delete left[event.id];
+  } else left[event.id] = { event, tried: now.toISOString() };
+  writeState("pending.json", left);
   record(eventRecord(event, { ...fields, outcome: result.outcome }, now));
-  recordToDos(event);
   return true;
+}
+
+/**
+ * Try the failed sends again, each at most once a minute. The listener
+ * calls it after each line of Herdr's stream, so it adds no timer.
+ */
+export async function retryPending(
+  config: EventsConfig,
+  now = new Date(),
+): Promise<void> {
+  for (const item of Object.values(readState<Pending>("pending.json")))
+    if (now.getTime() - Date.parse(item.tried) >= RETRY_MS)
+      await onSeen(item.event, config, now);
 }
 
 /** Herdr's opening snapshot as labels events, one per terminal. */
@@ -381,6 +442,7 @@ async function followOnce(config: EventsConfig): Promise<void> {
       const event = seenEvent(candidate);
       if (event) await onSeen(event, config);
     }
+    await retryPending(config);
   }
 }
 
@@ -412,7 +474,10 @@ export async function alert(
     id: `${now.getTime().toString(36)}-${key.slice(0, 8)}`,
     kind: "alert",
     machine: config.machine ?? shortHost(),
-    payload: `${title}: ${message}`,
+    payload:
+      (config.payload ?? DEFAULTS.payload) === "kind"
+        ? ""
+        : `${title}: ${message}`,
     session: source,
     terminal: "",
     v: 1,

@@ -6,8 +6,10 @@ import { join } from "node:path";
 import { stopVerdict, toEvent } from "./events-logic.ts";
 
 const received: { arguments: Record<string, unknown>; name: string }[] = [];
+let failing = false;
 const server = Bun.serve({
   async fetch(request) {
+    if (failing) return new Response("down", { status: 503 });
     const body = (await request.json()) as {
       params: { arguments: Record<string, unknown>; name: string };
     };
@@ -30,7 +32,7 @@ await Bun.write(
   JSON.stringify({ clientId: "home", machine: "hub" }),
 );
 
-const { alert, onSeen, readConfig, snapshotLines } =
+const { alert, onSeen, readConfig, retryPending, snapshotLines } =
   await import("./events.ts");
 
 afterAll(() => {
@@ -39,6 +41,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   received.length = 0;
+  failing = false;
 });
 
 const records = () =>
@@ -94,6 +97,23 @@ describe("onSeen", () => {
   });
 });
 
+describe("a failed send", () => {
+  it("stays pending and goes out when the server is back", async () => {
+    const event = seen("waiting", new Date());
+    failing = true;
+    await onSeen(event, readConfig());
+    expect(records().at(-1)?.outcome).toStartWith("not sent");
+    failing = false;
+    await retryPending(readConfig(), new Date(Date.now() + 1000));
+    expect(received).toHaveLength(0);
+    await retryPending(readConfig(), new Date(Date.now() + 61_000));
+    expect(received).toHaveLength(1);
+    expect(await onSeen(event, readConfig())).toBe(false);
+    await retryPending(readConfig(), new Date(Date.now() + 200_000));
+    expect(received).toHaveLength(1);
+  });
+});
+
 describe("snapshotLines", () => {
   it("turns Herdr's opening list into one labels line per terminal", () => {
     const lines = snapshotLines(
@@ -121,5 +141,17 @@ describe("alert", () => {
     ).toBe("sent to Commander");
     expect(received).toHaveLength(2);
     expect(records().at(-2)?.rule).toBe("alert-repeat");
+  });
+
+  it("sends no title or message in kind mode", async () => {
+    const file = join(config, "commander", "events.json");
+    await Bun.write(
+      file,
+      JSON.stringify({ clientId: "home", machine: "hub", payload: "kind" }),
+    );
+    await alert("backup", "Backup", "Customer folder copy failed", null);
+    await Bun.write(file, JSON.stringify({ clientId: "home", machine: "hub" }));
+    expect(received).toHaveLength(1);
+    expect(String(received[0]?.arguments.text)).not.toContain("Customer");
   });
 });

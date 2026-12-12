@@ -24,6 +24,17 @@ import { hasToDo } from "./closing.ts";
 export type EventKind =
   "alert" | "blocked" | "done" | "idle" | "question" | "resumed" | "waiting";
 
+/** Every kind, for checking a label read from Herdr. */
+export const KINDS: readonly EventKind[] = [
+  "alert",
+  "blocked",
+  "done",
+  "idle",
+  "question",
+  "resumed",
+  "waiting",
+];
+
 /** The kinds that wake Commander. */
 export const WAKES: readonly EventKind[] = [
   "blocked",
@@ -280,6 +291,26 @@ export interface SeenEvent extends WorkerEvent {
   where: string;
 }
 
+/** Whether a parsed label value is an event this version can read. */
+export function isWorkerEvent(value: unknown): value is WorkerEvent {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return false;
+  const event = value as Record<string, unknown>;
+  return (
+    event.v === 1 &&
+    typeof event.id === "string" &&
+    event.id !== "" &&
+    typeof event.at === "string" &&
+    typeof event.kind === "string" &&
+    KINDS.includes(event.kind as EventKind) &&
+    typeof event.machine === "string" &&
+    typeof event.session === "string" &&
+    typeof event.terminal === "string" &&
+    Array.isArray(event.handoffs) &&
+    event.handoffs.every((h) => typeof h === "string")
+  );
+}
+
 /**
  * The event in one line of `hc events --json`, or null. A labels change
  * carries every label of the terminal, so the event and the terminal's
@@ -303,13 +334,14 @@ export function seenEvent(line: string): null | SeenEvent {
   const labels = params.data?.labels ?? {};
   const raw = labels[LABEL];
   if (!raw) return null;
-  let event: WorkerEvent;
+  let parsed: unknown;
   try {
-    event = JSON.parse(raw) as WorkerEvent;
+    parsed = JSON.parse(raw);
   } catch {
     return null;
   }
-  if (event.v !== 1 || !event.id || !event.kind) return null;
+  if (!isWorkerEvent(parsed)) return null;
+  const event = parsed;
   return {
     ...event,
     address: params.terminal,

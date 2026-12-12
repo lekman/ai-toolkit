@@ -254,6 +254,18 @@ describe("a To do item says what stopped the agent", () => {
     expect(toDoItems("Done, nothing waits.")).toEqual([]);
   });
 
+  it("reads an indented list as items, and a bullet under an item as part of it", async () => {
+    const indented =
+      "**To do**\n  1. Approve the release. (identity)\n  2. Check whether the job ran.";
+    expect(itemsWithoutReason(indented)).toEqual([
+      "2. Check whether the job ran.",
+    ]);
+    const nested =
+      "**To do**\n1. Choose the plan.\n   - It costs 40 a month. (money)\n2. Sign in. (identity)";
+    expect(toDoItems(nested)).toHaveLength(2);
+    expect(itemsWithoutReason(nested)).toEqual([]);
+  });
+
   it("finds the items with none of the three reasons", async () => {
     expect(itemsWithoutReason(list)).toEqual(["- Check whether the job ran."]);
     expect(itemsWithoutReason("**To do**\n1. Sign in. (identity)")).toEqual([]);

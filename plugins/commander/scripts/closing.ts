@@ -109,14 +109,17 @@ export function handsOver(text: string): boolean {
 /** Whether the stop is sent back: the reply hands something over, and not in a closing To do list. */
 export const needsToDo = (text: string) => handsOver(text) && !hasToDo(text);
 
-/** Where a new item of the list starts: a number or a bullet that is not indented under another item. */
-const ITEM_START = /^\s?(?:\d+[.)]|[-*•])\s+\S/;
+/** A line that opens a list entry, and how far it is indented. */
+const MARKER = /^(\s*)(?:\d+[.)]|[-*•])\s+\S/;
 /** What stopped the agent, in brackets, with or without a few words after it. */
 const WHY = /\((?:identity|money|judge?ment)\b[^)]*\)/i;
 
 /**
  * The items of the To do list a message ends with, each with the lines
- * indented under it. The Decide table after the list is not part of it.
+ * indented under it. An item starts at a list marker that is indented no
+ * further than the first one, so a whole list may be indented and a bullet
+ * under an item stays part of that item. The Decide table after the list
+ * is not part of it.
  */
 export function toDoItems(text: string): string[] {
   if (!hasToDo(text)) return [];
@@ -126,10 +129,14 @@ export function toDoItems(text: string): string[] {
   // "To do: 1. merge it" has its first item on the heading's line.
   const inline = plain(lines[heading]!).replace(/^to do\s*:?\s*/i, "");
   if (inline) items.push(inline);
+  let indent = inline ? 0 : -1;
   for (const line of lines.slice(heading + 1)) {
     if (DECIDE.test(plain(line))) break;
     if (!line.trim()) continue;
-    if (ITEM_START.test(line) || !items.length) items.push(line.trim());
+    const marker = MARKER.exec(line);
+    if (marker && indent < 0) indent = marker[1]!.length;
+    if ((marker && marker[1]!.length <= indent) || !items.length)
+      items.push(line.trim());
     else items[items.length - 1] += `\n${line.trim()}`;
   }
   return items;

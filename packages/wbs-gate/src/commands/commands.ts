@@ -124,9 +124,23 @@ export class Commands {
     }
     const count = Commands.integer(p, "count", 10, 1);
     const groups = Trees.groups(tree);
+    const grades = Records.current(
+      Records.grades(io.files.read(join(p.dir, "grades.jsonl")) ?? ""),
+      tree,
+    );
+    const shown = new Set(
+      PassRules.judge(grades)
+        .filter((r) => !r.passed)
+        .map((r) => r.group),
+    );
     io.files.write(
       path,
-      Calibration.sheet(groups, count, Seeder.random(Commands.seed_(p, io))),
+      Calibration.sheet(
+        groups,
+        count,
+        Seeder.random(Commands.seed_(p, io)),
+        shown,
+      ),
     );
     io.out(`wrote ${path}`);
     return 0;

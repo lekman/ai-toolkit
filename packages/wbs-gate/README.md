@@ -23,7 +23,7 @@ bun packages/wbs-gate/src/cli.ts check path/to/wbs
 | `view`        | Writes `shape.md` from the tree and `grades.jsonl`.                                                                                                                          | the tree fails Part A                                        |
 | `report`      | Writes `report.md` from the tree and every record file. `--seeded-dir` and `--planted` add the seeded defect result.                                                         | a record file is malformed or a named seeded file is missing |
 | `seed`        | Writes a copy of the tree with five planted defects to `--out`, and the record of them to `--planted`.                                                                       | no place keeps Part A passing                                |
-| `calibration` | Writes `calibration-sheet.md` for ten random groups. Refuses to replace a sheet the operator has scored.                                                                     | the sheet holds scores                                       |
+| `calibration` | Writes `calibration-sheet.md` for ten random groups that pass, so their grader scores are not in the shape view. Refuses to replace a sheet the operator has scored.         | the sheet holds scores                                       |
 | `drift`       | Compares an approved tree (one with `baseline`) with its issues, read through the GitHub CLI.                                                                                | anything differs                                             |
 
 Exit code 2 is a usage error.
@@ -43,7 +43,7 @@ The two JSON schemas live with the practice, in
 bundled into the build.
 
 ```sh
-bun test          # 68 tests on the invented lending example
+bun test          # 69 tests on the invented lending example
 bun run check     # type check and tests
 bun run build     # dist/cli.js for Node
 ```

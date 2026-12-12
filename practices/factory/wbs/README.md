@@ -196,7 +196,9 @@ $WBS drift ../project/wbs --repo owner/name   # after stage 7
 
 Calibration: after the first full run, `wbs-gate calibration` picks ten
 parent groups at random and writes them with empty score cells and no grader
-scores. The operator scores them in the file. The report then shows exact
+scores. It picks only groups that pass, because the shape view prints the
+grader scores of every other group. The operator scores them in the file
+before reading the shape view. The report then shows exact
 agreement and agreement within one point, by criterion. Each operator score
 is compared with each grader's score for the same group and criterion.
 

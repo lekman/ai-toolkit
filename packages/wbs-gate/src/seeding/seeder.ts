@@ -1,13 +1,8 @@
 import type { PlantedDefect } from "../grading";
 import type { RawDelivery, Sources, Tree, TreeNode } from "../tree";
+import type { SeededTree } from "./types";
 
 import { Checks, Trees } from "../tree";
-
-/** A tree with five planted defects, and the record of where they are. */
-export interface SeededTree {
-  planted: PlantedDefect[];
-  tree: Tree;
-}
 
 type Planter = (tree: Tree, random: () => number) => PlantedDefect | undefined;
 
@@ -73,6 +68,7 @@ export class Seeder {
         const trial = structuredClone(copy);
         const defect = plant(trial, random);
         if (!defect || planted.some((p) => p.group === defect.group)) continue;
+        if (!Seeder.keeps(trial, planted)) continue;
         const raw: RawDelivery = { sources, tree: trial };
         if (Checks.run(raw).failures.length > 0) continue;
         copy.nodes = trial.nodes;
@@ -85,6 +81,18 @@ export class Seeder {
         );
     }
     return { planted, tree: copy };
+  }
+
+  /**
+   * True when the trial still holds every earlier defect: its group, and its
+   * node unless the defect is the removed node itself.
+   */
+  static keeps(trial: Tree, planted: PlantedDefect[]): boolean {
+    const ids = new Set(trial.nodes.map((n) => n.id));
+    return planted.every(
+      (p) =>
+        ids.has(p.group) && (p.kind === "removed-child" || ids.has(p.node)),
+    );
   }
 
   private static activity(

@@ -74,5 +74,6 @@ same rule.
 A group that fails rule 1 or 2 goes back to the writer. A group that fails
 only rule 3 goes to the operator, with the graders' quotations side by side.
 
-Only each group's latest round counts. When a grader scores one criterion
-more than once in a round, once per node, its lowest score counts.
+For each group, each grader's latest round counts, so a regrade by some
+graders keeps the other graders' latest scores. When a grader scores one
+criterion more than once in a round, once per node, its lowest score counts.

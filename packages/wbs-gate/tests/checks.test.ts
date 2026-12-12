@@ -149,6 +149,14 @@ describe("Checks", () => {
       "A10 SRC-2",
     ],
     [
+      "A10",
+      "an epic covers an item none of its own features covers",
+      (t) => {
+        node(t, "E-1").covers = ["SRC-1", "SRC-2"];
+      },
+      "A10 E-1",
+    ],
+    [
       "A11",
       "a feature covers what its epic does not",
       (t) => {
@@ -220,5 +228,28 @@ describe("Checks", () => {
     expect(Checks.isOneSentence("A member can borrow a book.")).toBe(true);
     expect(Checks.isOneSentence("A member can borrow a book")).toBe(false);
     expect(Checks.isOneSentence("A member borrows. Staff see it.")).toBe(false);
+  });
+
+  test("isOneSentence accepts abbreviations and a closing quotation mark", () => {
+    expect(Checks.isOneSentence("Dr. Smith can approve the loan.")).toBe(true);
+    expect(Checks.isOneSentence('The page displays "Loan approved."')).toBe(
+      true,
+    );
+    expect(
+      Checks.isOneSentence("Staff see open items, e.g. Overdue loans."),
+    ).toBe(true);
+    expect(
+      Checks.isOneSentence('The member is told "Loan approved." Staff see it.'),
+    ).toBe(false);
+  });
+
+  test("--epics-only accepts a tree of epics alone", () => {
+    const tree = lendingTree();
+    tree.nodes = tree.nodes.filter((n) => n.type === "epic");
+    expect(failing(tree).length).toBeGreaterThan(0);
+    expect(
+      Checks.run({ sources: lendingSources(), tree }, { epicsOnly: true })
+        .failures,
+    ).toEqual([]);
   });
 });

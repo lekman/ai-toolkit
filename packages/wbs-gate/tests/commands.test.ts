@@ -158,6 +158,94 @@ describe("Commands", () => {
     expect(await Commands.run(["check", "--nope"], io)).toBe(2);
     expect(await Commands.run(["seed", "--out"], io)).toBe(2);
     expect(await Commands.run(["drift"], io)).toBe(2);
+    expect(await Commands.run(["grades", "--from", "g1.jsonl"], io)).toBe(2);
+  });
+
+  test("--count and --seed must be whole numbers", async () => {
+    const { io } = setup();
+    expect(await Commands.run(["calibration", "--count", "abc"], io)).toBe(2);
+    expect(await Commands.run(["calibration", "--count", "0"], io)).toBe(2);
+    expect(await Commands.run(["calibration", "--seed", "1.5"], io)).toBe(2);
+  });
+
+  test("report fails when a named seeded input is missing", async () => {
+    const { err, files, io } = setup();
+    files.write("private/planted.json", "[]");
+    expect(
+      await Commands.run(
+        [
+          "report",
+          "--seeded-dir",
+          "seeded",
+          "--planted",
+          "private/planted.json",
+        ],
+        io,
+      ),
+    ).toBe(1);
+    expect(err[0]).toBe("seeded/grades.jsonl does not exist");
+  });
+
+  test("grades adds run, round, grader and model to a grader's output", async () => {
+    const { err, files, io } = setup();
+    files.write(
+      "g1.jsonl",
+      [
+        '{"group": "F-1", "criterion": "B3", "score": 1, "node": "S-2", "quote": "Return a book", "reason": "It repeats S-1.", "fix": "Merge them."}',
+        '{"group": "F-1", "criterion": "B1", "score": 3, "node": "F-1", "quote": "Lend a book", "reason": "Complete.", "fix": "None."}',
+      ].join("\n"),
+    );
+    expect(
+      await Commands.run(
+        [
+          "grades",
+          "--from",
+          "g1.jsonl",
+          "--round",
+          "2",
+          "--grader",
+          "g1",
+          "--model",
+          "model-b",
+        ],
+        io,
+      ),
+    ).toBe(0);
+    const records = Records.grades(files.read("wbs/grades.jsonl") as string);
+    expect(records).toHaveLength(2);
+    expect(records[0]).toMatchObject({
+      grader: "g1",
+      model: "model-b",
+      round: 2,
+      run: "2026-12-12T10:00:00.000Z",
+    });
+    expect(records[1]?.fix).toBeUndefined();
+    files.write("bad.jsonl", '{"group": "F-1", "criterion": "B3", "score": 1}');
+    expect(
+      await Commands.run(
+        [
+          "grades",
+          "--from",
+          "bad.jsonl",
+          "--round",
+          "1",
+          "--grader",
+          "g2",
+          "--model",
+          "m",
+        ],
+        io,
+      ),
+    ).toBe(1);
+    expect(err.at(-1)).toContain("node is missing");
+  });
+
+  test("check --epics-only accepts the stage 1 tree", async () => {
+    const tree = lendingTree();
+    tree.nodes = tree.nodes.filter((n) => n.type === "epic");
+    const { io } = setup(tree);
+    expect(await Commands.run(["check"], io)).toBe(1);
+    expect(await Commands.run(["check", "--epics-only"], io)).toBe(0);
   });
 
   test("a missing file exits 1 with its path", async () => {

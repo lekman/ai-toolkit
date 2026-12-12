@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { IssueSnapshot } from "../src/drift";
 
-import { Drift } from "../src/drift";
+import { Drift, GhIssueReader } from "../src/drift";
 import {
   Calibration,
   PassRules,
@@ -55,6 +55,21 @@ describe("PassRules", () => {
     const [r] = PassRules.judge(records);
     expect(r?.round).toBe(2);
     expect(r?.passed).toBe(true);
+  });
+
+  test("a regrade by one grader keeps the other graders' latest scores", () => {
+    const round1 = allScores("F-1", 3).map((r) =>
+      r.grader === "g3" && r.criterion === "B5"
+        ? { ...r, fix: "Name the order.", score: 1 as const }
+        : r,
+    );
+    const g1Again = allScores("F-1", 3)
+      .filter((r) => r.grader === "g1")
+      .map((r) => ({ ...r, round: 2 }));
+    const [r] = PassRules.judge([...round1, ...g1Again]);
+    expect(r?.round).toBe(2);
+    expect(r?.route).toBe("operator");
+    expect(r?.graders).toBe(3);
   });
 
   test("a grader's lowest score counts when it scored a criterion per node", () => {
@@ -144,6 +159,32 @@ describe("ShapeView", () => {
     expect(view).toContain(
       'g1 gave 1 on S-1: "Scan a member card and a book to start a loan"',
     );
+  });
+
+  test("a writer-routed group also shows a criterion that fails only on the gap", () => {
+    const records = allScores("F-3", 3).map((r) =>
+      r.criterion === "B1"
+        ? { ...r, fix: "Add the missing child.", score: 1 as const }
+        : r.criterion === "B2" && r.grader === "g1"
+          ? { ...r, fix: "Drop the child.", score: 1 as const }
+          : r,
+    );
+    const view = ShapeView.render(lendingTree(), PassRules.judge(records));
+    expect(view).toContain("- **B1**: median 1, gap 0, rule 2");
+    expect(view).toContain("- **B2**: median 3, gap 2, rule 3");
+  });
+
+  test("a result for a node that is no longer a group does not count", () => {
+    const tree = lendingTree();
+    const view = ShapeView.render(
+      tree,
+      PassRules.judge([
+        ...allScores("E-1", 3),
+        ...allScores("F-1", 3),
+        ...allScores("S-1", 3),
+      ]),
+    );
+    expect(view).toContain("| partly (2 of 3 groups) |");
   });
 });
 
@@ -292,6 +333,27 @@ describe("Seeder", () => {
   });
 });
 
+describe("Seeder.keeps", () => {
+  test("a later removal may not delete an earlier defect's node", () => {
+    const tree = lendingTree();
+    const planted = [
+      {
+        criterion: "B6" as const,
+        group: "F-1",
+        kind: "task-as-story" as const,
+        node: "S-2",
+      },
+    ];
+    expect(Seeder.keeps(tree, planted)).toBe(true);
+    tree.nodes = tree.nodes.filter((n) => n.id !== "S-2");
+    expect(Seeder.keeps(tree, planted)).toBe(false);
+    tree.nodes = tree.nodes.filter((n) => n.parent !== "E-1" && n.id !== "F-1");
+    expect(
+      Seeder.keeps(tree, [{ ...planted[0]!, kind: "removed-child" }]),
+    ).toBe(false);
+  });
+});
+
 describe("Drift", () => {
   test("reports title, type, parent and missing issues", () => {
     const tree = lendingTree();
@@ -310,14 +372,14 @@ describe("Drift", () => {
         },
       ]),
     );
-    expect(Drift.compare(tree, issues)).toEqual([]);
+    expect(Drift.compare(tree, issues, "acme/lending")).toEqual([]);
     issues.set(3, {
       ...(issues.get(3) as IssueSnapshot),
       title: "[Story] Something else",
       type: "Task",
     });
     issues.delete(4);
-    const lines = Drift.compare(tree, issues).map(
+    const lines = Drift.compare(tree, issues, "acme/lending").map(
       (l) => `${l.node} ${l.message}`,
     );
     expect(lines).toContain(
@@ -325,5 +387,46 @@ describe("Drift", () => {
     );
     expect(lines).toContain("S-1 #3 type is Task; the baseline says story");
     expect(lines).toContain("S-2 issue #4 was not found");
+  });
+
+  test("reports a parent in another repository with the same number", () => {
+    const tree = lendingTree();
+    tree.nodes.forEach((n, i) => (n.issue = i + 1));
+    const issues = new Map<number, IssueSnapshot>(
+      tree.nodes.map((n): [number, IssueSnapshot] => {
+        const parent = n.parent
+          ? tree.nodes.find((p) => p.id === n.parent)?.issue
+          : undefined;
+        return [
+          n.issue as number,
+          {
+            number: n.issue as number,
+            parent,
+            parentRepo: parent === undefined ? undefined : "Acme/Lending",
+            state: "open",
+            title: n.title,
+          },
+        ];
+      }),
+    );
+    expect(Drift.compare(tree, issues, "acme/lending")).toEqual([]);
+    issues.set(3, {
+      ...(issues.get(3) as IssueSnapshot),
+      parentRepo: "acme/other",
+    });
+    expect(
+      Drift.compare(tree, issues, "acme/lending").map(
+        (l) => `${l.node} ${l.message}`,
+      ),
+    ).toEqual([
+      "S-1 #3 parent is acme/other#2, in another repository; the baseline says #2",
+    ]);
+  });
+
+  test("repoOf reads owner/name from an API repository URL", () => {
+    expect(
+      GhIssueReader.repoOf("https://api.github.com/repos/acme/lending"),
+    ).toBe("acme/lending");
+    expect(GhIssueReader.repoOf(undefined)).toBeUndefined();
   });
 });

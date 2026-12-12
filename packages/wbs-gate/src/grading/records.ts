@@ -69,6 +69,23 @@ export class Records {
   }
 
   /**
+   * Add the run, round, grader and model to one grader's raw output and
+   * validate every line. The grader returns group, criterion, score, node,
+   * quote, reason and fix; the coordinator knows the other four.
+   */
+  static stamp(
+    text: string,
+    by: { grader: string; model: string; round: number; run: string },
+  ): GradeRecord[] {
+    const stamped = Records.lines(text, "grader output").map(([, v]) => {
+      const raw = { ...(v as Partial<GradeRecord>) };
+      if (typeof raw.score === "number" && raw.score > 1) delete raw.fix;
+      return { ...raw, ...by };
+    });
+    return Records.grades(Records.write(stamped));
+  }
+
+  /**
    * The grades for groups the tree still has, and for the whole tree. A
    * rewrite can remove a group, and its old grades must not be judged.
    */

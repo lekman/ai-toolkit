@@ -18,7 +18,8 @@ import { Seeder } from "../seeding";
 import { Checks, Trees } from "../tree";
 
 export const USAGE = `Usage:
-  wbs-gate check [dir] [--record]
+  wbs-gate check [dir] [--record] [--epics-only]
+  wbs-gate grades [dir] --from F --round N --grader G --model M [--run T]
   wbs-gate groups [dir]
   wbs-gate view [dir]
   wbs-gate report [dir] [--seeded-dir D --planted F] [--writer-model M]
@@ -28,6 +29,13 @@ export const USAGE = `Usage:
 
   dir            the folder with tree.yaml and sources.yaml (default wbs)
   --record       append failures to checks.jsonl in dir
+  --epics-only   stage 1: the tree holds epics only, so skip the rules that
+                 need features and leaves
+  --from         one grader's output: one JSON object per line
+  --round        the round the scores belong to, 1 or more
+  --grader       the grader's name, such as g1
+  --model        the model the grader ran on
+  --run          the time of the grading run (default now)
   --seeded-dir   the seeded copy's folder, with its own grades.jsonl
   --planted      the file that records the planted defects; keep it away
                  from writers and graders
@@ -38,14 +46,19 @@ Exit codes: 0 done; 1 a check failed, drift found or a file is wrong; 2 usage.`;
 
 const VALUE_FLAGS = new Set([
   "count",
+  "from",
+  "grader",
+  "model",
   "out",
   "planted",
   "repo",
+  "round",
+  "run",
   "seed",
   "seeded-dir",
   "writer-model",
 ]);
-const BOOLEAN_FLAGS = new Set(["force", "record"]);
+const BOOLEAN_FLAGS = new Set(["epics-only", "force", "record"]);
 
 interface Parsed {
   dir: string;
@@ -68,6 +81,8 @@ export class Commands {
           return Commands.check(p, io);
         case "drift":
           return await Commands.drift(p, io);
+        case "grades":
+          return Commands.grades(p, io);
         case "groups":
           return Commands.groups(p, io);
         case "report":
@@ -107,7 +122,7 @@ export class Commands {
       );
       return 1;
     }
-    const count = Number(Commands.value(p, "count") ?? 10);
+    const count = Commands.integer(p, "count", 10, 1);
     const groups = Trees.groups(tree);
     io.files.write(
       path,
@@ -118,7 +133,9 @@ export class Commands {
   }
 
   private static check(p: Parsed, io: CommandIo): number {
-    const result = Checks.run(Commands.load(p.dir, io));
+    const result = Checks.run(Commands.load(p.dir, io), {
+      epicsOnly: p.flags.has("epics-only"),
+    });
     for (const f of result.failures) io.out(Checks.format(f));
     if (p.flags.has("record") && result.failures.length > 0) {
       const run = io.now().toISOString();
@@ -156,10 +173,34 @@ export class Commands {
     const numbers = tree.nodes
       .map((n) => n.issue)
       .filter((n): n is number => n !== undefined);
-    const lines = Drift.compare(tree, await io.issues.read(repo, numbers));
+    const lines = Drift.compare(
+      tree,
+      await io.issues.read(repo, numbers),
+      repo,
+    );
     for (const l of lines) io.out(`drift ${l.node}: ${l.message}`);
     if (lines.length > 0) return 1;
     io.out(`ok: ${numbers.length} issues match the baseline`);
+    return 0;
+  }
+
+  private static grades(p: Parsed, io: CommandIo): number {
+    const from = Commands.value(p, "from");
+    const grader = Commands.value(p, "grader");
+    const model = Commands.value(p, "model");
+    if (!from || !grader || !model || !p.flags.has("round"))
+      throw new UsageError(
+        "grades needs --from, --round, --grader and --model",
+      );
+    const round = Commands.integer(p, "round", 1, 1);
+    const run = Commands.value(p, "run") ?? io.now().toISOString();
+    const text = io.files.read(from);
+    if (text === null) throw new Error(`${from} does not exist`);
+    const records = Records.stamp(text, { grader, model, round, run });
+    io.files.append(join(p.dir, "grades.jsonl"), Records.write(records));
+    io.out(
+      `added ${records.length} scores from ${grader} to ${join(p.dir, "grades.jsonl")}`,
+    );
     return 0;
   }
 
@@ -183,6 +224,23 @@ export class Commands {
       ),
     );
     return 0;
+  }
+
+  /** A whole-number flag, at least `min`, or `fallback` when it is absent. */
+  private static integer(
+    p: Parsed,
+    name: string,
+    fallback: number,
+    min: number,
+  ): number {
+    const given = Commands.value(p, name);
+    if (given === undefined) return fallback;
+    const n = Number(given);
+    if (!/^-?\d+$/.test(given) || !Number.isSafeInteger(n) || n < min)
+      throw new UsageError(
+        `--${name} must be a whole number of ${min} or more, not ${given}`,
+      );
+    return n;
   }
 
   private static load(dir: string, io: CommandIo): RawDelivery {
@@ -229,6 +287,12 @@ export class Commands {
     return io.files.read(path) ?? "";
   }
 
+  private static required(io: CommandIo, path: string): string {
+    const text = io.files.read(path);
+    if (text === null) throw new Error(`${path} does not exist`);
+    return text;
+  }
+
   private static report(p: Parsed, io: CommandIo): number {
     const tree = Commands.checked(p.dir, io);
     if (!tree) return 1;
@@ -242,10 +306,10 @@ export class Commands {
       seededDir && plantedFile
         ? {
             grades: Records.grades(
-              Commands.readOptional(io, join(seededDir, "grades.jsonl")),
+              Commands.required(io, join(seededDir, "grades.jsonl")),
             ),
             planted: JSON.parse(
-              io.files.read(plantedFile) ?? "[]",
+              Commands.required(io, plantedFile),
             ) as PlantedDefect[],
           }
         : undefined;
@@ -296,8 +360,7 @@ export class Commands {
   }
 
   private static seed_(p: Parsed, io: CommandIo): number {
-    const given = Commands.value(p, "seed");
-    return given === undefined ? io.now().getTime() : Number(given);
+    return Commands.integer(p, "seed", io.now().getTime(), 0);
   }
 
   private static value(p: Parsed, name: string): string | undefined {

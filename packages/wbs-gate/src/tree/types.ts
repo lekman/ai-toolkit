@@ -85,3 +85,19 @@ export interface RawDelivery {
   sources: unknown;
   tree: unknown;
 }
+
+/** How strictly to check. */
+export interface CheckOptions {
+  /**
+   * Stage 1: the tree holds epics only. Skips the rules that need features
+   * and leaves (A5 and A8 on epics, and feature coverage in A10).
+   */
+  epicsOnly?: boolean;
+}
+
+/** A checked delivery: the parsed files and every failed check. */
+export interface CheckResult {
+  failures: CheckFailure[];
+  sources?: Sources;
+  tree?: Tree;
+}

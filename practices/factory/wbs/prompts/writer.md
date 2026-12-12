@@ -3,7 +3,8 @@
 [ai-toolkit](../../../../README.md) / [Practices](../../../README.md) / [Software Factory](../../README.md) / [Work Breakdown Shape Gate](../README.md)
 
 The orchestrator gives this prompt to one writer per branch. Fill the parts
-in double braces. In a rewrite round, add the feedback block at the end.
+in double braces. In a rewrite round, add the feedback block and the merged
+tree at the end.
 
 ---
 
@@ -44,10 +45,13 @@ Write YAML: a list of nodes for your branch. For each node:
 - On a leaf: `size`. `S` is under a day of agent work, `M` is one pull
   request. Split anything larger, because `L` fails the check.
 - `depends_on`: every node this node needs to be built, verified or
-  released, also across features and epics. A story that reads data needs
-  the node that collects or stores it; a story behind sign-in needs the
-  sign-in. An empty list only when nothing is needed first. Never a parent
-  or a child.
+  released. A story that reads data needs the node that collects or stores
+  it; a story behind sign-in needs the sign-in. An empty list only when
+  nothing is needed first. Never a parent or a child. In the first pass,
+  name only nodes in your own branch, because the other branches are written
+  at the same time. List work you need from another epic under "Questions".
+  In a rewrite round you receive the merged tree, and then you add
+  dependencies on other epics' nodes by their ids.
 - `pipeline` is optional: `exploration`, `fleet`, `pull-request` or
   `release`.
 
@@ -78,3 +82,7 @@ rest. You may disagree with a finding: leave the node as it is and add one
 line under "Questions" saying why.
 
 {{findings}}
+
+The merged tree, so you can name a dependency on another branch's node:
+
+{{the merged tree}}

@@ -5,6 +5,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
+import { dirname } from "node:path";
 
 import type { IFiles } from "./interfaces";
 
@@ -12,6 +13,7 @@ import type { IFiles } from "./interfaces";
 export class DiskFiles implements IFiles {
   /** Add text to the end of a file. */
   append(path: string, text: string): void {
+    mkdirSync(dirname(path), { recursive: true });
     appendFileSync(path, text);
   }
 
@@ -25,8 +27,9 @@ export class DiskFiles implements IFiles {
     return existsSync(path) ? readFileSync(path, "utf8") : null;
   }
 
-  /** Replace a file's text. */
+  /** Replace a file's text, making its folder first when it is missing. */
   write(path: string, text: string): void {
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   }
 }

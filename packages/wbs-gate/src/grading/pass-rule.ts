@@ -26,18 +26,27 @@ export const TREE_CRITERIA: Criterion[] = ["B9", "B10"];
 /** The pass rule of the shape rubric, applied to grade records. */
 export class PassRules {
   /**
-   * Judge every group in the records, using each group's latest round only.
-   * When a grader scored one criterion more than once in a round (one score
-   * per node), its lowest score counts.
+   * Judge every group in the records. For each group, each grader's latest
+   * round counts, so a regrade by some graders does not erase the others'
+   * scores. When a grader scored one criterion more than once in a round
+   * (one score per node), its lowest score counts.
    */
   static judge(records: GradeRecord[]): GroupResult[] {
     const latest = new Map<string, number>();
-    for (const r of records)
-      latest.set(r.group, Math.max(latest.get(r.group) ?? 0, r.round));
-    const groups = [...latest.keys()].sort(PassRules.byGroupId);
+    for (const r of records) {
+      const key = `${r.group}\u0000${r.grader}`;
+      latest.set(key, Math.max(latest.get(key) ?? 0, r.round));
+    }
+    const groups = [...new Set(records.map((r) => r.group))].sort(
+      PassRules.byGroupId,
+    );
     return groups.map((group) => {
-      const round = latest.get(group) as number;
-      const own = records.filter((r) => r.group === group && r.round === round);
+      const own = records.filter(
+        (r) =>
+          r.group === group &&
+          r.round === latest.get(`${group}\u0000${r.grader}`),
+      );
+      const round = Math.max(...own.map((r) => r.round));
       const criteria = (
         group === TREE_GROUP ? TREE_CRITERIA : GROUP_CRITERIA
       ).map((c) =>

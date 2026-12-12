@@ -58,14 +58,15 @@ argument.
 | `sources.yaml`         | Orchestrator           | The numbered source items. Schema: [sources.schema.json](sources.schema.json).         |
 | `tree.yaml`            | Writers                | The tree. Schema: [tree.schema.json](tree.schema.json).                                |
 | `checks.jsonl`         | `wbs-gate check`       | Every scripted check that failed, one line each, with the run time.                    |
-| `grades.jsonl`         | Orchestrator           | Every score, one line each, as the grader prompt returns them.                         |
+| `grades.jsonl`         | `wbs-gate grades`      | Every score, one line each: the grader's line with run, round, grader and model added. |
 | `decisions.jsonl`      | Orchestrator           | Every operator decision: group, what the graders concluded, what the operator decided. |
 | `shape.md`             | `wbs-gate view`        | The shape view.                                                                        |
 | `report.md`            | `wbs-gate report`      | The measurements.                                                                      |
 | `calibration-sheet.md` | `wbs-gate calibration` | Ten groups for the operator to score by hand.                                          |
 
 The seeded copy of the tree and the record of planted defects stay outside
-the repository, where no writer or grader can read them.
+the repository. Graders read the seeded copy, because they score it. No
+writer or grader reads the record of planted defects.
 
 ### Tree Format
 
@@ -139,16 +140,16 @@ Field rules:
 
 ## Process
 
-| Stage       | Who                                         | What                                                                                                      |
-| ----------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 0. Sources  | Orchestrator                                | Turn the source material into numbered source items. The operator confirms the list before anything else. |
-| 1. Epics    | One writer                                  | Write the epics only. Run the script. Grade. The operator approves the epics.                             |
-| 2. Branches | One writer per epic, in parallel            | Write features, stories and tasks under that epic. Titles and one-sentence outcomes only.                 |
-| 3. Script   | Script                                      | Run Part A. Failures go back to the branch writer.                                                        |
-| 4. Grade    | Three graders per parent group, in parallel | Score Part B. Each grader works alone. Two graders are enough on a group whose children are all tasks.    |
-| 5. Rewrite  | Branch writer                               | Receives the quotations, reasons and proposed fixes, but not the scores. At most two rounds.              |
-| 6. Review   | Operator                                    | Reads the shape view and the open disagreements. Approves, changes or rejects.                            |
-| 7. Issues   | Script                                      | Creates GitHub issues from the approved tree, with sub-issue links. Not before stage 6.                   |
+| Stage       | Who                                         | What                                                                                                                                                                                              |
+| ----------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0. Sources  | Orchestrator                                | Turn the source material into numbered source items. The operator confirms the list before anything else.                                                                                         |
+| 1. Epics    | One writer                                  | Write the epics only. Run `check --epics-only`. Grade. The operator approves the epics.                                                                                                           |
+| 2. Branches | One writer per epic, in parallel            | Write features, stories and tasks under that epic. Titles and one-sentence outcomes only. Dependencies name nodes in the writer's own branch; work needed from another epic goes under Questions. |
+| 3. Script   | Script                                      | Run Part A. Failures go back to the branch writer.                                                                                                                                                |
+| 4. Grade    | Three graders per parent group, in parallel | Score Part B. Each grader works alone. Two graders are enough on a group whose children are all tasks.                                                                                            |
+| 5. Rewrite  | Branch writer                               | Receives the quotations, reasons and proposed fixes, but not the scores, and the merged tree. Adds dependencies on other epics' nodes by id. At most two rounds.                                  |
+| 6. Review   | Operator                                    | Reads the shape view and the open disagreements. Approves, changes or rejects.                                                                                                                    |
+| 7. Issues   | Script                                      | Creates GitHub issues from the approved tree, with sub-issue links. Not before stage 6.                                                                                                           |
 
 Rules for the agents:
 
@@ -167,7 +168,9 @@ the argument:
 
 ```sh
 WBS="bun packages/wbs-gate/src/cli.ts"
+$WBS check ../project/wbs --epics-only # stage 1, when the tree holds epics only
 $WBS check ../project/wbs --record     # Part A; exit 0 only when every check passes
+$WBS grades ../project/wbs --from g1.jsonl --round 1 --grader g1 --model <model>
 $WBS groups ../project/wbs             # the parent groups, with how many graders each needs
 $WBS view ../project/wbs               # writes shape.md
 $WBS seed ../project/wbs --out /tmp/seeded --planted /tmp/planted.json
@@ -255,5 +258,6 @@ operator.
 - The gate grades structure only. A well-shaped tree can still hold stories
   that are not buildable. The detail gate covers that.
 - A12's one-sentence test is a pattern: an outcome must end with a full stop,
-  question mark or exclamation mark, with no sentence end before it. An
-  abbreviation such as "e.g. Staff" reads as two sentences.
+  question mark or exclamation mark, with no sentence end before it. It
+  knows a short list of abbreviations, such as "Dr." and "e.g.". Any other
+  abbreviation before a capital letter reads as two sentences.

@@ -48,13 +48,14 @@ export class ShapeView {
     epic: string,
     byGroup: Map<string, GroupResult>,
   ): string {
-    const ids = [epic, ...Trees.descendantsOf(tree, epic)];
-    const judged = ids
+    const under = new Set([epic, ...Trees.descendantsOf(tree, epic)]);
+    const current = Trees.groups(tree)
+      .map((g) => g.parent.id)
+      .filter((id) => under.has(id));
+    const judged = current
       .map((id) => byGroup.get(id))
       .filter((r): r is GroupResult => r !== undefined);
-    const groups = Trees.groups(tree).filter((g) =>
-      ids.includes(g.parent.id),
-    ).length;
+    const groups = current.length;
     if (judged.length === 0) return "not graded";
     if (judged.some((r) => r.route === "writer")) return "no";
     if (judged.some((r) => r.route === "operator")) return "operator";
@@ -71,7 +72,7 @@ export class ShapeView {
     for (const r of open) lines.push(...ShapeView.quotes(r, [3]));
     lines.push("## Failed Groups", "");
     if (failed.length === 0) lines.push("None.", "");
-    for (const r of failed) lines.push(...ShapeView.quotes(r, [1, 2]));
+    for (const r of failed) lines.push(...ShapeView.quotes(r, [1, 2, 3]));
     return lines;
   }
 

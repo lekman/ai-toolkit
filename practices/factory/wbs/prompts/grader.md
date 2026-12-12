@@ -68,3 +68,6 @@ has problems in two nodes, write one line for each node.
 - `reason` is one sentence.
 - `fix` is one sentence, required for a score of 0 or 1, and left out
   otherwise.
+
+The coordinator adds `run`, `round`, `grader` and `model` to each line with
+`wbs-gate grades` before the scores reach `grades.jsonl`. Do not write them.

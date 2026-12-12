@@ -3,6 +3,8 @@ import Ajv2020 from "ajv/dist/2020";
 import type {
   CheckFailure,
   CheckId,
+  CheckOptions,
+  CheckResult,
   Measure,
   RawDelivery,
   Sources,
@@ -36,12 +38,8 @@ const VALUE_FIELDS: (keyof Measure)[] = [
 ];
 const ADOPTION_FIELDS: (keyof Measure)[] = ["measure", "target", "read_on"];
 
-/** A checked delivery: the parsed files and every failed check. */
-export interface CheckResult {
-  failures: CheckFailure[];
-  sources?: Sources;
-  tree?: Tree;
-}
+/** Abbreviations whose full stop does not end a sentence. */
+const ABBREVIATIONS = /\b(?:e\.g|i\.e|etc|vs|Dr|Mr|Mrs|Ms|St)\./gi;
 
 /**
  * Part A of the shape rubric: the checks a script can decide.
@@ -51,7 +49,8 @@ export interface CheckResult {
  */
 export class Checks {
   /** Run A1 to A12 on the two files of one delivery. */
-  static run(raw: RawDelivery): CheckResult {
+  static run(raw: RawDelivery, options: CheckOptions = {}): CheckResult {
+    const epicsOnly = options.epicsOnly ?? false;
     const schemaFailures = Checks.a1(raw);
     if (schemaFailures.length > 0) return { failures: schemaFailures };
     const tree = raw.tree as Tree;
@@ -60,12 +59,12 @@ export class Checks {
       ...Checks.a2(tree),
       ...Checks.a3(tree),
       ...Checks.a4(tree),
-      ...Checks.a5(tree),
+      ...Checks.a5(tree, epicsOnly),
       ...Checks.a6(tree),
       ...Checks.a7(tree),
-      ...Checks.a8(tree),
+      ...Checks.a8(tree, epicsOnly),
       ...Checks.a9(tree),
-      ...Checks.a10(tree, sources),
+      ...Checks.a10(tree, sources, epicsOnly),
       ...Checks.a11(tree),
       ...Checks.a12(tree),
     ];
@@ -77,11 +76,20 @@ export class Checks {
     return `${failure.check} ${failure.node}: ${failure.message}`;
   }
 
-  /** True when the outcome reads as exactly one sentence. */
+  /**
+   * True when the outcome reads as exactly one sentence. A closing quotation
+   * mark or bracket may follow the last full stop, and a common abbreviation
+   * such as "Dr." or "e.g." does not end a sentence.
+   */
   static isOneSentence(text: string): boolean {
-    const t = text.trim();
+    const t = text
+      .trim()
+      .replace(ABBREVIATIONS, (m) => m.replaceAll(".", ""))
+      .replace(/["'\u201d\u2019)\]]+$/, "");
     if (!/[.!?]$/.test(t)) return false;
-    return !/[.!?]\s+[A-Z0-9"']/.test(t.slice(0, -1));
+    return !/[.!?]["'\u201d\u2019)\]]*\s+["'\u201c\u2018(]?[A-Z0-9]/.test(
+      t.slice(0, -1),
+    );
   }
 
   private static a1(raw: RawDelivery): CheckFailure[] {
@@ -110,7 +118,11 @@ export class Checks {
     return out;
   }
 
-  private static a10(tree: Tree, sources: Sources): CheckFailure[] {
+  private static a10(
+    tree: Tree,
+    sources: Sources,
+    epicsOnly: boolean,
+  ): CheckFailure[] {
     const out: CheckFailure[] = [];
     const known = new Set(sources.sources.map((s) => s.id));
     for (const n of tree.nodes) {
@@ -122,12 +134,31 @@ export class Checks {
       }
     }
     for (const s of sources.sources) {
-      for (const type of ["epic", "feature"] as const) {
+      for (const type of epicsOnly
+        ? (["epic"] as const)
+        : (["epic", "feature"] as const)) {
         const covered = tree.nodes.some(
           (n) => n.type === type && (n.covers ?? []).includes(s.id),
         );
         if (!covered)
           out.push(Checks.fail("A10", s.id, `is covered by no ${type}`));
+      }
+    }
+    if (epicsOnly) return out;
+    for (const e of tree.nodes.filter((n) => n.type === "epic")) {
+      const features = Trees.childrenOf(tree, e.id).filter(
+        (c) => c.type === "feature",
+      );
+      for (const c of e.covers ?? []) {
+        if (!known.has(c)) continue;
+        if (!features.some((f) => (f.covers ?? []).includes(c)))
+          out.push(
+            Checks.fail(
+              "A10",
+              e.id,
+              `covers ${c}, which none of its features covers`,
+            ),
+          );
       }
     }
     return out;
@@ -303,9 +334,9 @@ export class Checks {
     return new Map([...edges].map(([k, v]) => [k, [...v].sort()]));
   }
 
-  private static a5(tree: Tree): CheckFailure[] {
+  private static a5(tree: Tree, epicsOnly: boolean): CheckFailure[] {
     return tree.nodes
-      .filter((n) => n.type === "epic" || n.type === "feature")
+      .filter((n) => n.type === "feature" || (n.type === "epic" && !epicsOnly))
       .flatMap((n) => {
         const count = Trees.childrenOf(tree, n.id).length;
         if (count >= 2 && count <= 9) return [];
@@ -343,9 +374,10 @@ export class Checks {
       .map((n) => Checks.fail("A7", n.id, "has no non-goal"));
   }
 
-  private static a8(tree: Tree): CheckFailure[] {
+  private static a8(tree: Tree, epicsOnly: boolean): CheckFailure[] {
     const out: CheckFailure[] = [];
     for (const n of tree.nodes.filter((x) => Trees.isLeaf(tree, x.id))) {
+      if (epicsOnly && n.type === "epic") continue;
       if (n.type !== "story" && n.type !== "task") {
         out.push(Checks.fail("A8", n.id, `a ${n.type} cannot be a leaf`));
         continue;

@@ -1,0 +1,72 @@
+/** The judged criteria, Part B of the shape rubric. */
+export type Criterion =
+  "B1" | "B10" | "B2" | "B3" | "B4" | "B5" | "B6" | "B7" | "B8" | "B9";
+
+/** The group id that the whole-tree criteria B9 and B10 are scored on. */
+export const TREE_GROUP = "TREE";
+
+/** One line of `grades.jsonl`: one grader's score on one criterion. */
+export interface GradeRecord {
+  criterion: Criterion;
+  fix?: string;
+  grader: string;
+  group: string;
+  model: string;
+  node: string;
+  quote: string;
+  reason: string;
+  round: number;
+  run: string;
+  score: 0 | 1 | 2 | 3;
+}
+
+/** One line of `decisions.jsonl`: what the operator decided for a group. */
+export interface DecisionRecord {
+  differs: boolean;
+  graders: string;
+  group: string;
+  operator: string;
+}
+
+/** Why a criterion failed the pass rule, by rule number. */
+export type PassRule = 1 | 2 | 3;
+
+/** One criterion of one group, judged by the pass rule. */
+export interface CriterionResult {
+  criterion: Criterion;
+  failed: PassRule[];
+  gap: number;
+  median: number;
+  records: GradeRecord[];
+}
+
+/** One parent group (or the whole tree), judged by the pass rule. */
+export interface GroupResult {
+  criteria: CriterionResult[];
+  graders: number;
+  group: string;
+  passed: boolean;
+  round: number;
+  /** Back to the writer (rule 1 or 2), to the operator (rule 3 only), or none. */
+  route: "operator" | "pass" | "writer";
+}
+
+/** One operator score from a filled calibration sheet. */
+export interface CalibrationScore {
+  criterion: Criterion;
+  group: string;
+  score: number;
+}
+
+/** One planted defect, as the seeding step records it. */
+export interface PlantedDefect {
+  criterion: Criterion;
+  group: string;
+  kind:
+    | "activity-outcome"
+    | "duplicate-sibling"
+    | "non-goal-child"
+    | "removed-child"
+    | "task-as-story";
+  node: string;
+}

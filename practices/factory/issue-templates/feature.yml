@@ -1,0 +1,94 @@
+name: Feature
+description: A capability that a user can name and that can be released on its own.
+title: "[Feature] "
+labels: ["feature", "needs-ready-check"]
+type: Feature
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Version 0.1. A feature sits between an epic and its stories. If it cannot be released without another feature, it is too small or wrongly cut.
+
+  - type: input
+    id: parent
+    attributes:
+      label: Parent Epic
+      description: The issue number of the epic this belongs to. Also add this feature as a sub-issue of that epic.
+      placeholder: "#"
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What a user can do when this feature is released. State the result, not the solution.
+    validations:
+      required: true
+
+  - type: textarea
+    id: contribution
+    attributes:
+      label: Contribution to the Epic Measure
+      description: How this feature moves the epic's value measure or adoption measure. One or two sentences.
+    validations:
+      required: true
+
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: Non-Goals
+      description: What this feature deliberately does not do.
+    validations:
+      required: true
+
+  - type: textarea
+    id: release
+    attributes:
+      label: Release on Its Own
+      description: What is needed to release this feature without the other features of the epic. Name any feature that must come first.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk Class
+      description: The highest risk of any story in this feature.
+      options:
+        - Low
+        - Medium
+        - High
+    validations:
+      required: true
+
+  - type: input
+    id: risk-basis
+    attributes:
+      label: Risk Basis
+      description: One line. Which assessment or rule gave this risk class. Leave it empty until a risk assessment exists.
+    validations:
+      required: false
+
+  - type: textarea
+    id: open-questions
+    attributes:
+      label: Open Questions
+      description: Anything undecided, with the name of the person who decides.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: ready
+    attributes:
+      label: Ready Check
+      description: Stories may be written only when every box is ticked. Leave a box unticked while it is not true; the needs-ready-check label stays until every box is ticked.
+      options:
+        - label: The outcome states a result a user can observe
+          required: false
+        - label: The feature can be released on its own, or the feature it waits for is named
+          required: false
+        - label: Non-goals are listed
+          required: false
+        - label: There are no open questions
+          required: false

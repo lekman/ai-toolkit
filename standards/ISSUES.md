@@ -7,7 +7,8 @@ connector, write it as the matching
 [issue form](../practices/factory/issue-templates/README.md) would. An issue
 made this way skips the form, so nothing else checks its fields.
 
-1. **Pick the type.** Epic for a result to measure, story for a change a user
+1. **Pick the type.** Epic for a result to measure, feature for a capability
+   a user can name and that can be released on its own, story for a change a user
    would notice, task for work no user would notice, bug for behaviour that
    breaks an agreed criterion. If no criterion covers the behaviour, it is a
    story, not a bug.
@@ -19,7 +20,7 @@ made this way skips the form, so nothing else checks its fields.
    D-1, D-2. Tests, commits and pull requests refer to them as `#123 AC-2`.
 4. **Set the title prefix, label, type and parent.** For example
    `gh issue create --title "[Story] …" --label story --label needs-ready-check --type Story --parent 42`.
-   A story's parent is its epic. Leave out `--type` where the organisation
+   A feature's parent is its epic, and a story's parent is its feature. Leave out `--type` where the organisation
    has no such type, and say so.
 5. **Leave the ready check unticked** when anything is still open, and list
    it under Open Questions with the person who decides.

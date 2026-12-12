@@ -43,8 +43,11 @@ Write YAML: a list of nodes for your branch. For each node:
   by your epic) and `non_goals` (at least one).
 - On a leaf: `size`. `S` is under a day of agent work, `M` is one pull
   request. Split anything larger, because `L` fails the check.
-- `depends_on`: only where one node cannot be built or released before
-  another. An empty list when there is none. Never a parent or a child.
+- `depends_on`: every node this node needs to be built, verified or
+  released, also across features and epics. A story that reads data needs
+  the node that collects or stores it; a story behind sign-in needs the
+  sign-in. An empty list only when nothing is needed first. Never a parent
+  or a child.
 - `pipeline` is optional: `exploration`, `fleet`, `pull-request` or
   `release`.
 

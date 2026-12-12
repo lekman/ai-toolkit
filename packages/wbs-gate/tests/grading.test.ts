@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { IssueSnapshot } from "../src/drift";
+import type { Agreement } from "../src/grading";
 
 import { Drift, GhIssueReader } from "../src/drift";
 import {
@@ -288,6 +289,19 @@ describe("Calibration", () => {
       pairs: 3,
       withinOne: 3,
     });
+  });
+
+  test("keeps each grader's latest round after a partial regrade", () => {
+    const first = allScores("F-1", 3);
+    const again = allScores("F-1", 3)
+      .filter((g) => g.grader === "g1")
+      .map((g) => ({ ...g, round: 2 }));
+    const [b1] = Calibration.agreement(
+      [{ criterion: "B1", group: "F-1", score: 0 }],
+      [...first, ...again],
+    );
+    expect(b1).toMatchObject({ graderPairs: 3, pairs: 3, withinOne: 0 });
+    expect(Calibration.reading(b1 as Agreement)).toBe("habit");
   });
 
   test("reads each question as agreeing, a shared habit or nobody agreeing", () => {

@@ -43,7 +43,7 @@ The two JSON schemas live with the practice, in
 bundled into the build.
 
 ```sh
-bun test          # 70 tests on the invented lending example
+bun test          # 71 tests on the invented lending example
 bun run check     # type check and tests
 bun run build     # dist/cli.js for Node
 ```

@@ -49,7 +49,7 @@ export const AGREEMENT_TARGET = 0.8;
 export class Calibration {
   /**
    * Agreement by criterion. Each operator score is compared with each
-   * grader's score for the same group and criterion in that group's latest
+   * grader's score for the same group and criterion in that grader's latest
    * round, so one operator score with three graders makes three pairs.
    */
   static agreement(
@@ -57,8 +57,9 @@ export class Calibration {
     grades: GradeRecord[],
   ): Agreement[] {
     const latest = new Map<string, number>();
+    const key = (g: GradeRecord): string => `${g.group}\u0000${g.grader}`;
     for (const g of grades)
-      latest.set(g.group, Math.max(latest.get(g.group) ?? 0, g.round));
+      latest.set(key(g), Math.max(latest.get(key(g)) ?? 0, g.round));
     return GROUP_CRITERIA.map((criterion) => {
       let exact = 0;
       let pairs = 0;
@@ -70,7 +71,7 @@ export class Calibration {
           (g) =>
             g.group === o.group &&
             g.criterion === criterion &&
-            g.round === latest.get(o.group),
+            g.round === latest.get(key(g)),
         );
         const scores = [...PassRules.perGrader(own).values()];
         for (const score of scores) {

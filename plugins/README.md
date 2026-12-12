@@ -25,6 +25,7 @@ path, or a spec.
 /plugin install plugins-offload@ai-toolkit
 /plugin install source-audit@ai-toolkit
 /plugin install diagrams@ai-toolkit
+/plugin install catalog@ai-toolkit
 ```
 
 Then invoke a skill, for example `/git:commit`.
@@ -161,6 +162,13 @@ Then invoke a skill, for example `/git:commit`.
   you say yes. The toggle turns a plugin you need now and then on for that
   work and off again afterwards. The script is TypeScript bundled to one file
   that runs under Node. See [plugins-offload/README.md](plugins-offload/README.md).
+- **catalog**, [generate](catalog/skills/generate/SKILL.md): write and
+  refresh a repository's catalog file from its code: the system, its
+  components, the APIs they provide and the resources their infrastructure
+  code declares. The skill asks you only for what the code cannot show, such
+  as an owner or a cell, and marks those answers so the next run keeps them.
+  The same script checks in CI that the file passes its schema and still
+  matches the code. See [catalog/README.md](catalog/README.md).
 - **tone**, [write](tone/skills/write/SKILL.md): the house documentation
   tone for markdown, Word, PDF, and HTML deliverables: plain language, banned
   filler and empty modifiers, UK English, title case headings, and export-safe

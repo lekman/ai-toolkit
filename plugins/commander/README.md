@@ -276,7 +276,10 @@ each item to the task database as a task that waits on the operator, which
 is what `tasks add --waiting-on <operator> --day today` writes: a blocked
 task whose `blockedOn.waitingFor` is the operator's name.
 
-- It is off until `~/.claude/commander/day.json` names an `operator`.
+- It is off until `~/.claude/commander/day.json` names an `operator`, and
+  says so in its log. On a machine without one, the hub records the items
+  instead: the [event listener](#events-for-commander) hands it each
+  waiting event's To do list, when the event carries its text.
 - The client is the roster agent the session's name falls under, then the
   roster agent whose folder the session runs in, then `homeClientId` for
   the commander. A session with no client records nothing.
@@ -451,6 +454,89 @@ how long the work waited on the operator.
   the machine. Never copy it into a repository or onto a shared page.
 - Every failure is silent, and the question goes ahead.
 
+## Events for Commander
+
+A worker that asks a question or ends a turn that waits on the operator
+tells Commander within seconds, on every machine, with no polling and no
+model. [scripts/events.ts](scripts/events.ts) runs on three hooks:
+`PreToolUse` for `AskUserQuestion`, `UserPromptSubmit` and `Stop`. It hands
+the hook's input to a detached child and returns at once, so the session
+never waits and a failure never stops it.
+
+The child sorts the call by rule, with the rules in
+[scripts/events-logic.ts](scripts/events-logic.ts):
+
+| Call                                     | Kind       | Wakes Commander |
+| ---------------------------------------- | ---------- | --------------- |
+| A question                               | `question` | Yes, always     |
+| A reply that names a handoff and BLOCKED | `blocked`  | Yes             |
+| A reply that ends with a To do list      | `waiting`  | Yes             |
+| A reply that names a handoff id          | `done`     | Yes             |
+| Any other reply                          | `idle`     | No              |
+| A new prompt                             | `resumed`  | No              |
+
+`idle` and `resumed` exist so a display can clear a waiting state. The same
+event is written once: a stop that another hook sends back ends again with
+the same reply, and is skipped.
+
+**Transport.** The child writes the event as JSON in the `commander.event`
+label of the session's own Herdr terminal. Herdr carries labels to every
+machine that links to this one, so a machine that cannot reach the tasks
+server still reaches the hub. On the hub, `bun events.ts listen` follows
+`hc events --json`, a stream, and for each new event of a kind that wakes
+Commander sends one message to Commander's address through the tasks
+server. Commander's inbox waiter wakes it. The listener also hands a
+waiting event's To do list to `todo-tasks.ts` on the hub, whose `day.json`
+names the operator. An event older than an hour, seen when the stream
+starts, is recorded and not sent. A session outside Herdr sends a waking
+event to the tasks server itself, when it can reach it.
+
+**The event.** Each label holds `v`, `id` (unique, so a later event
+replaces an earlier one), `at` (ISO time), `kind`, `machine`, `session`,
+`terminal`, `turn` (Herdr's turn count), `handoffs`, `items` (the number
+of To do items) and `payload` (the question with its options, or the To
+do list). The hub adds Herdr's `address` (`machine/tN`), `space`, `tab`
+and `where` from the same labels change. The message to Commander starts
+with `[commander-event]` and the event as JSON without its payload, then a
+one-line summary, then the payload.
+
+**Payload setting.** `<account folder>/commander/events.json` sets it per
+machine:
+
+```json
+{ "payload": "kind" }
+```
+
+- `"full"` (the default) carries the text.
+- `"kind"` carries the kind, the place, the handoff ids and the item count,
+  and no text, so no client text reaches Herdr's labels or the tasks
+  server. A client listed in `cardOnly` in `ask.json` gets the same on every
+  machine.
+- Other fields: `to` (Commander's address, default `commander`),
+  `clientId` (the client the tasks server files the hub's messages under),
+  `machine`, `handoffPattern`, `alertChange` and `alertIntervalSeconds`.
+
+**Alerts.** A script such as a watchdog calls
+`bun events.ts alert --source S --title T --message M [--value N]`. The
+alert is keyed on its source, title and text with every number blanked, so
+"10.5 GB" and "10.3 GB" are the same alert. It reaches Commander the first
+time, then again only when its value (`--value`, or the first number in the
+message) moves by `alertChange` (default 0.2, a fifth), or after
+`alertIntervalSeconds` (default six hours). It prints what it did.
+
+**The record.** Every event is one line in
+`<account folder>/commander/decisions/events.jsonl`, in the decision log's
+shape: `id`, `at`, `project`, `session`, `event` (`question`, `prompt`,
+`stop` or `alert`), `decided_by: "hook"`, `class: null`, `rule`, `input`
+(kind, machine, terminal, address, handoff ids, item count) and `outcome`
+(written, sent, repeat, wakes nobody, or why it was not sent). A worker
+records what it wrote, and the hub records what it sent. Records hold no
+question or reply text.
+
+- `COMMANDER_EVENTS=off` turns it off for a session or a script.
+- It needs `hc` and Bun on the machine, and runs only in a Herdr terminal
+  unless the tasks server can be reached.
+
 ## Questions and Messages Across Accounts
 
 These hooks run in every session where the plugin is enabled, on every
@@ -458,12 +544,13 @@ Claude account and machine, not only in the commander and its roster. In the
 terms of [Always-On Agents](../../practices/always-on/README.md), `deliver.ts`
 is the reader of the event inbox.
 
-| Hook               | Script                             | Does                                                                                        |
-| ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------- |
-| `SessionStart`     | [deliver.ts](scripts/deliver.ts)   | Adds new messages for this session as context                                               |
-| `UserPromptSubmit` | [deliver.ts](scripts/deliver.ts)   | The same, beside the prompt                                                                 |
-| `Stop`             | [deliver.ts](scripts/deliver.ts)   | Blocks the stop with new messages as its reason, so the agent reads them and goes on        |
-| `Stop`, background | `deliver.ts watch` (`asyncRewake`) | Waits while the session is idle, 55 minutes by default, and wakes it when a message arrives |
+| Hook                                     | Script                             | Does                                                                                        |
+| ---------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| `SessionStart`                           | [deliver.ts](scripts/deliver.ts)   | Adds new messages for this session as context                                               |
+| `UserPromptSubmit`                       | [deliver.ts](scripts/deliver.ts)   | The same, beside the prompt                                                                 |
+| `Stop`                                   | [deliver.ts](scripts/deliver.ts)   | Blocks the stop with new messages as its reason, so the agent reads them and goes on        |
+| `Stop`, background                       | `deliver.ts watch` (`asyncRewake`) | Waits while the session is idle, 55 minutes by default, and wakes it when a message arrives |
+| `PreToolUse`, `UserPromptSubmit`, `Stop` | [events.ts](scripts/events.ts)     | Writes one [event for Commander](#events-for-commander) to the session's Herdr label        |
 
 **Questions.** No hook answers or changes `AskUserQuestion`, so a session
 asks the operator with the real dialog wherever it runs. The

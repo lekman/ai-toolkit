@@ -3,15 +3,23 @@ import { parse } from "yaml";
 
 import type { ICommandIo } from "./interfaces";
 
-import { CatalogFile, Entities, SchemaCheck } from "../catalog";
+import {
+  CatalogFile,
+  type CatalogShape,
+  CatalogShapes,
+  DEFAULT_SCHEMA,
+  Entities,
+  SchemaCheck,
+} from "../catalog";
 import { Inventories } from "../inventory";
 
 export const USAGE = `repo-catalog: write and check a repository's catalog file
 
   repo-catalog infer    [dir] [--json]
       List what the code shows, with the file behind each find.
-  repo-catalog generate [dir] [--file F] [--out F] [--schema-url U] [--api-version V] [--dry-run]
-      Write or refresh the catalog file. Operator entries stay as they are.
+  repo-catalog generate [dir] [--file F] [--out F] [--schema P|U] [--schema-url U] [--api-version V] [--dry-run]
+      Write or refresh the catalog file, with only the kinds, fields and link
+      types the schema allows. Operator entries stay as they are.
   repo-catalog check    [dir] [--file F] [--schema P|U]
       Fail on schema errors, and on components added or removed in code
       without a catalog entry.
@@ -20,7 +28,8 @@ export const USAGE = `repo-catalog: write and check a repository's catalog file
   --out          write here instead of the catalog file
   --schema-url   for a new file's first line (or REPO_CATALOG_SCHEMA_URL)
   --api-version  for a new file (or REPO_CATALOG_API_VERSION)
-  --schema       a schema file or URL; default: the URL on the file's first line
+  --schema       a schema file or URL (or REPO_CATALOG_SCHEMA); default: the
+                 URL on the file's first line, then the built-in default schema
 
 Exit codes: 0 ok, 1 the check failed or a step could not run, 2 usage.`;
 
@@ -41,30 +50,33 @@ export class Commands {
     }
     let failed = false;
     const location =
-      Commands.flag(p, "schema") ?? CatalogFile.schemaUrlOf(text);
-    if (!location) {
-      io.out(
-        "schema: FAIL, the file names no schema on its first line, and --schema was not given",
-      );
-      failed = true;
-    } else {
+      Commands.explicitSchema(p, io) ?? CatalogFile.schemaUrlOf(text);
+    let schema = DEFAULT_SCHEMA;
+    let label = "the built-in default schema, as the file names none";
+    let loaded = true;
+    if (location) {
+      label = location;
       try {
-        const schema = await io.store.loadSchema(location);
-        const errors = SchemaCheck.validate(schema, parse(text));
-        if (errors.length === 0) io.out(`schema: ok (${location})`);
-        else {
-          failed = true;
-          io.out(
-            `schema: FAIL, ${errors.length} problem(s) against ${location}`,
-          );
-          for (const e of errors) io.out(`  ${e}`);
-        }
+        schema = await io.store.loadSchema(location);
       } catch (e) {
         failed = true;
+        loaded = false;
         io.out(`schema: FAIL, ${(e as Error).message}`);
       }
     }
-    const fromCode = Entities.fromInventory(Inventories.scan(io.repo(p.dir)));
+    if (loaded) {
+      const errors = SchemaCheck.validate(schema, parse(text));
+      if (errors.length === 0) io.out(`schema: ok (${label})`);
+      else {
+        failed = true;
+        io.out(`schema: FAIL, ${errors.length} problem(s) against ${label}`);
+        for (const e of errors) io.out(`  ${e}`);
+      }
+    }
+    const fromCode = CatalogShapes.fit(
+      Entities.fromInventory(Inventories.scan(io.repo(p.dir))),
+      CatalogShapes.fromSchema(schema),
+    );
     const drift = CatalogFile.drift(fromCode, CatalogFile.entitiesOf(text));
     if (drift.length === 0)
       io.out("components: ok, the catalog matches the code");
@@ -83,18 +95,27 @@ export class Commands {
     const file = Commands.filePath(p);
     const outFlag = Commands.flag(p, "out");
     const out = outFlag ? Commands.resolve(outFlag, process.cwd()) : file;
+    const existing = io.store.read(file);
+    const schemaUrl =
+      Commands.flag(p, "schema-url") ?? io.env.REPO_CATALOG_SCHEMA_URL;
+    const { notes, shape } = await Commands.shapeFor(
+      Commands.explicitSchema(p, io),
+      (existing === null ? undefined : CatalogFile.schemaUrlOf(existing)) ??
+        schemaUrl,
+      io,
+    );
     const inv = Inventories.scan(io.repo(p.dir));
-    const generated = Entities.fromInventory(inv);
+    const generated = CatalogShapes.fit(Entities.fromInventory(inv), shape);
     try {
       const { report, text } = CatalogFile.merge(
-        io.store.read(file),
+        existing,
         generated,
         {
           apiVersion:
             Commands.flag(p, "api-version") ?? io.env.REPO_CATALOG_API_VERSION,
-          schemaUrl:
-            Commands.flag(p, "schema-url") ?? io.env.REPO_CATALOG_SCHEMA_URL,
+          schemaUrl,
         },
+        shape,
       );
       if (p.flags.has("dry-run")) io.out(text);
       else io.store.write(out, text);
@@ -103,9 +124,13 @@ export class Commands {
       );
       for (const [what, refs] of Object.entries(report))
         if (refs.length > 0) io.out(`  ${what}: ${refs.join(", ")}`);
-      if (!inv.system.owner)
+      for (const n of notes) io.out(`  note: ${n}`);
+      for (const m of CatalogShapes.missing(
+        CatalogFile.entitiesOf(text),
+        shape,
+      ))
         io.out(
-          "  note: no owner found (no catch-all line in CODEOWNERS). Set the system's owner and mark it source: operator.",
+          `  note: ${m.ref} has no ${m.fields.join(", ")}, which the schema requires and the code does not show. Add it and mark the entry source: operator.`,
         );
       return 0;
     } catch (e) {
@@ -182,6 +207,11 @@ export class Commands {
     }
   }
 
+  /** The schema named on the command line or in REPO_CATALOG_SCHEMA. */
+  private static explicitSchema(p: Parsed, io: ICommandIo): string | undefined {
+    return Commands.flag(p, "schema") ?? io.env.REPO_CATALOG_SCHEMA;
+  }
+
   private static filePath(p: Parsed): string {
     return Commands.resolve(
       Commands.flag(p, "file") ?? ".github/catalog.yaml",
@@ -196,5 +226,37 @@ export class Commands {
 
   private static resolve(path: string, base: string): string {
     return isAbsolute(path) ? path : join(base, path);
+  }
+
+  /**
+   * The shape to generate to. A schema named on purpose must load. One read
+   * from the file or the schema URL may not exist yet, so when it does not
+   * load, the built-in default is used and a note says so.
+   */
+  private static async shapeFor(
+    explicit: string | undefined,
+    implied: string | undefined,
+    io: ICommandIo,
+  ): Promise<{ notes: string[]; shape: CatalogShape }> {
+    if (explicit)
+      return {
+        notes: [],
+        shape: CatalogShapes.fromSchema(await io.store.loadSchema(explicit)),
+      };
+    if (implied)
+      try {
+        return {
+          notes: [],
+          shape: CatalogShapes.fromSchema(await io.store.loadSchema(implied)),
+        };
+      } catch (e) {
+        return {
+          notes: [
+            `${(e as Error).message}. The entries follow the built-in default schema.`,
+          ],
+          shape: CatalogShapes.fromSchema(DEFAULT_SCHEMA),
+        };
+      }
+    return { notes: [], shape: CatalogShapes.fromSchema(DEFAULT_SCHEMA) };
   }
 }

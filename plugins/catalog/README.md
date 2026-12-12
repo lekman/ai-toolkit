@@ -10,7 +10,7 @@ repository can then show one map of the platform.
 The file holds only what code cannot show, plus a generated list of what it
 can. A script reads the code and writes the generated part. The
 [generate](skills/generate/SKILL.md) skill runs it, asks you for the rest
-(an owner, a cell) and marks your answers so the next run keeps them.
+(such as an owner) and marks your answers so the next run keeps them.
 
 ```text
 /plugin install catalog@ai-toolkit
@@ -43,9 +43,26 @@ entities:
         to: api:ledger-api
 ```
 
-Every entry has a `ref` (`kind:slug`, lowercase kebab), a `kind`, a `title`
-and a `source`. `source: generated` entries are rewritten on each run;
+Every entry has a `ref` (`kind:slug`, lowercase kebab), a `kind` and a
+`source`. `source: generated` entries are rewritten on each run;
 `source: operator` entries are never touched.
+
+## The Schema Decides the Format
+
+The catalog's format belongs to the organisation that reads the files, and
+its JSON Schema says what the format is. The script reads that schema to
+learn which kinds of entry, which fields, which values and which link types
+are allowed, and which fields each kind requires. It then writes only what
+the schema allows: with no `resource` kind in the schema, it writes no
+resources, and with no `provisions` link type, it writes no such links. A
+required field the code cannot show is named in a note, for you to add.
+
+The script takes the schema from `--schema` or the `REPO_CATALOG_SCHEMA`
+variable, then from the URL on the file's first line. With none, it uses a
+small invented [default schema](../../packages/repo-catalog/schema/default.schema.json)
+with four kinds (`system`, `component`, `api`, `resource`). The
+[package README](../../packages/repo-catalog/README.md) lists the schema
+shapes it reads.
 
 ## What the Script Reads
 

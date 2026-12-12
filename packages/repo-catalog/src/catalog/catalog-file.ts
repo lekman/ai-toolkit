@@ -1,6 +1,14 @@
 import { Document, isMap, isSeq, parseDocument, type YAMLSeq } from "yaml";
 
-import type { DriftItem, Entity, FileSettings, MergeReport } from "./types";
+import type {
+  CatalogShape,
+  DriftItem,
+  Entity,
+  FileSettings,
+  MergeReport,
+} from "./types";
+
+import { CatalogShapes } from "./catalog-shape";
 
 /** The top-level key that holds the entity list. */
 export const ENTITIES_KEY = "entities";
@@ -28,7 +36,6 @@ const KEY_ORDER = [
   "path",
   "system",
   "owner",
-  "cell",
 ];
 
 /** Reads, merges and checks a catalog file. */
@@ -87,13 +94,16 @@ export class CatalogFile {
    * Writes the generated entities into the file. Operator entries, and their
    * comments, stay as they are; a generated entry with an operator entry's
    * ref, or a component with an operator entry's path, is left out, and an old generated entry for it is removed. A generated entry that is still found is rewritten, and
-   * keeps any field the generator does not write, such as an owner or a cell
-   * set by hand. One that is no longer found is removed.
+   * keeps any field the generator does not write, such as an owner
+   * set by hand. One that is no longer found is removed. With a shape, a
+   * rewritten entry keeps only what the shape allows, carried fields
+   * included.
    */
   static merge(
     existing: null | string,
     generated: Entity[],
     settings: Partial<FileSettings>,
+    shape?: CatalogShape,
   ): { report: MergeReport; text: string } {
     const report: MergeReport = {
       added: [],
@@ -190,10 +200,10 @@ export class CatalogFile {
         report.removed.push(old?.ref ?? "(no ref)");
         continue;
       }
-      const merged = CatalogFile.ordered({
-        ...CatalogFile.carried(old, next),
-        ...next,
-      });
+      const joined = { ...CatalogFile.carried(old, next), ...next };
+      const merged = CatalogFile.ordered(
+        shape ? CatalogShapes.fitOne(joined, shape) : joined,
+      );
       if (JSON.stringify(CatalogFile.ordered(old)) !== JSON.stringify(merged))
         report.updated.push(next.ref);
       items.push(doc.createNode(merged));

@@ -30,12 +30,17 @@ for Step 3.
 ## Step 2: Write or Refresh the File
 
 A new file needs the schema URL for its first line and the `apiVersion`. Take
-both from the organisation's platform file or an existing catalog file in a
-sibling repository. Ask the operator only when neither has them.
+both from an existing catalog file in a sibling repository, or from where the
+organisation documents its catalog. Ask the operator only when neither has
+them.
 
 ```bash
 $CATALOG generate <repo> --schema-url <url> --api-version <version>
 ```
+
+The script loads that schema and writes only the kinds, fields and link types
+it allows. When the URL cannot be loaded yet, it says so and follows its
+built-in default schema; pass `--schema <file>` to use a local copy instead.
 
 A rerun needs neither flag; it keeps the file's own. `--out <file>` writes
 somewhere else, such as a scratch folder, and leaves the repository alone;
@@ -44,21 +49,21 @@ writing it.
 
 The script prints what it added, updated and removed. Entries marked
 `source: operator` are never changed. A generated entry is rewritten on each
-run, and keeps any field the script does not write, such as `cell`.
+run, and keeps any field the script does not write.
 
 ## Step 3: Ask for What the Code Cannot Show
 
 Read the file, then ask the operator with AskUserQuestion, at most four
 questions at a time, only about what is missing:
 
-- **The system's owner**, when the script printed "no owner found".
-- **The cell** of each component, from the cells in the organisation's
-  platform file. A repository refers to the organisation's domains and cells;
-  it never defines them.
-- **Lifecycle** (`planned`, `beta`, `production`), when the operator wants it.
+- **Each field the script named in a note** as required by the schema and
+  not shown by the code. Offer the values the schema allows for that field,
+  or values used in sibling repositories' catalog files. A repository refers
+  to the organisation's groupings; it never defines them.
+- **Other optional fields** the schema defines, when the operator wants them.
 - **Corrections** from Step 1.
 
-Add a cell, a lifecycle, tags or a missing owner to the entry and leave its
+Add such fields to the entry and leave its
 `source` as it is. A generated entry keeps every field the script does not
 write, and the script still updates its type and links, and removes it when
 the code goes.
@@ -78,6 +83,10 @@ $CATALOG check <repo>                 # the file in the repository
 $CATALOG check <repo> --file <out>    # the file Step 2 wrote with --out
 ```
 
+If Step 2 used `--schema <file>` because the URL could not be loaded, pass
+the same `--schema <file>` to `check` too, with or without `--file`.
+Otherwise `check` fetches the URL and fails.
+
 It fails when the file breaks its schema, which it fetches from the URL on
 the file's first line, or when a component was added or removed in code
 without a matching entry. Fix what it reports, and run it again until it
@@ -88,4 +97,5 @@ passes.
 - Write only the catalog file. Do not commit or push unless the operator asks.
 - Never put requirements, tests or status in the file. Those come from
   issues, CI and the hosted service that reads the file.
-- Never invent an owner, a cell or a domain. Ask, or leave it out.
+- Never invent an owner or a value for a field the schema requires. Ask, or
+  leave it out and let `check` report it.

@@ -1,5 +1,5 @@
 {
   "name": "catalog",
   "description": "Write and refresh a repository's catalog file from its code: the system, its components, the APIs they provide and the resources their infrastructure code declares, and check that the file still matches the code (/catalog:generate)",
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

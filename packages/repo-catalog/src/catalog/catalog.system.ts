@@ -8,14 +8,27 @@ export class DiskCatalogStore implements ICatalogStore {
   /** The schema from a file, or over HTTP with a 15-second limit. */
   async loadSchema(location: string): Promise<Record<string, unknown>> {
     if (/^https?:\/\//.test(location)) {
-      const res = await fetch(location, {
-        signal: AbortSignal.timeout(15_000),
-      });
+      let res: Response;
+      try {
+        res = await fetch(location, { signal: AbortSignal.timeout(15_000) });
+      } catch (e) {
+        throw new Error(
+          `Could not fetch the schema from ${location}: ${(e as Error).message}`,
+          { cause: e },
+        );
+      }
       if (!res.ok)
         throw new Error(
           `Could not fetch the schema from ${location}: HTTP ${res.status}`,
         );
-      return (await res.json()) as Record<string, unknown>;
+      try {
+        return (await res.json()) as Record<string, unknown>;
+      } catch (e) {
+        throw new Error(
+          `Could not read the schema from ${location}: ${(e as Error).message}`,
+          { cause: e },
+        );
+      }
     }
     return JSON.parse(readFileSync(location, "utf8")) as Record<
       string,

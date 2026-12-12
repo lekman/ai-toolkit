@@ -99,10 +99,13 @@ Start it in a Herdr terminal of its own, in its own space:
 ```bash
 hc run [--on <machine>] --bg --keep --no-parent --outlive-parent --no-notify \
   --label "where=<space> / <name>" --cwd <cwd> \
-  zsh -lc 'env -u CLAUDE_CODE_CHILD_SESSION claude --name "<name>" --remote-control "<name>"'
+  zsh -lc 'env -u CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false claude --name "<name>" --remote-control "<name>"'
 ```
 
 - **To resume** a session, add `--resume <session id>` after the name.
+- **`CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`** turns off the grey
+  suggestion Claude Code puts in an empty prompt. A session that reads the
+  worker's terminal cannot tell a suggestion from text a person typed.
 - **`--no-parent`** keeps the worker out of the terminal it was started from.
   Without it, a worker that the commander starts gets the commander's
   terminal as its parent, lands in the commander's space, and ends when the

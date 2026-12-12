@@ -14,6 +14,11 @@
  * line at all. The hook reads only these signs, so an ask in plain prose
  * with none of them passes.
  *
+ * A reply that does end with a To do list is sent back once when one of its
+ * items does not say what stopped the agent. SOUL.md allows three reasons,
+ * written in brackets in the item: `(identity)`, `(money)` or `(judgement)`.
+ * An item with none of them is work the agent can still do itself.
+ *
  * It runs only in a Herdr terminal (`HC_TERMINAL_ID` set), and never when
  * the session already goes on because of a stop hook (`stop_hook_active`),
  * so it asks at most once per stop. `CLOSING_CHECK=off` turns it off. Every
@@ -104,6 +109,43 @@ export function handsOver(text: string): boolean {
 /** Whether the stop is sent back: the reply hands something over, and not in a closing To do list. */
 export const needsToDo = (text: string) => handsOver(text) && !hasToDo(text);
 
+/** A line that opens a list entry, and how far it is indented. */
+const MARKER = /^(\s*)(?:\d+[.)]|[-*•])\s+\S/;
+/** What stopped the agent, in brackets, with or without a few words after it. */
+const WHY = /\((?:identity|money|judge?ment)\b[^)]*\)/i;
+
+/**
+ * The items of the To do list a message ends with, each with the lines
+ * indented under it. An item starts at a list marker that is indented no
+ * further than the first one, so a whole list may be indented and a bullet
+ * under an item stays part of that item. The Decide table after the list
+ * is not part of it.
+ */
+export function toDoItems(text: string): string[] {
+  if (!hasToDo(text)) return [];
+  const lines = text.trimEnd().split("\n");
+  const heading = toDoHeading(lines);
+  const items: string[] = [];
+  // "To do: 1. merge it" has its first item on the heading's line.
+  const inline = plain(lines[heading]!).replace(/^to do\s*:?\s*/i, "");
+  if (inline) items.push(inline);
+  let indent = inline ? 0 : -1;
+  for (const line of lines.slice(heading + 1)) {
+    if (DECIDE.test(plain(line))) break;
+    if (!line.trim()) continue;
+    const marker = MARKER.exec(line);
+    if (marker && indent < 0) indent = marker[1]!.length;
+    if ((marker && marker[1]!.length <= indent) || !items.length)
+      items.push(line.trim());
+    else items[items.length - 1] += `\n${line.trim()}`;
+  }
+  return items;
+}
+
+/** The items of the closing To do list that name none of the three reasons. */
+export const itemsWithoutReason = (text: string) =>
+  toDoItems(text).filter((item) => !WHY.test(item));
+
 /** The reason that sends the agent back to add its To do list. */
 export const REASON = [
   "Your reply reads as if it hands the user something, but it does not end with a To do list, and Atlas shows the user only that list.",
@@ -111,6 +153,25 @@ export const REASON = [
   "Add only that list. Do not repeat the reply.",
   "If nothing waits on the user, add no closing line and stop.",
 ].join(" ");
+
+/** The reason that sends the agent back to say what stopped it, for the items that do not. */
+export const whyReason = (items: readonly string[]) =>
+  [
+    `${items.length === 1 ? "One To do item does" : `${items.length} To do items do`} not say what stopped you: ${items
+      .map((item) => `"${item.split("\n")[0]!.slice(0, 80)}"`)
+      .join(", ")}.`,
+    "An item is the user's only when it needs their identity (their account, sign-in or signature), their money, or their judgement on a choice that stays theirs.",
+    "End each such item with (identity), (money) or (judgement), and a few words after it if that helps, such as (identity: only a code owner can approve).",
+    '"Not checked" and "not sure" are not reasons: do that work now and drop the item.',
+    "Print the corrected To do list only. If no item is left, add no closing line and stop.",
+  ].join(" ");
+
+/** Why a reply is sent back, or null when it may stop. */
+export function problem(text: string): string | null {
+  if (needsToDo(text)) return REASON;
+  const missing = itemsWithoutReason(text);
+  return missing.length ? whyReason(missing) : null;
+}
 
 /**
  * The text of the agent's last reply in transcript lines: its text blocks
@@ -192,7 +253,8 @@ export const RETRIES = { times: 8, waitMs: 250 };
  * from the transcript, and Claude Code can run the hook a moment before the
  * reply reaches it. So a reply that asks nothing passes only when two reads
  * in a row give the same text, and a reply that needs a To do list is read
- * again a few times before the stop is sent back.
+ * again a few times before the stop is sent back. The same holds for a To
+ * do list with an item that names no reason.
  */
 export async function verdict(
   input: StopInput,
@@ -201,10 +263,10 @@ export async function verdict(
 ): Promise<{ decision: "block"; reason: string } | null> {
   if (!env.HC_TERMINAL_ID || env.CLOSING_CHECK === "off") return null;
   if (input.stop_hook_active) return null;
-  if (typeof input.last_assistant_message === "string")
-    return needsToDo(input.last_assistant_message)
-      ? { decision: "block", reason: REASON }
-      : null;
+  if (typeof input.last_assistant_message === "string") {
+    const reason = problem(input.last_assistant_message);
+    return reason ? { decision: "block", reason } : null;
+  }
   if (!input.transcript_path) return null;
   let previous: string | undefined;
   for (let attempt = 0; attempt <= retries.times; attempt++) {
@@ -214,12 +276,12 @@ export async function verdict(
     } catch {
       return null;
     }
-    if (!needsToDo(reply) && reply === previous) return null;
+    if (problem(reply) === null && reply === previous) return null;
     previous = reply;
     if (attempt < retries.times) await Bun.sleep(retries.waitMs);
   }
-  if (previous === undefined || !needsToDo(previous)) return null;
-  return { decision: "block", reason: REASON };
+  const reason = previous === undefined ? null : problem(previous);
+  return reason ? { decision: "block", reason } : null;
 }
 
 /** The reply a stop ends with, from the hook's input or the transcript. */

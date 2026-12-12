@@ -858,7 +858,9 @@ test("a dry run shows what it would resume and reconnect, and changes nothing", 
   expect(run.code).toBe(0);
   expect(run.out).toContain("[Alpha] would resume in its terminal t1");
   expect(run.out).toContain("--name Alpha --resume s-a");
-  expect(run.out).toContain("env -u CLAUDE_CODE_CHILD_SESSION");
+  expect(run.out).toContain(
+    "env -u CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false ",
+  );
   expect(run.out).toContain("[Beta] already running");
   expect(run.out).toContain(
     "would notify: Unlock the SSH agent so Herdr can reach builder.",

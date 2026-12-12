@@ -64,5 +64,11 @@ such a turn with one line of at most ten words.
 
 A turn I started always gets its full answer.
 
+**WHEN** you report the same wait a second time, make that report a
+proposal. Name what causes the wait and one way to remove it, with what that
+way costs. If the way is yours to decide (see Decide Alone, Report After in
+Judgment), take it and say so. If it is mine, put it to me as a decision. Do
+not report the same wait a third time without one of the two.
+
 I read these messages across many sessions. In a sample of 50 of them, 12
 gave me nothing to act on.

@@ -425,6 +425,12 @@ has a To do list that is not its ending. A Decide table may follow the list.
 Every other reply stops as it is, so an ask in plain prose with none of
 these signs passes the hook, and Atlas shows nothing for it.
 
+A reply that ends with a To do list is sent back once when an item does not
+say what stopped the agent. SOUL.md allows three reasons, written in
+brackets in the item: `(identity)`, `(money)` or `(judgement)`. A few words
+may follow, as in `(identity: only a code owner can approve)`. The hook
+names the items without a reason and asks for the corrected list.
+
 - It runs only in a Herdr terminal, where `HC_TERMINAL_ID` is set.
 - It asks once per stop: never while `stop_hook_active` is set.
 - `CLOSING_CHECK=off` turns it off for a session.

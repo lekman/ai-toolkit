@@ -82,6 +82,9 @@ it is released. Control starts at Intake.
 - [Governance and Measurement](governance-and-measurement.md) sets what
   agents may do alone, who signs, and the measures that show whether the
   factory works.
+- [Calibration for Agent Grading](calibration.md) says how to find out
+  whether agent graders can be trusted on a rubric, by comparing their scores
+  with the operator's on a blind sample.
 - [Agent Channel and Steering: What We Tried](steering-what-we-tried.md)
   records the first runs of one agent under a supervisor, what held and what
   failed, and the design for delivering instructions and logging decisions.

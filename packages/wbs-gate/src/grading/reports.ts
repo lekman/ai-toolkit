@@ -1,5 +1,5 @@
 import type { Tree } from "../tree";
-import type { Agreement } from "./calibration";
+import type { Agreement, Reading } from "./calibration";
 import type { CheckRecord } from "./records";
 import type {
   CalibrationScore,
@@ -9,10 +9,16 @@ import type {
 } from "./types";
 
 import { Trees } from "../tree";
-import { Calibration } from "./calibration";
+import { Calibration, PRACTICE_URL } from "./calibration";
 import { GROUP_CRITERIA, PassRules, TREE_CRITERIA } from "./pass-rule";
 import { Records } from "./records";
 import { TREE_GROUP } from "./types";
+
+const READINGS: Record<Reading, string> = {
+  habit: "graders agree with each other, not with the operator",
+  none: "nobody agrees",
+  operator: "agrees with the operator",
+};
 
 /** Everything `report.md` is built from. Missing parts are reported as missing. */
 export interface ReportInput {
@@ -112,12 +118,12 @@ export class Reports {
     }
     const rows = Calibration.agreement(calibration, grades);
     lines.push(
-      "| Criterion | Pairs | Exact | Within one |",
-      "| --------- | ----- | ----- | ---------- |",
+      "| Criterion | Pairs | Exact | Within one | Graders within one | Reading |",
+      "| --------- | ----- | ----- | ---------- | ------------------ | ------- |",
     );
-    for (const r of rows)
+    for (const r of rows.filter((x) => x.pairs > 0))
       lines.push(
-        `| ${r.criterion} | ${r.pairs} | ${Reports.share(r.exact, r.pairs)} | ${Reports.share(r.withinOne, r.pairs)} |`,
+        `| ${r.criterion} | ${r.pairs} | ${Reports.share(r.exact, r.pairs)} | ${Reports.share(r.withinOne, r.pairs)} | ${Reports.share(r.graderWithinOne, r.graderPairs)} | ${READINGS[Calibration.reading(r)]} |`,
       );
     const total = rows.reduce(
       (a: Agreement, r) => ({
@@ -126,11 +132,18 @@ export class Reports {
         pairs: a.pairs + r.pairs,
         withinOne: a.withinOne + r.withinOne,
       }),
-      { criterion: "B1", exact: 0, pairs: 0, withinOne: 0 },
+      {
+        criterion: "B1",
+        exact: 0,
+        graderPairs: 0,
+        graderWithinOne: 0,
+        pairs: 0,
+        withinOne: 0,
+      },
     );
     lines.push(
       "",
-      `Overall within one point: ${Reports.share(total.withinOne, total.pairs)}. The version 0.1 target is 80 percent.`,
+      `Overall within one point: ${Reports.share(total.withinOne, total.pairs)}. A question counts as agreeing at 80 percent within one point. [Calibration for Agent Grading](${PRACTICE_URL}) says what to do with each reading.`,
       "",
     );
     return lines;

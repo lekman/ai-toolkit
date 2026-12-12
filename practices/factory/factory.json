@@ -152,6 +152,13 @@
           "source": "practices/factory/wbs/README.md"
         },
         {
+          "kind": "skill",
+          "name": "Calibration practice",
+          "checks": "Whether agent graders can be trusted on each rubric question. The operator scores a blind random sample by hand, and the scores are compared with the graders' scores, one question at a time.",
+          "status": "exists",
+          "source": "practices/factory/calibration.md"
+        },
+        {
           "kind": "agent",
           "name": "Intake agent",
           "checks": "Classifies work type. Quotes the text behind each value.",

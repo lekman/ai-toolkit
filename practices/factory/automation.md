@@ -9,8 +9,8 @@ is still to build. The rows come from [factory.json](factory.json).
 
 A status of "In ai-toolkit" means the file at the source path was read on 10
 December 2026, and the text in "What it checks" says what that file does
-today. A status of "To build" means the part is in the design only. Of 58
-entries, 21 exist and 37 are to build.
+today. A status of "To build" means the part is in the design only. Of 59
+entries, 22 exist and 37 are to build.
 
 Each part costs something to keep. A rule or a check needs a test and a
 review, as [Mechanical Checks](../engineering/mechanical-checks.md) says, and
@@ -67,16 +67,17 @@ a human gate costs a person's time on every item that reaches it.
 
 ## Skill or practice
 
-| Name                               | What it checks                                                                                        | Status        | Source                                                          | Stages |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------- | --------------------------------------------------------------- | ------ |
-| Prototypes practice                | Prototypes are throw-away and answer one question.                                                    | In ai-toolkit | [Prototypes](../engineering/prototypes.md)                      | E      |
-| Goals and specifications practice  | The goal is written before the work starts.                                                           | In ai-toolkit | [Goals and Specifications](../engineering/goals-and-specs.md)   | E      |
-| Criteria writer                    | Each criterion can be marked pass or fail.                                                            | To build      | None yet                                                        | 2      |
-| Orchestrator and subagent practice | One orchestrator, one job per subagent.                                                               | In ai-toolkit | [Orchestrator and Subagents](../orchestrator-subagent.md)       | 3      |
-| Planner plugin                     | Writes the acceptance criteria and a test plan before execution, and refuses to execute without them. | In ai-toolkit | [Planner](../../plugins/planner/README.md)                      | 3      |
-| Agent code review practice         | A reviewer with a fresh context checks the change against the rules.                                  | In ai-toolkit | [Agent Code Review](../engineering/code-review/README.md)       | 5      |
-| Merge, release, ship practice      | Merging, releasing and shipping are separate decisions.                                               | In ai-toolkit | [Merge, Release and Ship](../engineering/merge-release-ship.md) | 8      |
-| Live dashboard practice            | Results are published where stakeholders can see them.                                                | To build      | None yet                                                        | 9      |
+| Name                               | What it checks                                                                                                                                                                                 | Status        | Source                                                          | Stages |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | --------------------------------------------------------------- | ------ |
+| Prototypes practice                | Prototypes are throw-away and answer one question.                                                                                                                                             | In ai-toolkit | [Prototypes](../engineering/prototypes.md)                      | E      |
+| Goals and specifications practice  | The goal is written before the work starts.                                                                                                                                                    | In ai-toolkit | [Goals and Specifications](../engineering/goals-and-specs.md)   | E      |
+| Calibration practice               | Whether agent graders can be trusted on each rubric question. The operator scores a blind random sample by hand, and the scores are compared with the graders' scores, one question at a time. | In ai-toolkit | [Calibration for Agent Grading](calibration.md)                 | 1      |
+| Criteria writer                    | Each criterion can be marked pass or fail.                                                                                                                                                     | To build      | None yet                                                        | 2      |
+| Orchestrator and subagent practice | One orchestrator, one job per subagent.                                                                                                                                                        | In ai-toolkit | [Orchestrator and Subagents](../orchestrator-subagent.md)       | 3      |
+| Planner plugin                     | Writes the acceptance criteria and a test plan before execution, and refuses to execute without them.                                                                                          | In ai-toolkit | [Planner](../../plugins/planner/README.md)                      | 3      |
+| Agent code review practice         | A reviewer with a fresh context checks the change against the rules.                                                                                                                           | In ai-toolkit | [Agent Code Review](../engineering/code-review/README.md)       | 5      |
+| Merge, release, ship practice      | Merging, releasing and shipping are separate decisions.                                                                                                                                        | In ai-toolkit | [Merge, Release and Ship](../engineering/merge-release-ship.md) | 8      |
+| Live dashboard practice            | Results are published where stakeholders can see them.                                                                                                                                         | To build      | None yet                                                        | 9      |
 
 ## MCP or connector
 

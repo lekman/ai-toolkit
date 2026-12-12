@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { IssueSnapshot } from "../src/drift";
+import type { Agreement } from "../src/grading";
 
 import { Drift, GhIssueReader } from "../src/drift";
 import {
@@ -263,13 +264,17 @@ describe("Reports", () => {
 
 describe("Calibration", () => {
   test("the sheet has empty cells and reads back the operator's scores", () => {
-    const sheet = Calibration.sheet(
-      Trees.groups(lendingTree()),
-      2,
-      Seeder.random(1),
-    );
+    const sheet = Calibration.sheet(Trees.groups(lendingTree()), {
+      count: 2,
+      random: Seeder.random(1),
+      seed: 1,
+    });
     expect(Calibration.parse(sheet)).toEqual([]);
-    const filled = sheet.replace("| B1 | |", "| B1 | 2 |");
+    expect(sheet).toContain("with seed 1");
+    expect(() =>
+      Calibration.parse(sheet.replace("| B1 | | |", "| B1 | 2 | |")),
+    ).toThrow("no quote");
+    const filled = sheet.replace("| B1 | | |", '| B1 | 2 | "a quote" |');
     const scores = Calibration.parse(filled);
     expect(scores).toHaveLength(1);
     const agreement = Calibration.agreement(
@@ -279,9 +284,55 @@ describe("Calibration", () => {
     expect(agreement.find((a) => a.criterion === "B1")).toEqual({
       criterion: "B1",
       exact: 0,
+      graderPairs: 3,
+      graderWithinOne: 3,
       pairs: 3,
       withinOne: 3,
     });
+  });
+
+  test("keeps each grader's latest round after a partial regrade", () => {
+    const first = allScores("F-1", 3);
+    const again = allScores("F-1", 3)
+      .filter((g) => g.grader === "g1")
+      .map((g) => ({ ...g, round: 2 }));
+    const [b1] = Calibration.agreement(
+      [{ criterion: "B1", group: "F-1", score: 0 }],
+      [...first, ...again],
+    );
+    expect(b1).toMatchObject({ graderPairs: 3, pairs: 3, withinOne: 0 });
+    expect(Calibration.reading(b1 as Agreement)).toBe("habit");
+  });
+
+  test("reads each question as agreeing, a shared habit or nobody agreeing", () => {
+    const base = { criterion: "B1" as const, exact: 0 };
+    expect(
+      Calibration.reading({
+        ...base,
+        graderPairs: 3,
+        graderWithinOne: 3,
+        pairs: 3,
+        withinOne: 3,
+      }),
+    ).toBe("operator");
+    expect(
+      Calibration.reading({
+        ...base,
+        graderPairs: 3,
+        graderWithinOne: 3,
+        pairs: 3,
+        withinOne: 0,
+      }),
+    ).toBe("habit");
+    expect(
+      Calibration.reading({
+        ...base,
+        graderPairs: 3,
+        graderWithinOne: 1,
+        pairs: 3,
+        withinOne: 1,
+      }),
+    ).toBe("none");
   });
 });
 
@@ -289,11 +340,17 @@ describe("Calibration.sheet", () => {
   test("leaves out groups whose scores the shape view prints, and links the rubric", () => {
     const groups = Trees.groups(lendingTree());
     const shown = new Set(groups.slice(1).map((g) => g.parent.id));
-    const sheet = Calibration.sheet(groups, 5, Seeder.random(1), shown);
+    const sheet = Calibration.sheet(groups, {
+      count: 5,
+      random: Seeder.random(1),
+      seed: 1,
+      shown,
+    });
     const headings = sheet.split("\n").filter((l) => l.startsWith("## "));
     expect(headings).toHaveLength(1);
     expect(headings[0]).toContain(groups[0]?.parent.id as string);
     expect(sheet).toContain(RUBRIC_URL);
+    expect(sheet).toContain(`id: ${groups[0]?.parent.id as string}`);
   });
 });
 

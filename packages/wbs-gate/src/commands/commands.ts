@@ -133,14 +133,15 @@ export class Commands {
         .filter((r) => !r.passed)
         .map((r) => r.group),
     );
+    const seed = Commands.seed_(p, io);
     io.files.write(
       path,
-      Calibration.sheet(
-        groups,
+      Calibration.sheet(groups, {
         count,
-        Seeder.random(Commands.seed_(p, io)),
+        random: Seeder.random(seed),
+        seed,
         shown,
-      ),
+      }),
     );
     io.out(`wrote ${path}`);
     return 0;

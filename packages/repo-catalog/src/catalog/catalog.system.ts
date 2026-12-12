@@ -21,7 +21,14 @@ export class DiskCatalogStore implements ICatalogStore {
         throw new Error(
           `Could not fetch the schema from ${location}: HTTP ${res.status}`,
         );
-      return (await res.json()) as Record<string, unknown>;
+      try {
+        return (await res.json()) as Record<string, unknown>;
+      } catch (e) {
+        throw new Error(
+          `Could not read the schema from ${location}: ${(e as Error).message}`,
+          { cause: e },
+        );
+      }
     }
     return JSON.parse(readFileSync(location, "utf8")) as Record<
       string,

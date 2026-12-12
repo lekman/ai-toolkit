@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 
 import {
+  CatalogFile,
   CatalogShapes,
   DEFAULT_SCHEMA,
   Entities,
+  type Entity,
   SchemaCheck,
 } from "../src/catalog";
 import { Commands, type ICommandIo } from "../src/commands";
@@ -169,7 +171,7 @@ test("drops a field that points at an entity of a kind the schema lacks", () => 
   expect(fitted.every((e) => e.links === undefined)).toBe(true);
 });
 
-test("reads kinds from if/then rules and allows anything it cannot read", () => {
+test("if/then rules add to a kind and never limit the kinds", () => {
   const conditional = {
     properties: {
       entities: {
@@ -186,11 +188,197 @@ test("reads kinds from if/then rules and allows anything it cannot read", () => 
     },
   };
   const shape = CatalogShapes.fromSchema(conditional);
-  expect(shape.kinds).toEqual(["team"]);
+  expect(shape.kinds).toBeNull();
   expect(CatalogShapes.forKind(shape, "team").required).toEqual(["members"]);
   const open = CatalogShapes.fromSchema({ type: "object" });
   expect(open.kinds).toBeNull();
   expect(CatalogShapes.fit(inventory(), open)).toEqual(inventory());
+});
+
+const entitySchema = (items: Record<string, unknown>) => ({
+  $defs: { "catalog entity": items },
+  properties: {
+    entities: { items: { $ref: "#/$defs/catalog%20entity" } },
+  },
+});
+const component = (extra: Record<string, unknown>) =>
+  ({
+    kind: "component",
+    ref: "component:a",
+    source: "generated",
+    title: "A",
+    ...extra,
+  }) as Entity;
+
+test("branches for the same kind are alternatives, and widen each other", () => {
+  const shape = CatalogShapes.fromSchema(
+    entitySchema({
+      anyOf: [
+        {
+          properties: {
+            kind: { const: "component" },
+            lifecycle: { const: "planned" },
+          },
+        },
+        {
+          properties: {
+            kind: { const: "component" },
+            lifecycle: { const: "production" },
+          },
+        },
+      ],
+    }),
+  );
+  expect(shape.kinds).toEqual(["component"]);
+  expect(
+    CatalogShapes.fitOne(component({ lifecycle: "planned" }), shape).lifecycle,
+  ).toBe("planned");
+  expect(
+    CatalogShapes.fitOne(component({ lifecycle: "retired" }), shape).lifecycle,
+  ).toBeUndefined();
+});
+
+test("kinds follow both the kind list and the branches", () => {
+  const narrowed = CatalogShapes.fromSchema(
+    entitySchema({
+      oneOf: [
+        { properties: { kind: { const: "component" } } },
+        { properties: { kind: { const: "team" } } },
+      ],
+      properties: { kind: { enum: ["system", "component"] } },
+    }),
+  );
+  expect(narrowed.kinds).toEqual(["component"]);
+  const unrestricted = CatalogShapes.fromSchema(
+    entitySchema({
+      oneOf: [
+        { properties: { kind: { const: "component" } } },
+        { properties: { title: { type: "string" } } },
+      ],
+    }),
+  );
+  expect(unrestricted.kinds).toBeNull();
+});
+
+test("rules that apply together narrow fields, values and link types", () => {
+  const shape = CatalogShapes.fromSchema(
+    entitySchema({
+      allOf: [
+        {
+          additionalProperties: false,
+          properties: {
+            kind: {},
+            lifecycle: {},
+            links: {},
+            ref: {},
+            source: {},
+            title: {},
+          },
+        },
+        {
+          if: { properties: { kind: { const: "component" } } },
+          then: {
+            properties: {
+              lifecycle: { enum: ["production", "retired"] },
+              links: {
+                items: { properties: { rel: { enum: ["dependsOn"] } } },
+              },
+            },
+            required: ["links"],
+          },
+        },
+      ],
+      properties: {
+        lifecycle: { enum: ["planned", "production"] },
+        links: {
+          items: {
+            properties: { rel: { enum: ["dependsOn", "providesApi"] } },
+          },
+        },
+        owner: { type: "string" },
+      },
+    }),
+  );
+  const fitted = CatalogShapes.fitOne(
+    component({
+      lifecycle: "retired",
+      links: [{ rel: "providesApi", to: "api:x" }],
+      owner: "@acme/team",
+    }),
+    shape,
+  );
+  // The closed allOf part does not name owner; retired is not in the base list.
+  expect(fitted).toEqual({
+    kind: "component",
+    links: [],
+    ref: "component:a",
+    source: "generated",
+    title: "A",
+  });
+});
+
+test("unevaluatedProperties allows a field that a matching rule names", () => {
+  const shape = CatalogShapes.fromSchema(
+    entitySchema({
+      allOf: [
+        {
+          if: { properties: { kind: { const: "component" } } },
+          then: { properties: { owner: {} }, required: ["owner"] },
+        },
+      ],
+      properties: { kind: {}, ref: {}, source: {}, title: {} },
+      unevaluatedProperties: false,
+    }),
+  );
+  const fitted = CatalogShapes.fitOne(
+    component({ owner: "@acme/team", path: "a" }),
+    shape,
+  );
+  expect(fitted.owner).toBe("@acme/team");
+  expect(fitted.path).toBeUndefined();
+});
+
+test("only reference fields are dropped with the entity they point at", () => {
+  const fitted = CatalogShapes.fit(
+    [
+      { kind: "api", ref: "api:x", title: "X" },
+      component({ description: "api:x", system: "api:x" }),
+    ],
+    CatalogShapes.fromSchema(
+      entitySchema({ properties: { kind: { enum: ["component"] } } }),
+    ),
+  );
+  expect(fitted).toEqual([component({ description: "api:x" })]);
+});
+
+test("a rerun does not bring back a value the schema rejects", () => {
+  const shape = CatalogShapes.fromSchema(
+    entitySchema({
+      properties: {
+        kind: { enum: ["component"] },
+        lifecycle: { enum: ["production"] },
+      },
+    }),
+  );
+  const old = [
+    "apiVersion: x/v1",
+    "entities:",
+    "  - ref: component:a",
+    "    kind: component",
+    "    title: A",
+    "    source: generated",
+    "    lifecycle: experimental",
+    "    tags: [kept]",
+    "",
+  ].join("\n");
+  const { text } = CatalogFile.merge(
+    `# yaml-language-server: $schema=https://example.com/s.json\n${old}`,
+    [component({})],
+    {},
+    shape,
+  );
+  expect(text).not.toContain("experimental");
+  expect(text).toContain("kept");
 });
 
 const URL = "https://example.com/catalog/v1.json";

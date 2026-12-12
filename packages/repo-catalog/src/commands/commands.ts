@@ -107,11 +107,16 @@ export class Commands {
     const inv = Inventories.scan(io.repo(p.dir));
     const generated = CatalogShapes.fit(Entities.fromInventory(inv), shape);
     try {
-      const { report, text } = CatalogFile.merge(existing, generated, {
-        apiVersion:
-          Commands.flag(p, "api-version") ?? io.env.REPO_CATALOG_API_VERSION,
-        schemaUrl,
-      });
+      const { report, text } = CatalogFile.merge(
+        existing,
+        generated,
+        {
+          apiVersion:
+            Commands.flag(p, "api-version") ?? io.env.REPO_CATALOG_API_VERSION,
+          schemaUrl,
+        },
+        shape,
+      );
       if (p.flags.has("dry-run")) io.out(text);
       else io.store.write(out, text);
       io.out(

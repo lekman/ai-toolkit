@@ -83,6 +83,10 @@ $CATALOG check <repo>                 # the file in the repository
 $CATALOG check <repo> --file <out>    # the file Step 2 wrote with --out
 ```
 
+If Step 2 used `--schema <file>` because the URL could not be loaded, pass
+the same `--schema <file>` to `check` too, with or without `--file`.
+Otherwise `check` fetches the URL and fails.
+
 It fails when the file breaks its schema, which it fetches from the URL on
 the file's first line, or when a component was added or removed in code
 without a matching entry. Fix what it reports, and run it again until it

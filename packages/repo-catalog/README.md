@@ -37,19 +37,23 @@ requires.
 It reads these shapes in the entity schema, found at
 `properties.entities.items` through any local `$ref`:
 
-| Shape                                                                       | Read as                            |
-| --------------------------------------------------------------------------- | ---------------------------------- |
-| `properties.kind` with `enum` or `const`                                    | the kinds                          |
-| `oneOf` or `anyOf` branches with `properties.kind.const`                    | one kind each, with its own rules  |
-| `allOf` entries with `if: { properties: { kind: { const } } }` and a `then` | what the `then` adds for that kind |
-| `properties.links.items.properties.rel` with `enum` or `const`              | the link types                     |
-| `properties.<field>` with `enum` or `const`                                 | the values that field allows       |
-| `additionalProperties: false` or `unevaluatedProperties: false`             | only the named fields are allowed  |
-| `required`, on the entity, a branch or a `then`                             | the fields each kind requires      |
+| Shape                                                                       | Read as                                                                      |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `properties.kind` with `enum` or `const`                                    | the kinds                                                                    |
+| `oneOf` or `anyOf` branches with `properties.kind.const`                    | alternatives for that kind; when every branch names a kind, only those kinds |
+| `allOf` entries with `if: { properties: { kind: { const } } }` and a `then` | what the `then` adds for that kind; never a limit on the kinds               |
+| `properties.links.items.properties.rel` with `enum` or `const`              | the link types                                                               |
+| `properties.<field>` with `enum` or `const`                                 | the values that field allows                                                 |
+| `additionalProperties: false`                                               | only the fields its own object names                                         |
+| `unevaluatedProperties: false`                                              | only fields named by a rule that applies to the kind                         |
+| `required`, on the entity, a branch or a `then`                             | the fields each kind requires                                                |
 
+Rules that apply together narrow each other, so a value must be in every
+list that applies. Branches widen, so a value one branch allows is kept.
 What it cannot read it treats as allowed, and `check` reports the rest. The
 fields `ref`, `kind` and `source` are always written, because a rerun needs
-them. The links it writes are `providesApi` (component to API) and
+them. A field written by hand on a generated entry is kept on a rerun only
+while the schema allows it. The links it writes are `providesApi` (component to API) and
 `provisions` (component to resource), each only when the schema allows it.
 
 [schema/default.schema.json](schema/default.schema.json) is a small invented

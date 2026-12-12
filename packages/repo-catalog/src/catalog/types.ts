@@ -49,25 +49,48 @@ export interface FileSettings {
   schemaUrl: string;
 }
 
-/** What a schema allows for one kind of entity, or for every kind. */
-export interface KindShape {
-  /** The fields the schema names, or null when it allows any field. */
-  fields: null | string[];
+/**
+ * The constraints one schema object puts on an entity. All of them apply
+ * together.
+ */
+export interface ShapeRule {
+  /** For each `additionalProperties: false`, the fields its own object names. */
+  closed: string[][];
+  /** Every field the object and its plain `allOf` parts name. */
+  declared: string[];
   /** The link types allowed in `links[].rel`, or null for any. */
   rels: null | string[];
   required: string[];
+  /** True when `unevaluatedProperties: false` limits fields to those named. */
+  unevaluated: boolean;
   /** For a field with an `enum` or `const`, the values it allows. */
   values: Record<string, string[]>;
 }
 
-/** What a catalog schema allows, read from the schema itself. */
+/** What a schema allows, read from the schema itself. */
 export interface CatalogShape {
   /** What applies to every entity. */
-  base: KindShape;
-  /** What applies to one kind, on top of `base`. */
-  byKind: Record<string, KindShape>;
-  /** The kinds the schema allows, or null when it does not say. */
+  base: ShapeRule;
+  /**
+   * The `oneOf` or `anyOf` branches by the kind each names; an entity must
+   * match one. Branches that name no kind are under "*".
+   */
+  branches: Record<string, ShapeRule[]>;
+  /** What `if`/`then` rules add for one kind, on top of the rest. */
+  conditions: Record<string, ShapeRule>;
+  /** The kinds the schema allows, or null when it does not limit them. */
   kinds: null | string[];
+}
+
+/** What a schema allows for one kind, with every rule that applies to it resolved. */
+export interface KindShape {
+  /** The fields allowed, or null when any field is. */
+  fields: null | string[];
+  /** The link types allowed in `links[].rel`, or null for any. */
+  rels: null | string[];
+  required: string[];
+  /** For a field with a list of values, the values allowed. */
+  values: Record<string, string[]>;
 }
 
 /** An entity that lacks fields its kind requires. */

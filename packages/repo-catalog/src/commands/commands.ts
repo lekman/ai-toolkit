@@ -154,7 +154,7 @@ export class Commands {
         const name = a.slice(2);
         if (valued.has(name)) {
           const v = args[++i];
-          if (v === undefined) return null;
+          if (v === undefined || v.startsWith("--")) return null;
           flags.set(name, v);
         } else if (name === "json" || name === "dry-run") flags.set(name, true);
         else return null;
@@ -172,9 +172,14 @@ export class Commands {
       io.err(USAGE);
       return 2;
     }
-    if (command === "infer") return Commands.infer(p, io);
-    if (command === "generate") return Commands.generate(p, io);
-    return Commands.check(p, io);
+    try {
+      if (command === "infer") return Commands.infer(p, io);
+      if (command === "generate") return await Commands.generate(p, io);
+      return await Commands.check(p, io);
+    } catch (e) {
+      io.err(`repo-catalog: ${(e as Error).message}`);
+      return 1;
+    }
   }
 
   private static filePath(p: Parsed): string {

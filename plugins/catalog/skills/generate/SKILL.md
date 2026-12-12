@@ -38,8 +38,9 @@ $CATALOG generate <repo> --schema-url <url> --api-version <version>
 ```
 
 A rerun needs neither flag; it keeps the file's own. `--out <file>` writes
-somewhere else, such as a scratch folder, and leaves the repository alone.
-`--dry-run` prints the file instead of writing it.
+somewhere else, such as a scratch folder, and leaves the repository alone;
+remember that path for Step 4. `--dry-run` prints the file instead of
+writing it.
 
 The script prints what it added, updated and removed. Entries marked
 `source: operator` are never changed. A generated entry is rewritten on each
@@ -57,14 +58,24 @@ questions at a time, only about what is missing:
 - **Lifecycle** (`planned`, `beta`, `production`), when the operator wants it.
 - **Corrections** from Step 1.
 
-Write each answer into its entry and set that entry's `source: operator`, so
-the next run leaves it alone. A component whose ref you change by hand no
-longer matches the code, and `check` reports it; keep the generated ref.
+Add a cell, a lifecycle, tags or a missing owner to the entry and leave its
+`source` as it is. A generated entry keeps every field the script does not
+write, and the script still updates its type and links, and removes it when
+the code goes.
+
+Set `source: operator` only to replace a value the script writes, such as a
+title, a type or an owner from CODEOWNERS. The script then never changes
+that entry again, and `check` no longer reports it when its code goes.
+
+`check` matches a component by its `path` before its `ref`, so a ref changed
+by hand still matches while the path stays. Keep the generated ref anyway,
+unless the operator wants another, so the entry and the code keep one name.
 
 ## Step 4: Check
 
 ```bash
-$CATALOG check <repo>
+$CATALOG check <repo>                 # the file in the repository
+$CATALOG check <repo> --file <out>    # the file Step 2 wrote with --out
 ```
 
 It fails when the file breaks its schema, which it fetches from the URL on

@@ -14,13 +14,24 @@ repo-catalog check    [dir] [--file F] [--schema P|U]
 
 - `infer` lists what the code shows, with the file behind each find.
 - `generate` writes or refreshes the file (default `.github/catalog.yaml`).
-  Operator entries stay as they are.
+  Entries marked `source: operator` stay as they are. Entries marked
+  `source: generated` are rewritten, so an edit to a value the script writes
+  needs `source: operator` to last. A field the script does not write, such
+  as `cell`, survives on a generated entry.
 - `check` fails on schema errors, and on components added or removed in code
-  without a catalog entry. The schema is fetched from the URL on the file's
-  first line, or from `--schema`. Draft 2020-12 and draft-07 both work.
+  without a catalog entry. It does not report an operator entry whose code
+  has gone. The schema is fetched from the URL on the file's first line, or
+  from `--schema`. Draft 2020-12 and draft-07 both work.
 
-`REPO_CATALOG_SCHEMA_URL` and `REPO_CATALOG_API_VERSION` stand in for the two
-flags. Exit codes: 0 ok, 1 the check failed or a step could not run, 2 usage.
+A new file needs both `--schema-url` and `--api-version`, or the environment
+variables `REPO_CATALOG_SCHEMA_URL` and `REPO_CATALOG_API_VERSION`. A refresh
+reads them from the file:
+
+````bash
+repo-catalog generate . --schema-url https://example.com/schemas/catalog/v1.json \
+  --api-version catalog.example.com/v1
+repo-catalog generate .
+``` Exit codes: 0 ok, 1 the check failed or a step could not run, 2 usage.
 
 ## Layout
 
@@ -36,3 +47,4 @@ flags. Exit codes: 0 ok, 1 the check failed or a step could not run, 2 usage.
 Bun version CI uses, or the check fails on a byte difference.
 
 The package is private until its first release.
+````

@@ -156,3 +156,78 @@ test("an infrastructure project inside the root package is a component of its ow
     ["infra", "gateway"],
   ]);
 });
+
+test("a workspace pattern with '!' removes the folders it matches", () => {
+  expect(
+    Inventories.matchWorkspaces(
+      ["packages/*", "!packages/skip"],
+      ["packages/a", "packages/skip"],
+    ),
+  ).toEqual(["packages/a"]);
+});
+
+test("a pattern with many stars in a row matches quickly", () => {
+  const start = performance.now();
+  expect(
+    Inventories.matchWorkspaces(
+      [`packages/${"*".repeat(40)}z`],
+      [`packages/${"a".repeat(40)}`],
+    ),
+  ).toEqual([]);
+  expect(performance.now() - start).toBeLessThan(100);
+});
+
+test("keeps a Terraform key vault and drops its secrets", () => {
+  expect(
+    Inventories.resourcesIn(
+      "main.tf",
+      'resource "azurerm_key_vault" "main" {}\nresource "azurerm_key_vault_secret" "pw" {}',
+    ).map((r) => r.name),
+  ).toEqual(["main"]);
+});
+
+test("reads a Pulumi constructor brought in by a named import", () => {
+  expect(
+    Inventories.resourcesIn(
+      "index.ts",
+      'import { Bucket } from "@pulumi/aws/s3";\nnew Bucket("uploads", {});',
+    ),
+  ).toEqual([
+    { file: "index.ts", name: "uploads", tool: "pulumi", type: "Bucket" },
+  ]);
+});
+
+test("an infrastructure project's files are its evidence", () => {
+  const inv = Inventories.scan(
+    new MemoryRepo("ops", {
+      "infra/main.tf": 'resource "aws_s3_bucket" "logs" {}',
+    }),
+  );
+  expect(inv.components[0]?.evidence).toEqual([
+    { path: "infra/main.tf", reason: "infrastructure code" },
+  ]);
+});
+
+test("finds an OpenAPI file written as compact JSON", () => {
+  const inv = Inventories.scan(
+    new MemoryRepo("p", {
+      "api.json":
+        '{"openapi":"3.1.0","info":{"title":"Compact API"},"paths":{}}',
+      "package.json": JSON.stringify({ name: "p" }),
+    }),
+  );
+  expect(inv.apis.map((a) => a.title)).toEqual(["Compact API"]);
+});
+
+test("a file git does not track is not read", () => {
+  const repo = new MemoryRepo("ops", { "proxy/Dockerfile": "FROM nginx" });
+  const untracked = Object.assign(repo, {
+    read: (path: string) =>
+      path === "package.json"
+        ? JSON.stringify({ name: "stray", description: "x" })
+        : null,
+  });
+  const inv = Inventories.scan(untracked);
+  expect(inv.components.map((c) => c.dir)).toEqual(["proxy"]);
+  expect(inv.system.description).toBeUndefined();
+});

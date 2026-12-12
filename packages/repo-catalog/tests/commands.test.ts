@@ -87,6 +87,29 @@ test("check without a file, and bad arguments", async () => {
   expect(await Commands.run(["infer", "a", "b"], t.io)).toBe(2);
 });
 
+test("a flag that needs a value does not take the next flag as it", async () => {
+  const t = io();
+  expect(
+    await Commands.run(["generate", "/r", "--out", "--dry-run"], t.io),
+  ).toBe(2);
+  expect(Object.keys(t.store.files)).toEqual([]);
+});
+
+test("a catalog that exists and cannot be read is never replaced", async () => {
+  const store = new MemoryStore({}, { [URL]: schema });
+  store.read = () => {
+    throw new Error("EACCES: permission denied");
+  };
+  store.write = () => {
+    throw new Error("must not write");
+  };
+  const t = io(store);
+  expect(await Commands.run(["generate", "/r"], t.io)).toBe(1);
+  expect(t.lines).toEqual(["EACCES: permission denied"]);
+  expect(await Commands.run(["check", "/r"], t.io)).toBe(1);
+  expect(t.lines[1]).toBe("repo-catalog: EACCES: permission denied");
+});
+
 test("infer lists the finds with their evidence", async () => {
   const t = io();
   expect(await Commands.run(["infer", "/r"], t.io)).toBe(0);

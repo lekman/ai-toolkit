@@ -10,4 +10,5 @@ const code = await Commands.run(process.argv.slice(2), {
   repo: (dir) => new GitRepo(dir),
   store: new DiskCatalogStore(),
 });
-process.exit(code);
+// exitCode, not exit(): a large --json output to a pipe is written in full first.
+process.exitCode = code;

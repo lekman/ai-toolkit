@@ -71,7 +71,16 @@ export class CatalogFile {
   static entitiesOf(text: string): Entity[] {
     const data = parseDocument(text).toJS() as Record<string, unknown> | null;
     const list = data?.[ENTITIES_KEY];
-    return Array.isArray(list) ? (list as Entity[]) : [];
+    // Entries that are not objects with a ref and a kind are the schema's to report.
+    return Array.isArray(list)
+      ? (list.filter(
+          (e) =>
+            typeof e === "object" &&
+            e !== null &&
+            typeof e.ref === "string" &&
+            typeof e.kind === "string",
+        ) as Entity[])
+      : [];
   }
 
   /**
@@ -107,10 +116,9 @@ export class CatalogFile {
         [ENTITIES_KEY]: [],
       });
     }
-    if (
-      !doc.commentBefore ||
-      !SCHEMA_LINE.test(`#${doc.commentBefore.split("\n")[0]}`)
-    ) {
+    // The schema line may sit above the document or above its first key, so
+    // read it from the text, not from where the parser attached it.
+    if (existing === null || CatalogFile.schemaUrlOf(existing) === undefined) {
       if (!settings.schemaUrl)
         throw new Error(
           "The catalog file has no schema line, and no schema URL was given.",
@@ -134,6 +142,11 @@ export class CatalogFile {
     }
     const list = seq as YAMLSeq;
     const fresh = new Map(generated.map((e) => [e.ref, e]));
+    const freshPaths = new Map(
+      generated
+        .filter((e) => e.kind === "component" && e.path)
+        .map((e) => [e.path as string, e]),
+    );
     const entries = list.items.map((node) => ({
       node,
       old: (node as { toJSON(): Entity }).toJSON(),
@@ -165,8 +178,14 @@ export class CatalogFile {
         items.push(node);
         continue;
       }
-      const found = fresh.get(old?.ref);
-      const next = taken(found) ? undefined : found;
+      // A component is the same component when its folder is the same: refs
+      // with a "-2" suffix can move when a package of the same name goes.
+      const found =
+        old?.kind === "component" && typeof old.path === "string"
+          ? freshPaths.get(old.path)
+          : fresh.get(old?.ref);
+      const next =
+        taken(found) || (found && !fresh.has(found.ref)) ? undefined : found;
       if (!next) {
         report.removed.push(old?.ref ?? "(no ref)");
         continue;

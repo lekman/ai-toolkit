@@ -130,6 +130,55 @@ test("a component renamed by hand is not added again under its generated ref", (
   expect(report.added).toEqual([]);
 });
 
+test("a refresh keeps a schema line that sits directly above apiVersion", () => {
+  const first = CatalogFile.merge(null, generated(), settings).text.replace(
+    "\n\napiVersion",
+    "\napiVersion",
+  );
+  expect(first.split("\n")[1]).toStartWith("apiVersion:");
+  const { text } = CatalogFile.merge(first, generated(), {});
+  expect(CatalogFile.schemaUrlOf(text)).toBe(settings.schemaUrl);
+  expect(text.match(/yaml-language-server/g)).toHaveLength(1);
+});
+
+test("a generated component keeps its fields when its ref moves to another folder", () => {
+  const two = harbourRepo({
+    "services/other/package.json": JSON.stringify({ name: "@zeta/core" }),
+  });
+  const first = CatalogFile.merge(
+    null,
+    Entities.fromInventory(Inventories.scan(two)),
+    settings,
+  ).text.replace(
+    "    path: packages/core\n",
+    "    path: packages/core\n    cell: cell:shared\n",
+  );
+  // packages/core goes, so services/other now gets the unsuffixed ref.
+  const after = harbourRepo({
+    "services/other/package.json": JSON.stringify({ name: "@zeta/core" }),
+  });
+  const files = after.files().filter((f) => f !== "packages/core/package.json");
+  const repo = Object.assign(after, { files: () => files });
+  const { text } = CatalogFile.merge(
+    first,
+    Entities.fromInventory(Inventories.scan(repo)),
+    {},
+  );
+  const other = CatalogFile.entitiesOf(text).find(
+    (e) => e.path === "services/other",
+  );
+  expect(other?.ref).toBe("component:harbour-core");
+  expect(other?.cell).toBeUndefined();
+});
+
+test("entries that are not objects are left to the schema", () => {
+  expect(
+    CatalogFile.entitiesOf(
+      "apiVersion: x\nentities:\n  - null\n  - ref: component:a\n    kind: component\n    title: A\n",
+    ),
+  ).toEqual([{ kind: "component", ref: "component:a", title: "A" }]);
+});
+
 test("drift names components missing from the file and generated entries the code no longer has", () => {
   const code = generated();
   const file = [

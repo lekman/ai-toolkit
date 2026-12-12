@@ -27,8 +27,11 @@ export class DiskCatalogStore implements ICatalogStore {
   read(path: string): null | string {
     try {
       return readFileSync(path, "utf8");
-    } catch {
-      return null;
+    } catch (e) {
+      // Only a missing file is "no file". Any other error stops the run, so an
+      // unreadable catalog is never replaced by a new one.
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw e;
     }
   }
 

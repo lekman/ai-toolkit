@@ -64,11 +64,18 @@ Only files git tracks, so worktree copies and build output are left out.
 ## Keeping It Current
 
 `check` fails when the file breaks its schema, or when a component was added
-or removed in code without an entry. Run it in CI on every pull request:
+or removed in code without an entry. Run it in CI on every pull request. A
+repository that uses the catalog does not hold the script, so fetch the
+bundle at a fixed commit of this repository first:
 
 ```bash
-node plugins/catalog/scripts/repo-catalog.mjs check .
+curl -fsSL -o repo-catalog.mjs \
+  https://raw.githubusercontent.com/lekman/ai-toolkit/<commit>/plugins/catalog/scripts/repo-catalog.mjs
+node repo-catalog.mjs check .
 ```
+
+Pin `<commit>` to a full commit SHA, so a change here cannot change your
+check without a pull request of your own.
 
 The script is TypeScript in [packages/repo-catalog](../../packages/repo-catalog/README.md),
 bundled to one file that runs under Node.

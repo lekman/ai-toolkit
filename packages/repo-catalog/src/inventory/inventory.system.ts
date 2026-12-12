@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import type { IRepo } from "./interfaces";
 
@@ -29,7 +29,7 @@ export class GitRepo implements IRepo {
       }).trim();
       return basename(url).replace(/\.git$/, "");
     } catch {
-      return basename(this.root);
+      return basename(resolve(this.root));
     }
   }
 

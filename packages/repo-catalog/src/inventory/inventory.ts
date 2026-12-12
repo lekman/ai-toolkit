@@ -45,28 +45,38 @@ export class Inventories {
     return i < 0 ? "" : path.slice(0, i);
   }
 
-  /** Expands workspace patterns ("packages/*", "services/idam", "apps/**") against the folders that hold a package.json. */
+  /**
+   * Expands workspace patterns ("packages/*", "services/idam", "apps/**") against
+   * the folders that hold a package.json. A pattern that starts with "!" removes
+   * the folders it matches.
+   */
   static matchWorkspaces(patterns: string[], packageDirs: string[]): string[] {
-    const regexes = patterns
-      .filter((p) => !p.startsWith("!"))
-      .map((p) => p.replace(/^\.\//, "").replace(/\/$/, ""))
-      .map(
-        (p) =>
-          new RegExp(
-            `^${p
-              .split("/")
-              .map((s) =>
-                s === "**"
-                  ? ".*"
-                  : s
-                      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-                      .replace(/\*/g, "[^/]*"),
-              )
-              .join("/")}$`,
-          ),
+    const toRegex = (p: string) =>
+      new RegExp(
+        `^${p
+          .replace(/^\.\//, "")
+          .replace(/\/$/, "")
+          .split("/")
+          .map((s) =>
+            s === "**"
+              ? ".*"
+              : s
+                  // Runs of "*" become one, so a pattern cannot stack quantifiers.
+                  .replace(/\*+/g, "*")
+                  .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+                  .replace(/\*/g, "[^/]*"),
+          )
+          .join("/")}$`,
       );
+    const include = patterns.filter((p) => !p.startsWith("!")).map(toRegex);
+    const exclude = patterns
+      .filter((p) => p.startsWith("!"))
+      .map((p) => toRegex(p.slice(1)));
     return packageDirs.filter(
-      (d) => d !== "" && regexes.some((r) => r.test(d)),
+      (d) =>
+        d !== "" &&
+        include.some((r) => r.test(d)) &&
+        !exclude.some((r) => r.test(d)),
     );
   }
 
@@ -78,6 +88,15 @@ export class Inventories {
       if (inside && (best === undefined || d.length > best.length)) best = d;
     }
     return best;
+  }
+
+  /** True when the start of a YAML or JSON file names an OpenAPI or Swagger version, however it is laid out. */
+  static looksLikeOpenApi(text: string): boolean {
+    const head = text.slice(0, 2000);
+    return (
+      /^\s*["']?(openapi|swagger)["']?\s*:/m.test(head) ||
+      /"(openapi|swagger)"\s*:/.test(head)
+    );
   }
 
   /** An OpenAPI document's info block, or undefined when the text does not parse. */
@@ -99,7 +118,7 @@ export class Inventories {
     const add = (tool: FoundResource["tool"], type: string, name: string) => {
       if (
         !KEPT_RESOURCE.test(type) ||
-        DROPPED_RESOURCE.test(type.split(/[./:]/).pop() ?? type)
+        DROPPED_RESOURCE.test(type.split(/[./:_]/).pop() ?? type)
       )
         return;
       out.push({ file, name, tool, type });
@@ -116,7 +135,7 @@ export class Inventories {
       ))
         add("cdk", m[1] ?? "", m[3] ?? "");
       for (const m of text.matchAll(
-        /new\s+([A-Za-z_$][\w$]*(?:\.[\w$]+)+)\(\s*(["'`])([^"'`$]+)\2/g,
+        /new\s+([A-Za-z_$][\w$]*(?:\.[\w$]+)+|[A-Z][\w$]*)\(\s*(["'`])([^"'`$]+)\2/g,
       ))
         add("pulumi", m[1] ?? "", m[3] ?? "");
     }
@@ -126,8 +145,11 @@ export class Inventories {
   /** Everything the repository's code shows. */
   static scan(repo: IRepo): Inventory {
     const files = repo.files().filter((f) => !/(^|\/)node_modules\//.test(f));
+    const tracked = new Set(files);
+    // Only files git tracks count, so an untracked package.json changes nothing.
+    const read = (path: string) => (tracked.has(path) ? repo.read(path) : null);
     const json = (path: string): PackageJson | null => {
-      const text = repo.read(path);
+      const text = read(path);
       if (text === null) return null;
       try {
         return JSON.parse(text) as PackageJson;
@@ -139,7 +161,7 @@ export class Inventories {
     const root = json("package.json");
     const patterns = Inventories.workspacePatterns(
       root,
-      repo.read("pnpm-workspace.yaml"),
+      read("pnpm-workspace.yaml"),
     );
     const packageDirs = files
       .filter((f) => f === "package.json" || f.endsWith("/package.json"))
@@ -191,6 +213,9 @@ export class Inventories {
       const docker = dockerfiles.filter(own);
       for (const d of docker)
         evidence.push({ path: d, reason: "container image" });
+      for (const f of files)
+        if (own(f) && /(^|\/)(Pulumi\.ya?ml|cdk\.json)$|\.(tf|bicep)$/.test(f))
+          evidence.push({ path: f, reason: "infrastructure code" });
       const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
       const iac =
         Object.keys(deps).some((n) =>
@@ -229,11 +254,7 @@ export class Inventories {
       )
         continue;
       const text = repo.read(f);
-      if (
-        text === null ||
-        !/^\s*["']?(openapi|swagger)["']?\s*:/m.test(text.slice(0, 2000))
-      )
-        continue;
+      if (text === null || !Inventories.looksLikeOpenApi(text)) continue;
       const doc = Inventories.parseOpenApi(text);
       if (doc === undefined) continue;
       const dir = Inventories.dirOf(f);

@@ -178,13 +178,13 @@ Every Jira status belongs to one of three status categories: To Do, In
 Progress or Done. A company cannot add a category. The five [board
 statuses](board.md) map to Jira as follows.
 
-| Board status | Jira status | Status category | Moved by                                                                                                 |
-| ------------ | ----------- | --------------- | -------------------------------------------------------------------------------------------------------- |
-| Todo         | To Do       | To Do           | Creating the work item                                                                                   |
-| In Progress  | In Progress | In Progress     | The builder, or an automation rule on "Branch created"                                                   |
-| In Review    | In Review   | In Progress     | An automation rule on "Pull request created"                                                             |
-| Done         | Done        | Done            | An automation rule on "Pull request merged"                                                              |
-| Released     | Released    | Done            | An automation rule on "Deployment successful" to production, or on releasing the work item's fix version |
+| Board status | Jira status | Status category | Moved by                                                                                                                 |
+| ------------ | ----------- | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Todo         | To Do       | To Do           | Creating the work item                                                                                                   |
+| In Progress  | In Progress | In Progress     | The builder, or an automation rule on "Branch created"                                                                   |
+| In Review    | In Review   | In Progress     | An automation rule on "Pull request created"                                                                             |
+| Done         | Done        | Done            | An automation rule on "Pull request merged"                                                                              |
+| Released     | Released    | Done            | An automation rule on "Deployment successful" to production, or the person who turns on the flag or approves the release |
 
 Two statuses in the Done category keep "merged" and "people can use it"
 apart, as on the board. Set the Resolution field on the transition into

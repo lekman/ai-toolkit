@@ -29,7 +29,7 @@ Only Released counts toward an epic's adoption measure.
 | In Progress | A builder takes the card and starts a branch                         | The agent or person who takes it                                                                                         |
 | In Review   | A pull request that names the issue is opened                        | A GitHub Actions job on the pull request event                                                                           |
 | Done        | The pull request merges into the default branch and closes the issue | The board's built-in workflows                                                                                           |
-| Released    | The release that holds the change reaches the people who use it      | A GitHub Actions job on the release or deployment event, or the person who approves the release                          |
+| Released    | The release that holds the change reaches the people who use it      | A GitHub Actions job on the production deployment event, or the person who turns on the flag or approves the release     |
 
 A card moves back when the work does, and no built-in workflow moves it
 back. The builder moves it by hand: to In Progress when its pull request is

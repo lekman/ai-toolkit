@@ -4,6 +4,10 @@ import type { CalibrationScore, Criterion, GradeRecord } from "./types";
 import { PassRules } from "./pass-rule";
 import { GROUP_CRITERIA } from "./pass-rule";
 
+/** Where the rubric is published, so a sheet copied into another repository still links to it. */
+export const RUBRIC_URL =
+  "https://github.com/lekman/ai-toolkit/blob/main/practices/factory/wbs/shape-rubric.md";
+
 /** Agreement between the operator and the graders on one criterion. */
 export interface Agreement {
   criterion: Criterion;
@@ -70,14 +74,17 @@ export class Calibration {
 
   /**
    * Write the sheet for `count` groups picked by `random`. It shows the
-   * groups as written, with empty score cells and no grader scores.
+   * groups as written, with empty score cells and no grader scores. Groups
+   * in `shown` are left out, because the shape view already prints their
+   * grader scores and the operator would not score them blind.
    */
   static sheet(
     groups: ParentGroup[],
     count: number,
     random: () => number,
+    shown: ReadonlySet<string> = new Set(),
   ): string {
-    const pool = [...groups];
+    const pool = groups.filter((g) => !shown.has(g.parent.id));
     const picked: ParentGroup[] = [];
     while (picked.length < count && pool.length > 0) {
       const [g] = pool.splice(Math.floor(random() * pool.length), 1);
@@ -87,7 +94,7 @@ export class Calibration {
     const lines = [
       "# Calibration Sheet",
       "",
-      `Score each group on B1 to B8 with 0, 1, 2 or 3, as the [shape rubric](shape-rubric.md) says. Write the score in the empty cell and leave the grader scores unseen until you are done. ${picked.length} groups, picked at random.`,
+      `Score each group on B1 to B8 with 0, 1, 2 or 3, as the [shape rubric](${RUBRIC_URL}) says. Write the score in the empty cell, and score every group before you read the shape view or the grades. ${picked.length} groups, picked at random from those whose grader scores the shape view does not print.`,
       "",
     ];
     for (const g of picked) {

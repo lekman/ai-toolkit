@@ -8,6 +8,7 @@ import {
   PassRules,
   Records,
   Reports,
+  RUBRIC_URL,
   ShapeView,
 } from "../src/grading";
 import { Seeder } from "../src/seeding";
@@ -191,7 +192,7 @@ describe("ShapeView", () => {
 describe("Reports", () => {
   test("expected runs: three per group, two where every child is a task, three on the tree", () => {
     const tree = lendingTree();
-    expect(Reports.expectedRuns(tree)).toBe(6 * 3 + 3);
+    expect(Reports.expectedRuns(tree)).toEqual({ full: 21, reduced: 21 });
     tree.nodes.push(
       {
         id: "T-3",
@@ -210,7 +211,7 @@ describe("Reports", () => {
         type: "task",
       },
     );
-    expect(Reports.expectedRuns(tree)).toBe(6 * 3 + 2 + 3);
+    expect(Reports.expectedRuns(tree)).toEqual({ full: 24, reduced: 23 });
   });
 
   test("the report shows the measures", () => {
@@ -281,6 +282,18 @@ describe("Calibration", () => {
       pairs: 3,
       withinOne: 3,
     });
+  });
+});
+
+describe("Calibration.sheet", () => {
+  test("leaves out groups whose scores the shape view prints, and links the rubric", () => {
+    const groups = Trees.groups(lendingTree());
+    const shown = new Set(groups.slice(1).map((g) => g.parent.id));
+    const sheet = Calibration.sheet(groups, 5, Seeder.random(1), shown);
+    const headings = sheet.split("\n").filter((l) => l.startsWith("## "));
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toContain(groups[0]?.parent.id as string);
+    expect(sheet).toContain(RUBRIC_URL);
   });
 });
 

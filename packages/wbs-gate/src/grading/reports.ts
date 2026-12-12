@@ -33,13 +33,20 @@ export class Reports {
    * The grading runs one round needs: three graders per parent group, two
    * on a group whose children are all tasks, and three on the whole tree.
    */
-  static expectedRuns(tree: Tree): number {
+  static expectedRuns(tree: Tree): { full: number; reduced: number } {
     const groups = Trees.groups(tree);
-    const perGroup = groups.reduce(
+    const reduced = groups.reduce(
       (sum, g) => sum + (g.children.every((c) => c.type === "task") ? 2 : 3),
       0,
     );
-    return perGroup + 3;
+    return { full: groups.length * 3 + 3, reduced: reduced + 3 };
+  }
+
+  private static expectedLine(runs: { full: number; reduced: number }): string {
+    const full = `${runs.full} with three graders on every group and on the whole tree`;
+    if (runs.full === runs.reduced)
+      return `- Expected grading runs for one round: ${full}.`;
+    return `- Expected grading runs for one round: ${full}, or ${runs.reduced} with two graders where every child is a task.`;
   }
 
   /** Render the report. */
@@ -54,7 +61,7 @@ export class Reports {
       "## Runs",
       "",
       `- Parent groups: ${Trees.groups(input.tree).length}. Groups graded: ${results.filter((r) => r.group !== TREE_GROUP).length}, plus the whole tree. Passed: ${results.filter((r) => r.passed).length}. Back to the writer: ${results.filter((r) => r.route === "writer").length}. To the operator: ${results.filter((r) => r.route === "operator").length}.`,
-      `- Expected grading runs for one round: ${Reports.expectedRuns(input.tree)} (three graders per group, two where every child is a task, three on the whole tree).`,
+      Reports.expectedLine(Reports.expectedRuns(input.tree)),
       `- Grading runs recorded: ${Reports.actualRuns(input.grades)}, counting one per grader, group and round.`,
       ...Reports.models(input),
       "",

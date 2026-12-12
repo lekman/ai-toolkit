@@ -38,12 +38,13 @@ lint:
         - CHANGELOG.md
         - packages/**/CHANGELOG.md
 
-    # A bundle that Bun writes from `src/offload.ts`. A test fails when the
-    # committed file differs from a fresh build, so formatting it would break
-    # that test.
+    # Bundles that Bun writes from `src/offload.ts` and from
+    # packages/repo-catalog. A test fails when a committed file differs from
+    # a fresh build, so formatting it would break that test.
     - linters: [prettier]
       paths:
         - plugins/plugins-offload/scripts/offload.mjs
+        - plugins/catalog/scripts/repo-catalog.mjs
 
     # A schema that packages/day-report writes from the plugin's types. A
     # run of 'bun run schema' would undo any formatting.

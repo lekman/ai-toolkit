@@ -19,6 +19,8 @@ export interface Entity {
   lifecycle?: "beta" | "planned" | "production";
   links?: Link[];
   owner?: string;
+  /** A component's folder, relative to the repository root; "." for the root. */
+  path?: string;
   ref: string;
   source?: Source;
   system?: string;

@@ -70,7 +70,7 @@ test("check fails on a new component, and on a schema it cannot load", async () 
   );
   expect(await Commands.run(["check", "/r"], grown.io)).toBe(1);
   expect(grown.lines).toContain(
-    "  component:fresh: the code has this component, and the catalog has no entry for it",
+    "  component:fresh: the code has this component in packages/new, and the catalog has no entry for it",
   );
   const noSchema = io(new MemoryStore(t.store.files));
   expect(await Commands.run(["check", "/r"], noSchema.io)).toBe(1);

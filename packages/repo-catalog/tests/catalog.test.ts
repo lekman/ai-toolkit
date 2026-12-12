@@ -32,8 +32,9 @@ test("turns the inventory into entities with refs, links and the system", () => 
   ]);
   expect(e.find((x) => x.ref === "component:ledger-service")).toEqual({
     kind: "component",
-    links: [{ rel: "provides", to: "api:ledger-api" }],
+    links: [{ rel: "providesApi", to: "api:ledger-api" }],
     owner: "@acme/harbour-team",
+    path: "services/ledger",
     ref: "component:ledger-service",
     source: "generated",
     system: "system:harbour",
@@ -41,7 +42,7 @@ test("turns the inventory into entities with refs, links and the system", () => 
     type: "service",
   });
   expect(e.find((x) => x.ref === "component:harbour-infra")?.links).toEqual([
-    { rel: "declares", to: "resource:ledger-store" },
+    { rel: "provisions", to: "resource:ledger-store" },
   ]);
   expect(e.every((x) => x.source === "generated")).toBe(true);
 });
@@ -115,6 +116,20 @@ test("a rerun keeps operator entries and their comments, and rewrites generated 
   });
 });
 
+test("a component renamed by hand is not added again under its generated ref", () => {
+  const first = CatalogFile.merge(null, generated(), settings).text;
+  const renamed = first.replace(
+    "  - ref: component:ledger-service\n    kind: component\n    title: Ledger Service\n    source: generated\n",
+    "  - ref: component:ledger\n    kind: component\n    title: Ledger Service\n    source: operator\n",
+  );
+  expect(renamed).not.toBe(first);
+  const { report, text } = CatalogFile.merge(renamed, generated(), {});
+  const refs = CatalogFile.entitiesOf(text).map((e) => e.ref);
+  expect(refs).toContain("component:ledger");
+  expect(refs).not.toContain("component:ledger-service");
+  expect(report.added).toEqual([]);
+});
+
 test("drift names components missing from the file and generated entries the code no longer has", () => {
   const code = generated();
   const file = [
@@ -137,6 +152,25 @@ test("drift names components missing from the file and generated entries the cod
     ["removed", "component:old"],
   ]);
   expect(CatalogFile.drift(code, code)).toEqual([]);
+});
+
+test("drift matches a component by its path first, so a ref renamed by hand still matches", () => {
+  const code = generated();
+  const renamed = code.map((e) =>
+    e.ref === "component:ledger-service"
+      ? { ...e, ref: "component:ledger", source: "operator" as const }
+      : e,
+  );
+  expect(CatalogFile.drift(code, renamed)).toEqual([]);
+  const moved = code.map((e) =>
+    e.ref === "component:ledger-service" ? { ...e, path: "services/old" } : e,
+  );
+  expect(CatalogFile.drift(code, moved).map((d) => [d.problem, d.ref])).toEqual(
+    [
+      ["missing", "component:ledger-service"],
+      ["removed", "component:ledger-service"],
+    ],
+  );
 });
 
 const schema = {

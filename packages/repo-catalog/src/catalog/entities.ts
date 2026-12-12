@@ -57,10 +57,10 @@ export class Entities {
       const links: Link[] = [
         ...apiRefs
           .filter((a) => a.api.component === c.dir)
-          .map((a) => ({ rel: "provides", to: a.ref })),
+          .map((a) => ({ rel: "providesApi", to: a.ref })),
         ...resourceRefs
           .filter((r) => r.resource.component === c.dir)
-          .map((r) => ({ rel: "declares", to: r.ref })),
+          .map((r) => ({ rel: "provisions", to: r.ref })),
       ];
       out.push(
         Entities.clean({
@@ -68,6 +68,7 @@ export class Entities {
           kind: "component",
           links: links.length > 0 ? links : undefined,
           owner,
+          path: c.dir === "" ? "." : c.dir,
           ref: ref(
             "component",
             Entities.componentName(c.name, inv.system.name),

@@ -35,10 +35,11 @@ entities:
     title: Ledger Service
     source: generated
     type: service
+    path: services/ledger
     system: system:harbour
     owner: "@acme/harbour-team"
     links:
-      - rel: provides
+      - rel: providesApi
         to: api:ledger-api
 ```
 

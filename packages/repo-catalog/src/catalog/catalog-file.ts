@@ -15,6 +15,7 @@ const GENERATED_FIELDS = [
   "type",
   "links",
   "system",
+  "path",
 ];
 const KEY_ORDER = [
   "ref",
@@ -24,6 +25,7 @@ const KEY_ORDER = [
   "description",
   "type",
   "lifecycle",
+  "path",
   "system",
   "owner",
   "cell",
@@ -31,29 +33,36 @@ const KEY_ORDER = [
 
 /** Reads, merges and checks a catalog file. */
 export class CatalogFile {
-  /** Components the code shows with no entry, and generated entries for components the code no longer shows. */
+  /**
+   * Components the code shows with no entry, and generated entries for
+   * components the code no longer shows. An entry matches a component by its
+   * path first, then by its ref, so an entry renamed by hand still matches.
+   */
   static drift(fromCode: Entity[], inFile: Entity[]): DriftItem[] {
-    const code = new Set(
-      fromCode.filter((e) => e.kind === "component").map((e) => e.ref),
-    );
+    const code = fromCode.filter((e) => e.kind === "component");
     const file = inFile.filter((e) => e.kind === "component");
-    const listed = new Set(file.map((e) => e.ref));
+    const matches = (c: Entity, f: Entity) =>
+      c.path !== undefined && f.path !== undefined
+        ? c.path === f.path
+        : c.ref === f.ref;
     const out: DriftItem[] = [];
-    for (const ref of code)
-      if (!listed.has(ref))
+    for (const c of code)
+      if (!file.some((f) => matches(c, f)))
         out.push({
-          detail:
-            "the code has this component, and the catalog has no entry for it",
+          detail: `the code has this component${c.path ? ` in ${c.path}` : ""}, and the catalog has no entry for it`,
           problem: "missing",
-          ref,
+          ref: c.ref,
         });
-    for (const e of file)
-      if ((e.source ?? "generated") === "generated" && !code.has(e.ref))
+    for (const f of file)
+      if (
+        (f.source ?? "generated") === "generated" &&
+        !code.some((c) => matches(c, f))
+      )
         out.push({
           detail:
             "the catalog has a generated entry, and the code no longer has the component",
           problem: "removed",
-          ref: e.ref,
+          ref: f.ref,
         });
     return out;
   }
@@ -68,7 +77,7 @@ export class CatalogFile {
   /**
    * Writes the generated entities into the file. Operator entries, and their
    * comments, stay as they are; a generated entry with an operator entry's
-   * ref is left out, and an old generated entry with that ref is removed. A generated entry that is still found is rewritten, and
+   * ref, or a component with an operator entry's path, is left out, and an old generated entry for it is removed. A generated entry that is still found is rewritten, and
    * keeps any field the generator does not write, such as an owner or a cell
    * set by hand. One that is no longer found is removed.
    */
@@ -132,6 +141,23 @@ export class CatalogFile {
     const operatorRefs = new Set(
       entries.filter((e) => e.old?.source === "operator").map((e) => e.old.ref),
     );
+    const operatorPaths = new Set(
+      entries
+        .filter(
+          (e) =>
+            e.old?.source === "operator" &&
+            e.old.kind === "component" &&
+            e.old.path,
+        )
+        .map((e) => e.old.path),
+    );
+    // An operator entry owns its ref, and for a component also its path.
+    const taken = (e: Entity | undefined) =>
+      e !== undefined &&
+      (operatorRefs.has(e.ref) ||
+        (e.kind === "component" &&
+          e.path !== undefined &&
+          operatorPaths.has(e.path)));
     const items: unknown[] = [];
     for (const { node, old } of entries) {
       if (old?.source === "operator") {
@@ -139,7 +165,8 @@ export class CatalogFile {
         items.push(node);
         continue;
       }
-      const next = operatorRefs.has(old?.ref) ? undefined : fresh.get(old?.ref);
+      const found = fresh.get(old?.ref);
+      const next = taken(found) ? undefined : found;
       if (!next) {
         report.removed.push(old?.ref ?? "(no ref)");
         continue;
@@ -154,7 +181,7 @@ export class CatalogFile {
       fresh.delete(next.ref);
     }
     for (const e of fresh.values()) {
-      if (operatorRefs.has(e.ref)) continue;
+      if (taken(e)) continue;
       items.push(doc.createNode(CatalogFile.ordered(e)));
       report.added.push(e.ref);
     }

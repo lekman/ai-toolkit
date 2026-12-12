@@ -250,7 +250,13 @@ export class Checks {
           out.push(Checks.fail("A4", n.id, `depends on its descendant ${d}`));
       }
     }
-    for (const cycle of Checks.cycles(tree)) {
+    const nodeEdges = new Map(
+      tree.nodes.map((n) => [
+        n.id,
+        (n.depends_on ?? []).filter((d) => byId.has(d)),
+      ]),
+    );
+    for (const cycle of Checks.cycles(nodeEdges)) {
       out.push(
         Checks.fail(
           "A4",
@@ -259,7 +265,42 @@ export class Checks {
         ),
       );
     }
+    for (const cycle of Checks.cycles(Checks.featureEdges(tree))) {
+      out.push(
+        Checks.fail(
+          "A4",
+          cycle[0] as string,
+          `features depend on each other through their children: ${cycle.join(" -> ")}`,
+        ),
+      );
+    }
     return out;
+  }
+
+  /**
+   * One edge from feature A to feature B when A, or any node under A,
+   * depends on B or on any node under B. A cycle here means neither
+   * feature can be released first, even when no two nodes form a cycle.
+   */
+  private static featureEdges(tree: Tree): Map<string, string[]> {
+    const byId = Trees.index(tree);
+    const featureOf = (id: string): string | undefined => {
+      let node = byId.get(id);
+      while (node && node.type !== "feature")
+        node = node.parent ? byId.get(node.parent) : undefined;
+      return node?.id;
+    };
+    const edges = new Map<string, Set<string>>();
+    for (const n of tree.nodes) {
+      const from = featureOf(n.id);
+      if (!from) continue;
+      for (const d of n.depends_on ?? []) {
+        const to = byId.has(d) ? featureOf(d) : undefined;
+        if (!to || to === from) continue;
+        edges.set(from, (edges.get(from) ?? new Set()).add(to));
+      }
+    }
+    return new Map([...edges].map(([k, v]) => [k, [...v].sort()]));
   }
 
   private static a5(tree: Tree): CheckFailure[] {
@@ -320,16 +361,14 @@ export class Checks {
       .map((n) => Checks.fail("A9", n.id, "leaf has size L; split it"));
   }
 
-  private static cycles(tree: Tree): string[][] {
-    const byId = Trees.index(tree);
+  private static cycles(edges: Map<string, string[]>): string[][] {
     const state = new Map<string, "done" | "open">();
     const stack: string[] = [];
     const found: string[][] = [];
     const visit = (id: string): void => {
       state.set(id, "open");
       stack.push(id);
-      for (const d of byId.get(id)?.depends_on ?? []) {
-        if (!byId.has(d)) continue;
+      for (const d of edges.get(id) ?? []) {
         if (state.get(d) === "open")
           found.push([...stack.slice(stack.indexOf(d)), d]);
         else if (!state.has(d)) visit(d);
@@ -337,7 +376,7 @@ export class Checks {
       stack.pop();
       state.set(id, "done");
     };
-    for (const n of tree.nodes) if (!state.has(n.id)) visit(n.id);
+    for (const id of edges.keys()) if (!state.has(id)) visit(id);
     return found;
   }
 

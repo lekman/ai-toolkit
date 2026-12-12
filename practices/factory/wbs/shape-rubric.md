@@ -8,20 +8,20 @@ Each check passes or fails. A tree with any failure does not go to the
 graders. `wbs-gate check` runs them and prints one line per failure, with the
 check id and the node id.
 
-| Id  | Check                                                                                                                                             |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A1  | Both files parse and match the schema.                                                                                                            |
-| A2  | Every node id is unique and matches its type prefix.                                                                                              |
-| A3  | Every parent exists. Epics have no parent. A feature's parent is an epic. A story's parent is a feature. A task's parent is a feature or a story. |
-| A4  | Every `depends_on` id exists. Dependencies contain no cycle. No node depends on its own ancestor or descendant.                                   |
-| A5  | Every epic and feature has between 2 and 9 children.                                                                                              |
-| A6  | Every epic has a complete value measure and a complete adoption measure.                                                                          |
-| A7  | Every epic and feature has at least one non-goal.                                                                                                 |
-| A8  | Every leaf is a story or a task and has a size.                                                                                                   |
-| A9  | No leaf has size `L`.                                                                                                                             |
-| A10 | Every source item is covered by at least one epic and at least one feature.                                                                       |
-| A11 | No node covers a source item that its parent does not cover.                                                                                      |
-| A12 | No two siblings have the same title. Every title is at most 80 characters. Every outcome is one sentence.                                         |
+| Id  | Check                                                                                                                                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1  | Both files parse and match the schema.                                                                                                                        |
+| A2  | Every node id is unique and matches its type prefix.                                                                                                          |
+| A3  | Every parent exists. Epics have no parent. A feature's parent is an epic. A story's parent is a feature. A task's parent is a feature or a story.             |
+| A4  | Every `depends_on` id exists. Dependencies contain no cycle, also between features through their children. No node depends on its own ancestor or descendant. |
+| A5  | Every epic and feature has between 2 and 9 children.                                                                                                          |
+| A6  | Every epic has a complete value measure and a complete adoption measure.                                                                                      |
+| A7  | Every epic and feature has at least one non-goal.                                                                                                             |
+| A8  | Every leaf is a story or a task and has a size.                                                                                                               |
+| A9  | No leaf has size `L`.                                                                                                                                         |
+| A10 | Every source item is covered by at least one epic and at least one feature.                                                                                   |
+| A11 | No node covers a source item that its parent does not cover.                                                                                                  |
+| A12 | No two siblings have the same title. Every title is at most 80 characters. Every outcome is one sentence.                                                     |
 
 When A1 fails, the other checks do not run. A10 also reports a `covers` entry
 that names no source item.

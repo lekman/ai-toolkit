@@ -83,6 +83,15 @@ describe("Checks", () => {
     ],
     [
       "A4",
+      "two features depend on each other through a child",
+      (t) => {
+        node(t, "F-2").depends_on = ["F-1"];
+        node(t, "S-1").depends_on = ["S-3"];
+      },
+      "A4 F-1",
+    ],
+    [
+      "A4",
       "a story depends on its parent",
       (t) => {
         node(t, "S-5").depends_on = ["F-3"];

@@ -53,7 +53,7 @@ export class Reports {
       "",
       "## Runs",
       "",
-      `- Parent groups: ${Trees.groups(input.tree).length}. Groups graded: ${results.filter((r) => r.group !== TREE_GROUP).length}. Passed: ${results.filter((r) => r.passed).length}. Back to the writer: ${results.filter((r) => r.route === "writer").length}. To the operator: ${results.filter((r) => r.route === "operator").length}.`,
+      `- Parent groups: ${Trees.groups(input.tree).length}. Groups graded: ${results.filter((r) => r.group !== TREE_GROUP).length}, plus the whole tree. Passed: ${results.filter((r) => r.passed).length}. Back to the writer: ${results.filter((r) => r.route === "writer").length}. To the operator: ${results.filter((r) => r.route === "operator").length}.`,
       `- Expected grading runs for one round: ${Reports.expectedRuns(input.tree)} (three graders per group, two where every child is a task, three on the whole tree).`,
       `- Grading runs recorded: ${Reports.actualRuns(input.grades)}, counting one per grader, group and round.`,
       ...Reports.models(input),

@@ -16,11 +16,20 @@ sub-tasks. Premium and Enterprise plans can add levels above level 1.
 
 | Form    | Jira work type | Level                                              | Parent                                       |
 | ------- | -------------- | -------------------------------------------------- | -------------------------------------------- |
-| Epic    | Epic           | 1, or 2 where the plan allows a level above epic   | None                                         |
-| Feature | Feature        | 1, below Epic where a level above epic exists      | The epic                                     |
+| Epic    | Epic           | 1, or a custom Epic at 2 (see below)               | None                                         |
+| Feature | Feature        | 1, the built-in Epic renamed (see below)           | The epic                                     |
 | Story   | Story          | 0                                                  | The feature                                  |
 | Task    | Task           | 0, or Sub-task (-1) when it is one card of a story | The story, or the epic for work no user sees |
-| Bug     | Bug            | 0                                                  | The story whose criterion it breaks          |
+| Bug     | Bug            | 0                                                  | The epic; linked to its story (see below)    |
+
+The built-in Epic work type stays at level 1, even when it is renamed. On
+Premium and Enterprise, rename the built-in Epic to Feature, create a custom
+work type named Epic, and put it at level 2. Every form then has its own
+level.
+
+Jira allows no parent between two work types on the same level, so a bug
+cannot have its story as parent. Link the bug to the story with an issue
+link, such as "is caused by", and name the criterion in Broken Criterion.
 
 On Free and Standard, Jira has no level for a feature between an epic and a
 story. Two choices work:
@@ -185,8 +194,10 @@ it on the way to Released.
 The development triggers ("Branch created", "Pull request created", "Pull
 request merged", "Deployment successful") work only when Jira Cloud is
 connected to the source code tool, for example with the GitHub for Jira app.
-The pull request links to the work item when its title, branch name or
-commit message holds the work item's key. Atlassian says these triggers do
+With GitHub, the pull request links to the work item when its title or its
+source branch name holds the work item's key. A key that appears only in a
+commit message links the commit, not the pull request, so the pull request
+triggers do not fire for that work item. Atlassian says these triggers do
 not support self-hosted tools such as GitHub Enterprise Server.
 
 ## What Was Checked

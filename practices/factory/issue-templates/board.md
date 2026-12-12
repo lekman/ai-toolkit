@@ -31,9 +31,10 @@ Only Released counts toward an epic's adoption measure.
 | Done        | The pull request merges into the default branch and closes the issue | The board's built-in workflows                                                                                           |
 | Released    | The release that holds the change reaches the people who use it      | A GitHub Actions job on the release or deployment event, or the person who approves the release                          |
 
-A card moves back when the work does. A pull request that is closed without
-a merge sends its issue back to In Progress or Todo, and a reopened issue
-goes back to Todo.
+A card moves back when the work does, and no built-in workflow moves it
+back. The builder moves it by hand: to In Progress when its pull request is
+closed without a merge and the work goes on, or to Todo when the work stops.
+A reopened issue goes back to Todo, moved by the person who reopens it.
 
 ## What GitHub Does by Itself
 
@@ -53,7 +54,12 @@ against GitHub's documentation on 12 December 2026.
 - **Auto-archive items** archives cards that match a filter, such as
   `is:closed updated:<@today-1m`.
 
-So Done needs no script. A pull request that closes its issue with a closing
+So Done needs no script for completed work. Item closed fires on every
+close, so an issue closed as not planned also lands in Done. Archive that
+card by hand, or turn Item closed off and let a job set Done only when an
+issue closes as completed, so that Done keeps its meaning.
+
+A pull request that closes its issue with a closing
 keyword, such as `Closes #12`, closes the issue when it merges into the
 default branch, and Item closed then moves the issue's card to Done. GitHub
 ignores the keyword when the pull request targets any other branch.
@@ -69,9 +75,12 @@ need a GitHub Actions job that calls the GraphQL API
   the `create` event for a branch that names the issue.
 - **In Review**, on the `pull_request` event with the `opened` and
   `ready_for_review` types, for each issue the pull request closes.
-- **Released**, on the `release` event with the `published` type, or on a
-  successful deployment to production, for each issue closed by a pull
-  request in that release.
+- **Released**, on a successful deployment to production, for each issue
+  closed by a pull request in that deployment. A published release that is
+  not yet deployed does not count. When the change sits behind a feature
+  flag or an approval, the card moves when the flag turns on for users or
+  the approval is given, and the person who does that moves it, or a job on
+  that event.
 
 The job's own `GITHUB_TOKEN` cannot reach a project. GitHub's documentation
 says to use a GitHub App with read and write access to organisation projects

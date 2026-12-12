@@ -50,6 +50,19 @@ body:
     validations:
       required: true
 
+  - type: textarea
+    id: test-plan
+    attributes:
+      label: Test Plan
+      description: For each test level that proves this feature, what it proves (by story and criterion), what evidence a run produces and where it is stored. Then what is not tested, and why.
+      placeholder: |
+        | Level | Proves | Evidence | Stored in |
+        | unit | S-1 AC-1, AC-2 | JUnit XML | test-results/junit/ |
+
+        Not tested:
+    validations:
+      required: true
+
   - type: dropdown
     id: risk
     attributes:

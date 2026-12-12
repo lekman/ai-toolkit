@@ -37,11 +37,21 @@ These rules shape every form:
   work starts. Tests and evidence refer to the numbers, not to matching text.
 - Every criterion has a verification line. A criterion that cannot be checked
   is rewritten.
+- Every feature has a test plan: which test levels prove it, the evidence
+  each produces and where it is stored, and what is not tested.
 - The ready check is a set of boxes that are not required, so a box stays
   unticked while it is not true and the `needs-ready-check` label stays on
   the issue. It is self-declared for now, and
   a scripted check replaces it later.
 - The forms name no client, product or person, so they can be public.
+
+## Boards and Jira
+
+- [Project Board Statuses](board.md): the five statuses every GitHub
+  project board uses, what moves a card into each, and which moves GitHub
+  makes by itself.
+- [The Issue Forms in Jira](jira.md): the same types, fields, criteria and
+  statuses in Jira.
 
 ## Adopting the Forms
 

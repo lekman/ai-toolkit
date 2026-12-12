@@ -6,6 +6,10 @@
  * with a To do list.
  *
  * Usage: bun todo-tasks.ts < {"reply": "...", "sessionId": "...", "cwd": "..."}
+ *        bun todo-tasks.ts < {"reply": "...", "session": "<session name>"}
+ *
+ * The second form is for the hub, where events.ts listen hands over the To
+ * do list of a session that runs on another machine.
  *
  * It does nothing unless ~/.claude/commander/day.json names an `operator`
  * and the session's client is known. The client is the roster agent the
@@ -14,7 +18,8 @@
  * twice: see day/waiting.ts.
  *
  * Exit code: always 0, because nothing waits for it. What it did, or why it
- * did nothing, goes to ~/.claude/commander/todo-tasks.log.
+ * did nothing, including a machine whose day.json names no operator, goes
+ * to ~/.claude/commander/todo-tasks.log.
  */
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -79,18 +84,24 @@ if (import.meta.main) {
   try {
     const input = JSON.parse(await Bun.stdin.text()) as {
       reply?: string;
+      session?: string;
       sessionId?: string;
       cwd?: string;
     };
     const config = readConfig();
     const operator = operatorOf(config);
-    if (!operator) process.exit(0);
+    if (!operator) {
+      note("skipped: day.json names no operator on this machine");
+      process.exit(0);
+    }
     const session =
+      input.session ??
       sessionName(
         process.env.CLAUDE_SESSIONS_DIR ??
           join(homedir(), ".claude", "sessions"),
         input.sessionId ?? "",
-      ) ?? "";
+      ) ??
+      "";
     if (!session) {
       note("skipped: the session has no name");
       process.exit(0);

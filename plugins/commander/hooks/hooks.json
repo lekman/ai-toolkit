@@ -18,6 +18,11 @@
             "type": "command",
             "command": "bun \"${CLAUDE_PLUGIN_ROOT}/scripts/deliver.ts\"",
             "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/scripts/events.ts\" hook",
+            "timeout": 5
           }
         ]
       }
@@ -29,6 +34,11 @@
             "type": "command",
             "command": "bun \"${CLAUDE_PLUGIN_ROOT}/scripts/closing.ts\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/scripts/events.ts\" hook",
+            "timeout": 5
           },
           {
             "type": "command",
@@ -51,6 +61,11 @@
           {
             "type": "command",
             "command": "bun \"${CLAUDE_PLUGIN_ROOT}/scripts/question-log.ts\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/scripts/events.ts\" hook",
             "timeout": 5
           }
         ]

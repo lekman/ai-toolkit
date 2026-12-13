@@ -338,8 +338,13 @@ would be empty, except First steps. No secrets and no tokens in the file.
 ## Step 6b: Check the Memory Indexes
 
 ```bash
-bun "<skill-base-dir>/../../../wrap/scripts/memory-check.ts"
+M=$(ls -d "<skill-base-dir>/../../../wrap/scripts" 2>/dev/null ||
+  ls -d ~/.claude/plugins/cache/*/wrap/*/scripts 2>/dev/null | sort -V | tail -1)
+[ -n "$M" ] && bun "$M/memory-check.ts"
 ```
+
+The first path is the source tree, and the second is the newest installed
+wrap plugin.
 
 It lists near-duplicate entries, dead links and oversized indexes in every
 project's memory on this machine, and changes nothing. Put its findings in

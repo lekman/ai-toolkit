@@ -146,11 +146,10 @@ the roster's `notify.threshold_minutes` (default 30):
 - a `decision` row in the ledger;
 - a question the commander asked with `notify ask`.
 
-Every session asks the operator with `AskUserQuestion`, in a Herdr terminal
-or not. In Herdr, Atlas shows the session as waiting on the operator, who
-answers the dialog in the terminal or from Atlas. A session that should keep
-working while it waits asks through [`/commander:ask`](skills/ask/SKILL.md)
-instead. See
+Every session asks the operator through
+[`/commander:ask`](skills/ask/SKILL.md), which returns at once, so the
+session keeps working while it waits. `AskUserQuestion` is for a turn the
+operator started in that session. See
 [Questions and Messages Across Accounts](#questions-and-messages-across-accounts).
 The commander can also ask with `notify ask`, with up to four choices in
 `--options`. The question goes to `pending.json`, which the Atlas sidebar

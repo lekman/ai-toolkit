@@ -9,7 +9,8 @@ app then wakes the session on a CI failure, a merge conflict or a review
 comment.
 
 In a terminal those tools do not exist. Watch the checks yourself until the
-pull request merges.
+pull request merges, or until it waits only on an approval. Report that
+approval and stop watching.
 
 This covers pull requests you open. Turn Auto-fix on for someone else's only
 when I ask.

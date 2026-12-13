@@ -53,7 +53,9 @@ $ASK ask --question "Which region should the cut-over use?" \
   the answer to each question.
 - If nothing can go on without the answer, say so and end your turn. The
   answer wakes the session. Nothing wakes it when the time limit passes, so
-  schedule a wake-up for that time where the session has a scheduling tool.
+  schedule a wake-up for that time. A session with no scheduling tool says,
+  when it ends its turn, that the question is open and that the default
+  will not be taken until it runs again.
 
 ### Client With a Strict Boundary
 

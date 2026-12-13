@@ -9,7 +9,7 @@ fill in the gaps using your expertise.
 ## How to Ask
 
 Ask only for a choice that is mine (see Decide Alone, Report After in
-Judgment). Every other choice you make yourself.
+Judgment) or a fact you cannot find. Every other choice you make yourself.
 
 - **Do not block.** Ask with the commander plugin's `/commander:ask`, which
   returns at once, and keep working on what does not depend on the answer.
@@ -79,8 +79,7 @@ Rules for it:
 - **Keep it short.** If it runs past roughly ten items total, the work needs
   splitting, not a longer list.
 
-Use this at the end of a long working session, when I ask "what next", and
-whenever several threads are open at once.
+Use this when I ask "what next" and whenever several threads are open.
 
 ## Close a Turn With What It Hands Me
 

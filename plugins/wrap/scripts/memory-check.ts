@@ -52,6 +52,19 @@ export function entries(index: string): Entry[] {
   return found;
 }
 
+/**
+ * The file a link names: without its anchor and a leading `./`, and decoded.
+ * A link with a broken percent escape is kept as written.
+ */
+export function fileName(link: string): string {
+  const path = link.split("#")[0].replace(/^(\.\/)+/, "");
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 /** The share of words two entries have in common, from 0 to 1. */
 export function overlap(a: Set<string>, b: Set<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
@@ -89,7 +102,7 @@ export function check(index: string, files: string[]): Finding[] {
   const linked = new Set<string>();
   for (const e of list) {
     if (/^[a-z][a-z0-9+.-]*:/i.test(e.link)) continue; // a web address, not a file
-    const name = decodeURIComponent(e.link.split("#")[0]);
+    const name = fileName(e.link);
     linked.add(name);
     if (!names.has(name)) {
       findings.push({

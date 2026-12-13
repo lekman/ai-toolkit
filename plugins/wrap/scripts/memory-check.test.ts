@@ -59,6 +59,11 @@ test("reads a link with an encoded space and an anchor", () => {
   ).toEqual([]);
 });
 
+test("reads a link that starts with ./ and keeps a broken percent escape", () => {
+  expect(check("- [Tabs](./tabs.md) — a hook\n", ["tabs.md"])).toEqual([]);
+  expect(check("- [Progress](100%.md) — a hook\n", ["100%.md"])).toEqual([]);
+});
+
 test("warns before the index passes what Claude Code loads", () => {
   const many =
     Array.from(

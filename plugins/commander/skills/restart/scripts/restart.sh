@@ -15,6 +15,9 @@
 # the plan's backgroundWork decides: skip (default) presses Esc and leaves the session running;
 # stop chooses "1. Exit and stop tasks". "Move to background" is never chosen: it keeps the old
 # session running, and the resume would open a second copy of it.
+# A session the plan marks "fresh" (plan.sh --fresh-prompt) starts with no --resume and with the
+# plan's prompt as its first message, and /exit always stops its background work. When the new
+# session is not up after 90 s, the old conversation is resumed in the same terminal.
 # A real run that stops or restarts the session that starts it must go through run-detached.sh.
 set -uo pipefail
 
@@ -119,7 +122,15 @@ while IFS= read -r s; do
   sid=$(jq -r .sessionId <<<"$s"); cwd=$(jq -r .cwd <<<"$s"); tr=$(jq -r .transcript <<<"$s")
   conf=$(jq -r '.configEnv // ""' <<<"$s"); account=$(jq -r .account <<<"$s")
   argv=(); while IFS= read -r a; do argv+=("$a"); done < <(jq -r '.launch[]' <<<"$s")
-  cmd=$(launch_cmd "$cwd" "$sid" "$tr" "$conf" "${argv[@]}")
+  fresh=$(jq -r '.fresh // false' <<<"$s"); session_background=$background
+  resume_cmd=$(launch_cmd "$cwd" "$sid" "$tr" "$conf" "${argv[@]}")
+  if [ "$fresh" = true ]; then
+    # "--" ends the options, so a flag with an optional value cannot take the prompt.
+    cmd=$(launch_cmd "$cwd" "$sid" false "$conf" "${argv[@]}" -- "$(jq -r '.prompt' <<<"$s")")
+    session_background=stop
+  else
+    cmd=$resume_cmd
+  fi
   state=$(term_state "$term")
 
   if [ "$dry" = 1 ]; then
@@ -133,11 +144,14 @@ while IFS= read -r s; do
     else
       log "[$label] working now: a real run would wait up to 600 s for it to finish"
     fi
-    if [ "$tr" = true ]; then
+    if [ "$fresh" = true ]; then
+      log "[$label] fresh start: no --resume, and the boot prompt is the first message"
+      [ "$tr" = true ] && log "[$label] if the new session is not up after 90 s, would send: $resume_cmd"
+    elif [ "$tr" = true ]; then
       log "[$label] transcript last written $(jq -r '.transcriptAt | strflocaltime("%d %b %H:%M")' <<<"$s") ($(jq -r '.transcriptAge / 60 | floor' <<<"$s") min ago), will resume $sid"
     else log "[$label] no transcript, will start fresh"; fi
     log "[$label] would type into $term: /exit and Enter (hc keys)"
-    if [ "$background" = stop ]; then log "[$label] if /exit asks about background work, would choose \"Exit and stop tasks\""
+    if [ "$session_background" = stop ]; then log "[$label] if /exit asks about background work, would choose \"Exit and stop tasks\""
     else log "[$label] if /exit asks about background work, would press Esc and skip it"; fi
     log "[$label] would send to $term: $cmd"
     continue
@@ -164,7 +178,7 @@ while IFS= read -r s; do
       # command must reach a shell, never the old session, so wait briefly and skip.
       wait_for 10 "$term shell prompt after the background-work prompt closed" at_shell "$term" "$pid" \
         || { log "skipped: $label is still running after the background-work prompt closed"; continue; }
-    elif [ "$background" = stop ]; then
+    elif [ "$session_background" = stop ]; then
       log "[$label] /exit asks about background work; choosing \"Exit and stop tasks\""
       hc_raw keys "$term" 1 >/dev/null || { bad "[$label] could not answer the background-work prompt"; continue; }
       wait_for 60 "$term shell prompt" at_shell "$term" "$pid" || continue
@@ -178,7 +192,15 @@ while IFS= read -r s; do
   sleep 1
   log "[$label] starting: $cmd"
   hc_raw send "$term" "$cmd" >/dev/null || { bad "[$label] could not send the launch command"; continue; }
-  wait_for 90 "$term to report claude-code" back "$term" || continue
+  if ! wait_for 90 "$term to report claude-code" back "$term"; then
+    # A fresh start that did not come up: bring the old conversation back.
+    if [ "$fresh" = true ] && [ "$tr" = true ] && at_shell "$term" "$pid"; then
+      log "[$label] the fresh session is not up; resuming the old conversation: $resume_cmd"
+      hc_raw send "$term" "$resume_cmd" >/dev/null && wait_for 90 "$term to report claude-code" back "$term" \
+        && log "[$label] the old conversation is back in $term"
+    fi
+    continue
+  fi
   log "[$label] back in Herdr terminal $term, new pid $(term_pid "$term")"
 done < <(jq -c '[.sessions[] | select(.action == "restart")] | sort_by([.self, .commander]) | .[]' "$plan")
 

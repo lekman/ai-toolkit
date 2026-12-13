@@ -1,6 +1,6 @@
 ---
 name: restart
-description: Restart the long-running Claude Code sessions in their Herdr terminals after a plugin install or update, or a Claude Code update, and upgrade every machine Herdr links with no hand steps. Any session hands the command to Commander, which restarts itself last. For upgrade, Commander runs it on every machine; for the other forms, on its own machine. Lists open sessions, keeps the ones in this machine's keep list, stops the rest, resumes the kept ones in the same terminal and folder with their name and Remote Control, and checks they are back. "/commander:restart idle" restarts only sessions that are not working. "/commander:restart upgrade" updates every plugin, then restarts the idle sessions, on every machine; "upgrade desktop" also quits and reopens the Claude desktop apps. Use when the user says "/commander:restart", "restart the sessions", "restart the idle sessions", "upgrade all machines" or "update the plugins everywhere".
+description: Restart the long-running Claude Code sessions in their Herdr terminals after a plugin install or update, or a Claude Code update, and upgrade every machine Herdr links with no hand steps. Any session hands the command to Commander, which restarts itself last. For upgrade, Commander runs it on every machine; for the other forms, on its own machine. Lists open sessions, keeps the ones in this machine's keep list, stops the rest, resumes the kept ones in the same terminal and folder with their name and Remote Control, and checks they are back. "/commander:restart idle" restarts only sessions that are not working. "/commander:restart upgrade" updates every plugin, then restarts the idle sessions, on every machine; "upgrade desktop" also quits and reopens the Claude desktop apps. "/commander:restart fresh" replaces Commander alone with a new session that starts from its charter, handover and ledger instead of its conversation. Use when the user says "/commander:restart", "restart the sessions", "restart the idle sessions", "upgrade all machines", "update the plugins everywhere" or "restart Commander fresh".
 user-invocable: true
 ---
 
@@ -108,7 +108,8 @@ It prints `<address><TAB><status>`. This terminal's own address is
 - **Two matches** → a naming fault. Report both addresses, and send to
   neither.
 
-With `upgrade`, go to the Upgrade section. Otherwise go on with Step 1.
+With `upgrade`, go to the Upgrade section. With `fresh`, go to the Fresh
+section. Otherwise go on with Step 1.
 
 ## Step 1: List Open Sessions
 
@@ -308,6 +309,78 @@ machine:
 
 List every `NEEDS A PERSON` line and every machine that was not upgraded
 under a To do heading.
+
+## Fresh
+
+`/commander:restart fresh` replaces Commander, and only Commander, with a
+new session in the same Herdr terminal. The new session gets no `--resume`.
+It starts from three files: the charter (the roster's `charter` key), the
+handover and the ledger. Use it when the conversation has grown long and
+costly. Only Commander runs this section (Step 0), and only when the
+operator asked for it.
+
+### 1. Write the Handover
+
+Do Step 6 of `/commander:wrap` (`skills/wrap/SKILL.md`, "Close the Ledger
+and Write the Handover") and nothing else from that skill. Close each ledger
+row that has a reply in this conversation, then write
+`~/.claude/commander/handovers/<commander>.md`.
+
+Then move everything else that only this conversation knows into a file:
+
+- A `queued` row needs its brief in `~/.claude/commander/briefs/<id>.md`.
+- A `decision` or `blocked` row needs the worker's one-line question or
+  reason in `Result`.
+- A question the operator has not answered goes under Open items in the
+  handover.
+
+### 2. Check and Dry Run
+
+```bash
+${CLAUDE_PLUGIN_ROOT}/skills/restart/scripts/fresh.sh --dry-run
+```
+
+It refuses, with one `PROBLEM` line each, when:
+
+- the roster has no `charter` key, or the charter is missing or empty;
+- the handover is missing, empty or older than 30 minutes;
+- a ledger row would be lost: a `queued` row with no brief file, a
+  `decision` or `blocked` row with an empty `Result`, or a row with a status
+  the ledger does not define;
+- no Commander session, or more than one, runs in a Herdr terminal.
+
+Fix what a `PROBLEM` line names and run it again. A missing charter is the
+operator's to write, from `charter.template.md` in the plugin. Give it as a
+To do item and stop.
+
+Otherwise it prints the plan and the dry run. Every other session is
+`leave`. Show the line the run would send, which ends in `--` and the boot
+prompt and holds no `--resume`.
+
+### 3. Run
+
+Tell the operator in one line that this session ends now and the new one
+reports in the same terminal. Then:
+
+```bash
+${CLAUDE_PLUGIN_ROOT}/skills/restart/scripts/fresh.sh
+```
+
+End the turn right after it starts. The run waits for this turn to end,
+types `/exit`, chooses "Exit and stop tasks" if asked, because the new
+Commander starts its own waiter and check-in, and sends the launch line.
+It then waits up to 90 seconds for Herdr to report the new session.
+
+- **The new session is up.** The old conversation stays on disk and is not
+  used again. The new Commander reads the three files, runs the charter's
+  start-up steps and reports in one line.
+- **The new session is not up.** The run resumes the old conversation in
+  the same terminal, and the log at `$TMPDIR/restart.log` holds a `PROBLEM`
+  line. Report it.
+
+A reply that a worker sends in the minute between `/exit` and the new
+session reaches a shell and is lost. The row stays `sent` in the ledger, so
+the new Commander's first `/commander:roll-call` asks for it again.
 
 ## On Another Machine
 

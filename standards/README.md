@@ -78,8 +78,8 @@ style it began with.
 assumes short prompts, often dictated, where the assistant fills the gaps from
 its own expertise. Proactive does exactly that: it executes immediately, makes
 reasonable assumptions on low-risk work, and prefers action over planning. It
-still expects course corrections mid-task, which is how the AskUserQuestion
-rules in SOUL.md are meant to be used.
+still expects course corrections mid-task, which is how the How to Ask rules
+in SOUL.md are meant to be used.
 
 It cuts interruptions rather than substance. That matters because these files
 ask for two things at once: brevity in TONE.md, and analysis, disagreement and

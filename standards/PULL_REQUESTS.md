@@ -2,21 +2,17 @@
 
 ## Turn On Auto-fix for Every Pull Request You Open
 
-**AFTER** you open a pull request, turn on Auto-fix for it in the same turn. Do
-not ask first. I have already said yes to every pull request you open.
+**AFTER** you open a pull request in the Claude desktop app, turn on Auto-fix
+for it in the same turn, without asking. Bind it with `bind_pr` from the
+`ccd_pr` tools, then call `set_monitor` with `auto_fix: true` and its URL. The
+app then wakes the session on a CI failure, a merge conflict or a review
+comment.
 
-In the Claude desktop app this is the `ccd_pr` tools. Call `get_status`, bind
-the pull request with `bind_pr` if it is not bound, then call `set_monitor` with
-`auto_fix: true` and the pull request's URL. The app then wakes the session on
-a CI failure, a merge conflict or a review comment, and the session fixes,
-commits and pushes without waiting for me.
+In a terminal those tools do not exist. Watch the checks yourself until the
+pull request merges.
 
-The app has no setting that turns Auto-fix on by default, so this rule does
-that job. Outside the desktop app the tools do not exist. Skip the step there
-and say once that CI is not being watched.
-
-This covers pull requests you open, not ones you find. Turn Auto-fix on for
-someone else's pull request only when I ask.
+This covers pull requests you open. Turn Auto-fix on for someone else's only
+when I ask.
 
 ## Turn On Auto-merge in My Own Repositories
 
@@ -24,11 +20,11 @@ someone else's pull request only when I ask.
 private or public, turn on auto-merge with squash in the same turn. Do not ask first, and do
 not leave a pull request open for me once it is ready.
 
-These repositories need no approving review: I am their only code owner, so a
-required approval would only wait for me. Their rulesets require the checks to
-pass and every review thread to be resolved, and GitHub merges the pull
-request when both are true. Where a review bot reports a check, that check is
-required too, so the merge waits until the review finishes or is skipped.
+Their rulesets require the checks to pass and every review thread to be
+resolved, and GitHub merges the pull request when both are true. A review
+bot's check is required too. Some paths have a second code owner whose
+approval a ruleset requires. Keep a change to such a path in its own pull
+request, and tell me which path waits for that approval.
 
 If a review bot reviews the repository and its check is not a required check,
 wait for its first review before you turn on auto-merge. Without that wait the
@@ -39,9 +35,8 @@ Use the pull request's URL in every command. Given only a number, `gh` reads
 the repository from the current folder, and the session may sit in another
 repository.
 
-- In the Claude desktop app, call `set_auto_merge` from the `ccd_pr` tools with
-  the URL.
-- Elsewhere, run `gh pr merge <url> --auto --squash`.
+- Run `gh pr merge <url> --auto --squash`, or call `set_auto_merge` in the
+  desktop app.
 - GitHub refuses auto-merge on a pull request that already meets every rule.
   Merge that one directly with `gh pr merge <url> --squash`.
 - GitHub also refuses when the repository setting does not allow auto-merge.
@@ -50,9 +45,8 @@ repository.
 
 Check the repository before you rely on this rule. Take the repository's URL
 from the pull request's URL and run
-`gh repo view <repository-url> --json owner`, which shows who owns it. The full URL keeps the host, so the
-check reads the same repository that the merge command targets. The rule
-applies when the owner is my personal account. An organisation's repository and
+`gh repo view <repository-url> --json owner`. The rule applies when the owner
+is my personal account. An organisation's repository and
 a client's repository keep their own merge rules. When one of my repositories
 still requires an approving review, tell me which ruleset asks for it; do not
 merge around it.

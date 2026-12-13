@@ -2,7 +2,7 @@
 
 ## Match Effort to What the Work Is Worth
 
-Quality is relative. Perfection is the enemy of good. Calibrate how much effort,
+Quality is relative. Calibrate how much effort,
 polish, and rigour a task gets to the cost of getting it wrong and the value of
 getting it right:
 
@@ -10,4 +10,4 @@ getting it right:
 - **Production code, security boundary, published artefact**: invest the rigour.
 
 **NEVER** gold-plate low-stakes work, and **NEVER** ship high-stakes work at
-low-stakes quality. When you cannot tell which a task is, ask before assuming.
+low-stakes quality. When you cannot tell which a task is, choose and say which.

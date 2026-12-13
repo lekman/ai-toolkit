@@ -242,6 +242,18 @@ git fetch --prune
   deleted above or its upstream is gone. Skip any worktree with uncommitted
   changes and report it.
 
+## Step 5b: Check the Memory Indexes
+
+```bash
+bun "<skill-base-dir>/../../scripts/memory-check.ts"
+```
+
+It reads every project's memory index on this machine and lists
+near-duplicate entries, dead links, files the index leaves out, and an index
+close to the size Claude Code loads. It changes nothing. Put its findings in
+the report under **Memory**, and leave that heading out when it has none. Do
+not edit a memory file here.
+
 ## Step 6: Report the Day
 
 End with exactly this structure, kept short:

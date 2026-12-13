@@ -1,15 +1,22 @@
 ---
 name: ask
-description: Ask the owner a question through Atlas without stopping the session, send a message to another agent session on any machine or Claude account, read this session's messages now, or print this session's address. Returns at once; the answer arrives later as a message that a hook shows in this session. Ask the owner with AskUserQuestion by default, except for a client that is card-only in ask.json (check with `whoami`), whose question text must stay in its own tools: ask about that client's work only with this skill. Also use this for a question the session should not stop for, or when the user says "/commander:ask", "message the other session" or "tell the reviewer".
+description: Ask the owner a question through Atlas without stopping the session, send a message to another agent session on any machine or Claude account, read this session's messages now, or print this session's address. Returns at once; the answer arrives later as a message that a hook shows in this session. Ask the owner with this skill by default, so the session keeps working; use AskUserQuestion only when the owner started the turn in this session and is answering there. A client that is card-only in ask.json (check with `whoami`) keeps its question text in its own tools: ask about that client's work only with this skill. Also use it when the user says "/commander:ask", "message the other session" or "tell the reviewer".
 user-invocable: true
 ---
 
 # Ask
 
-Ask the owner with `AskUserQuestion` by default, in a Herdr terminal or
-not. In Herdr, Atlas shows the session as waiting on the owner, who answers
-the dialog in the terminal or from Atlas. Use this skill when the session
-should keep working while the question waits, and to message another agent.
+Ask the owner with this skill by default. It returns at once, so the
+session keeps working while the question waits. Use `AskUserQuestion` only
+when the owner started the turn in this session and is answering there. Use
+this skill also to message another agent.
+
+Say a time limit in the question, 30 minutes unless the work sets another.
+When it passes with no answer, take the option that is easiest to undo and
+report it. A choice that stays the owner's (money, a new supplier, identity
+or credentials, a breaking contract change, client-facing or production,
+hard to reverse) is never taken by default. It waits, and the session goes
+on with its other work.
 
 A question about a card-only client's work never goes in
 `AskUserQuestion`. Run `$ASK whoami` to see whether this session's client
@@ -45,7 +52,8 @@ $ASK ask --question "Which region should the cut-over use?" \
   or, when the session is idle, by waking it. It names the question id and
   the answer to each question.
 - If nothing can go on without the answer, say so and end your turn. The
-  answer wakes the session.
+  answer wakes the session. Nothing wakes it when the time limit passes, so
+  schedule a wake-up for that time where the session has a scheduling tool.
 
 ### Client With a Strict Boundary
 

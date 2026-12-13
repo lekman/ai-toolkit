@@ -1,18 +1,16 @@
 # Sharing Work With the Operator
 
 When something is made for the operator to read or open, share it with the `share` plugin
-and give its link. Never hand over a local file path alone; the operator is often on another
-device.
+and give its link, never a local file path alone. The share plugin wins over every other
+way to publish. Make a claude.ai artifact only when the operator asks for one.
 
 - **A document** (a plan, a decision record, a report): `/share:page <file.md>`. Give the
   page link it prints. A page is a copy, so share the file again after each edit.
 - **A running site** (Storybook, a dev server, a dashboard): `/share:site <port>` with
-  `--name`, so it shows as a named card on the share home page. A site is not done until it
-  is listed there.
+  `--name`, so it shows as a named card on the share home page.
 - **Temporary files** (screenshots, exports, a built folder): `/share:files <paths>`.
 - **Links.** Use exactly the links the skills print. When the share folder's `config.json`
-  sets `publicBase`, they use that easy address; do not rewrite them to the `.ts.net` address,
-  and do not invent paths.
+  sets `publicBase`, they use that easy address; do not rewrite them or invent paths.
 - **When asked what is shared**, give the home page link (`share.ts home`).
 - **Tailnet only.** Never use `tailscale funnel`. No secrets, tokens, patient or customer data
   on a shared page, site or file.

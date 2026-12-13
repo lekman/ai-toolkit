@@ -374,9 +374,12 @@ It then waits up to 90 seconds for Herdr to report the new session.
 - **The new session is up.** The old conversation stays on disk and is not
   used again. The new Commander reads the three files, runs the charter's
   start-up steps and reports in one line.
-- **The new session is not up.** The run resumes the old conversation in
-  the same terminal, and the log at `$TMPDIR/restart.log` holds a `PROBLEM`
-  line. Report it.
+- **The new session is not up.** The log at `$TMPDIR/restart.log` holds a
+  `PROBLEM` line. The run resumes the old conversation in the same terminal
+  when that conversation has a transcript and the terminal is back at a
+  shell. When another program holds the terminal, the run types nothing
+  and the log gives the resume command. A person ends that program and
+  runs the command there.
 
 A reply that a worker sends in the minute between `/exit` and the new
 session reaches a shell and is lost. The row stays `sent` in the ledger, so

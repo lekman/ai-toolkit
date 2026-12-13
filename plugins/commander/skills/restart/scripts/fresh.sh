@@ -6,7 +6,7 @@
 # prompt), plan a fresh start of the one Commander session (plan.sh --fresh-prompt), show the
 # dry run, and without --dry-run start the run detached. The run exits the old session, starts
 # the new one in the same terminal with no --resume, and resumes the old conversation when the
-# new session is not up after 90 s.
+# new session is not up after 90 s and the terminal is back at a shell.
 # The handover is written by the session before this script runs; see the skill.
 set -euo pipefail
 
@@ -21,8 +21,10 @@ tool="$here/../../../scripts/fresh.ts"
 command -v bun >/dev/null || { echo "bun is required" >&2; exit 1; }
 
 bun "$tool" check
-prompt="${TMPDIR:-/tmp}/commander-boot-prompt.txt"
-plan="${TMPDIR:-/tmp}/restart-plan.json"
+# A folder of its own for each run, so two runs cannot read each other's prompt or plan.
+run_dir=$(mktemp -d "${TMPDIR:-/tmp}/commander-fresh.XXXXXX")
+prompt="$run_dir/boot-prompt.txt"
+plan="$run_dir/restart-plan.json"
 bun "$tool" prompt >"$prompt"
 "$here/plan.sh" --fresh-prompt "$prompt" --out "$plan"
 "$here/restart.sh" --dry-run --plan "$plan"

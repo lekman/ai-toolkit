@@ -93,8 +93,9 @@ act in without you.
   `/commander:restart fresh` replaces Commander with a new session in the
   same terminal that starts from its charter, its handover and the ledger,
   and not from the old conversation. It refuses while a ledger row would be
-  lost, and it resumes the old conversation when the new session does not
-  come up.
+  lost. When the new session is not up after 90 seconds and the terminal
+  is back at a shell, it resumes the old conversation. Otherwise the log
+  gives the resume command for a person to run.
 - [restore](skills/restore/SKILL.md): bring the sessions in Herdr terminals
   and Herdr's links to other machines back after this Mac restarts. A
   launchd job records the open sessions every few minutes; another runs at

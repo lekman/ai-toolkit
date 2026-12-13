@@ -45,6 +45,14 @@ test("a fresh start loses rows whose state is only in the conversation", () => {
   ]);
 });
 
+test("an escaped pipe in a task does not shift the columns", () => {
+  const [row] = ledgerRows(
+    "| H-0101-8 | Acme | Compare A \\| B | x | sent | x | |\n",
+  );
+  expect(row.task).toBe("Compare A | B");
+  expect(row.status).toBe("sent");
+});
+
 test("a ledger with nothing lost gives no rows", () => {
   expect(
     lostRows(ledgerRows(LEDGER).slice(0, 2), new Set(["H-0101-2"])),

@@ -64,7 +64,7 @@ export function startFiles(
   };
 }
 
-/** The rows of the ledger's Markdown table. */
+/** The rows of the ledger's Markdown table. A pipe written as `\|` stays in its cell. */
 export function ledgerRows(markdown: string): LedgerRow[] {
   const rows: LedgerRow[] = [];
   for (const line of markdown.split("\n")) {
@@ -72,8 +72,8 @@ export function ledgerRows(markdown: string): LedgerRow[] {
     const cells = line
       .trim()
       .replace(/^\||\|$/g, "")
-      .split("|")
-      .map((c) => c.trim());
+      .split(/(?<!\\)\|/)
+      .map((c) => c.replaceAll("\\|", "|").trim());
     if (cells.length < 7) continue;
     const [id, agent, task, , status, , result] = cells;
     if (id === "Id" || /^:?-+:?$/.test(id)) continue;

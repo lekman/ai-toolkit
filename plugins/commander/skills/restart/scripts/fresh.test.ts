@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -115,8 +116,12 @@ function session(terminal: string, name: string, argv: string[]) {
 
 const fresh = (...flags: string[]) =>
   run("bash", join(HERE, "fresh.sh"), ...flags);
-const plan = () =>
-  JSON.parse(readFileSync(join(root, "restart-plan.json"), "utf8"));
+/** The plan of the run's own folder, or of the path a test gave plan.sh. */
+function planFile(): string {
+  const dir = readdirSync(root).find((n) => n.startsWith("commander-fresh."));
+  return join(root, dir ?? "", "restart-plan.json");
+}
+const plan = () => JSON.parse(readFileSync(planFile(), "utf8"));
 const typed = () =>
   existsSync(join(root, "calls.txt"))
     ? readFileSync(join(root, "calls.txt"), "utf8")
@@ -140,7 +145,7 @@ test("refuses without a charter key, and says how to add one", () => {
   const { all, code } = fresh("--dry-run");
   expect(code).toBe(1);
   expect(all).toContain('has no "charter" key');
-  expect(existsSync(join(root, "restart-plan.json"))).toBe(false);
+  expect(existsSync(planFile())).toBe(false);
 });
 
 test("refuses when the charter file is missing", () => {

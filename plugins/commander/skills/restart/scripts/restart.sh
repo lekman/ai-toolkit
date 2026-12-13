@@ -17,7 +17,9 @@
 # session running, and the resume would open a second copy of it.
 # A session the plan marks "fresh" (plan.sh --fresh-prompt) starts with no --resume and with the
 # plan's prompt as its first message, and /exit always stops its background work. When the new
-# session is not up after 90 s, the old conversation is resumed in the same terminal.
+# session is not up after 90 s, the old conversation is resumed in the same terminal, but only
+# when it has a transcript and the terminal's foreground program is a shell. Otherwise the log
+# gives the command for a person to run.
 # A real run that stops or restarts the session that starts it must go through run-detached.sh.
 set -uo pipefail
 
@@ -72,6 +74,11 @@ wait_for() { # seconds, description, command...
 gone() { ! kill -0 "$1" 2>/dev/null; }
 # shellcheck disable=SC2329
 at_shell() { ! hc get "$1" 2>/dev/null | jq -e '.foreground.argv[0] // "" | test("(^|/)claude$")' >/dev/null && gone "$2"; }
+# The foreground program is a shell, by name. Text is typed only into a shell.
+shell_prompt() {
+  hc get "$1" 2>/dev/null | jq -e '((.foreground.argv[0] // "") | sub("^.*/"; "") | ltrimstr("-"))
+    | IN("zsh", "bash", "sh", "fish", "dash", "ksh", "nu")' >/dev/null
+}
 # shellcheck disable=SC2329
 background_dialog() { hc read "$1" 2>/dev/null | background_dialog_open; }
 # At the shell, or the background-work dialog is open: either ends the wait after /exit.
@@ -146,7 +153,7 @@ while IFS= read -r s; do
     fi
     if [ "$fresh" = true ]; then
       log "[$label] fresh start: no --resume, and the boot prompt is the first message"
-      [ "$tr" = true ] && log "[$label] if the new session is not up after 90 s, would send: $resume_cmd"
+      [ "$tr" = true ] && log "[$label] if the new session is not up after 90 s and $term is at a shell, would send: $resume_cmd"
     elif [ "$tr" = true ]; then
       log "[$label] transcript last written $(jq -r '.transcriptAt | strflocaltime("%d %b %H:%M")' <<<"$s") ($(jq -r '.transcriptAge / 60 | floor' <<<"$s") min ago), will resume $sid"
     else log "[$label] no transcript, will start fresh"; fi
@@ -194,10 +201,14 @@ while IFS= read -r s; do
   hc_raw send "$term" "$cmd" >/dev/null || { bad "[$label] could not send the launch command"; continue; }
   if ! wait_for 90 "$term to report claude-code" back "$term"; then
     # A fresh start that did not come up: bring the old conversation back.
-    if [ "$fresh" = true ] && [ "$tr" = true ] && at_shell "$term" "$pid"; then
+    if [ "$fresh" = true ] && [ "$tr" = true ] && shell_prompt "$term"; then
       log "[$label] the fresh session is not up; resuming the old conversation: $resume_cmd"
       hc_raw send "$term" "$resume_cmd" >/dev/null && wait_for 90 "$term to report claude-code" back "$term" \
         && log "[$label] the old conversation is back in $term"
+    elif [ "$fresh" = true ] && [ "$tr" = true ]; then
+      log "[$label] $term is not at a shell, so nothing was typed. To bring the old conversation back, end what runs in $term and run: $resume_cmd"
+    elif [ "$fresh" = true ]; then
+      log "[$label] the old session had no transcript, so there is nothing to resume"
     fi
     continue
   fi

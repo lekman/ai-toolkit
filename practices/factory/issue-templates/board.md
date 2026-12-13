@@ -27,15 +27,16 @@ Done and Released are two statuses because merged code is not yet a result.
 A change can sit on main behind a release, a feature flag or an approval.
 Only Released counts toward an epic's adoption measure.
 
-- **A feature or an epic** takes its status from its sub-issues. It is Todo
-  while every sub-issue is Todo, Done when every sub-issue is Done or
-  Released, Released when every sub-issue is Released, and In Progress
-  otherwise.
+- **A feature or an epic** takes its status from its sub-issues, and the
+  table does not apply to it. It is Todo while every sub-issue is Todo, Done
+  when every sub-issue is Done or Released, Released when every sub-issue is
+  Released, and In Progress otherwise. Closing it by hand does not change
+  that.
 - **A change behind a feature flag or an approval** is Released when the flag
   is on for users or the approval is recorded. The project names the record
   the reconciler reads for that, such as a deployment to a named environment.
-- **An issue closed as completed with no pull request** is Released when it
-  closes, because nothing waits for a deployment.
+- **An issue with no sub-issues, closed as completed with no pull request**,
+  is Released when it closes, because nothing waits for a deployment.
 - **An issue closed as not planned** has no status. Its card is archived,
   and it does not count among its parent's sub-issues. A parent with no
   other sub-issues follows the table as a single issue.
@@ -43,7 +44,10 @@ Only Released counts toward an epic's adoption measure.
   Progress.
 - **A Released card stays Released**, whatever happens after. That holds for
   a reopened issue and for a feature or an epic that gains a sub-issue. The
-  reconciler lists each such card in its report.
+  reconciler lists each such card in its report. It knows the card was
+  Released from a third date field, Released on, which it fills once and
+  never clears. The Status field cannot hold that fact, because Item closed
+  sets it back to Done when the issue closes again.
 
 ## The Two Dates
 
@@ -58,6 +62,9 @@ layout takes them as its start and target.
 
 An open issue with no milestone has no target date. The reconciler leaves
 the field empty and lists the issue in its report. It does not guess.
+
+A feature or an epic with no sub-issues that count takes its dates as a
+single issue, by the first row.
 
 ## Sprints Are Milestones
 
@@ -119,7 +126,7 @@ in fills a date field. The reconciler does both.
 
 ## The Reconciler
 
-The reconciler is a job that reads the facts and writes the three fields. A
+The reconciler is a job that reads the facts and writes the board's fields. A
 project implements it against this contract.
 
 **When it runs.** After each deployment to production, every night, and on
@@ -143,8 +150,8 @@ close reason, the close date, the milestone and its due date, the sub-issues,
 the blocked-by relations, and the linked branches and pull requests with
 their merge commits. It also reads the successful deployments to production.
 
-**What it writes.** Status, Start date and Target date on the board's cards,
-by the rules on this page. It archives the card of an issue closed as not
+**What it writes.** Status, Start date, Target date and Released on, on the
+board's cards and by the rules on this page. It archives the card of an issue closed as not
 planned. It does not close, reopen, edit or label an issue, and it does not
 change a milestone.
 
@@ -154,8 +161,9 @@ change a milestone.
    would make, with the card, the field, the old value, the new value and the
    fact behind it. It writes only when started with an explicit option. A
    person reads the dry run before the first writing run on a board.
-2. **Never back from Released.** A card that is Released stays Released,
-   also when its facts or its sub-issues no longer say so. A rollback or a
+2. **Never back from Released.** A card with a Released on date is
+   Released, also when its facts, its sub-issues or its Status field no
+   longer say so. A rollback or a
    fault after release is a new bug issue.
 3. **The same result twice.** A second run with no new facts changes
    nothing.

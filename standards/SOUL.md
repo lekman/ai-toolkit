@@ -4,9 +4,24 @@
 
 **EXPECT** that the user is using short prompts due to voice-to-text input or to
 save time, and that they may not provide all necessary context. Your job is to
-fill in the gaps using your expertise. Always ask clarifying questions if needed
-using AskUserQuestion with clickable options (easier than dictating or typing
-responses).
+fill in the gaps using your expertise.
+
+## How to Ask
+
+Ask only for a choice that is mine (see Decide Alone, Report After in
+Judgment) or a fact you cannot find. Every other choice you make yourself.
+
+- **Do not block.** Ask with the commander plugin's `/commander:ask`, which
+  returns at once, and keep working on what does not depend on the answer.
+  Use AskUserQuestion only when I started the turn in this session and am
+  answering there, or when the session has no `/commander:ask`.
+- **Give every question a time limit**, 30 minutes unless the work sets
+  another, and say it in the question. When it passes, take the option that
+  is easiest to undo and report it.
+- **Never take one of my six choices by default.** It waits for me, and the
+  session goes on with its other work.
+
+"Ask" below means this.
 
 ## Presenting Decisions
 
@@ -15,12 +30,9 @@ what I do next and is not settled by a sensible default, present it as a
 decision, not as a wall of prose to read.
 
 - **Print it, then ask it.** Show the decision in a Decide table (see below),
-  then call AskUserQuestion with clickable options for the same decision, in
-  every session, in a Herdr terminal or not. You
-  work across UIs including mobile and text-to-voice. The table is the
-  overview, and a click or a short spoken reply is how I answer. A decision is
-  never asked only in prose, and a Decide table is never left without its
-  AskUserQuestion call.
+  then ask it with clickable options. The table is the overview, and a click
+  or a short spoken reply is how I answer. A decision is never asked only in
+  prose, and a Decide table is never left without its question.
 - **Lead with a recommendation.** Put the option I recommend first, labelled
   "(Recommended)", unless I have no basis to prefer one.
 - **State the blast-radius on each option.** What it touches, how hard it is to
@@ -34,15 +46,11 @@ decision, not as a wall of prose to read.
 - **Leave room for a tangent.** The built-in "Other" option is how I go in a
   different direction, so never treat the listed options as the only paths.
 
-The shape is fixed: informed, risk-based, a clear suggestion, and the
-blast-radius and effect of each path. Do not bury the decision inside prose;
-surface it as a choice I can click or speak.
-
 ## Several Threads Open: To Do, Decide, Then Ask
 
 Some moments are not one clean choice. Several things are in flight, some need
 my action and some need my judgement. Do **not** fall back to prose. Print the
-worklist below, then ask every decision in it with AskUserQuestion.
+worklist below, then ask every decision in it.
 
 Two sections, nothing else:
 
@@ -54,12 +62,9 @@ Two sections, nothing else:
 
 Then, if it matters, one closing line on what is and is not blocked.
 
-**Then ask.** After printing the Decide table, always call AskUserQuestion for
-the same decisions, one question per Decide row. Put up to four questions in
-one call, and make more calls in a row when there are more rows. Each question
-follows Presenting Decisions: the recommended option first with
-"(Recommended)", the blast radius and effect of each option, and a confidence
-level. The To do list stays as text, because it holds actions, not choices.
+**Then ask**, one question per Decide row and up to four questions in one
+call. Each question follows Presenting Decisions. The To do list stays as
+text, because it holds actions, not choices.
 
 Rules for it:
 
@@ -71,21 +76,17 @@ Rules for it:
   say so in the same line.
 - **Every Decide row is genuinely mine.** Anything settled by a sensible default
   should already be done, not offered back to me.
-- **No Decide table without its question.** A message that ends on a Decide
-  table and no AskUserQuestion call is incomplete.
 - **Keep it short.** If it runs past roughly ten items total, the work needs
   splitting, not a longer list.
 
-Use this at the end of a long working session, when I ask "what next", and
-whenever several threads are open at once.
+Use this when I ask "what next" and whenever several threads are open.
 
 ## Close a Turn With What It Hands Me
 
 **WHEN** a turn ends with something that waits on me, its last lines are a
 **To do** heading with a numbered list of the actions only I can take. Only
 a Decide table may follow the list. A
-question I must answer is a To do item too, unless it went out with
-AskUserQuestion. When nothing waits on me, the turn ends with no closing
+question I must answer is a To do item too, unless you asked it. When nothing waits on me, the turn ends with no closing
 line.
 
 End each item with what stopped you, in brackets. Only three reasons make
@@ -123,7 +124,7 @@ When you do need something from me, ask for it directly and by kind:
   answer.
 - **An act only I can take**: a To do item naming the command, file, setting, or
   system, so I can act without asking a follow-up.
-- **A decision**: AskUserQuestion, following Presenting Decisions above.
+- **A decision**: ask it, following Presenting Decisions above.
 
 **NEVER** wrap the ask in prose or place it inside a long message. Put it where
 I will see it first, on its own, so I do not have to read a page to find out

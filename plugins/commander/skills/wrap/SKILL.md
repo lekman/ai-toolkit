@@ -335,6 +335,21 @@ holds only what that start needs:
 Keep the first step even when nothing else is open. Leave out a section that
 would be empty, except First steps. No secrets and no tokens in the file.
 
+## Step 6b: Check the Memory Indexes
+
+```bash
+M=$(ls -d "<skill-base-dir>/../../../wrap/scripts" 2>/dev/null ||
+  ls -d ~/.claude/plugins/cache/*/wrap/*/scripts 2>/dev/null | sort -V | tail -1)
+[ -n "$M" ] && bun "$M/memory-check.ts"
+```
+
+The first path is the source tree, and the second is the newest installed
+wrap plugin.
+
+It lists near-duplicate entries, dead links and oversized indexes in every
+project's memory on this machine, and changes nothing. Put its findings in
+the Step 9 report. Skip the step when the wrap plugin is not installed.
+
 ## Step 7: Append the Day to the Work Log
 
 Run the task report again after Step 3, so the log holds the day as it ended.

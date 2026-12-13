@@ -25,6 +25,8 @@ itself when it moves to someone else.
 
 ## After a Compaction
 
+`/wrap:day` also runs [scripts/memory-check.ts](scripts/memory-check.ts), which lists near-duplicate entries, dead links, unlisted files and oversized indexes in every project's memory on the machine. It reports and changes nothing.
+
 A `SessionStart` hook for the `compact` matcher runs [scripts/after-compact.sh](scripts/after-compact.sh) after every compaction. When the repository has `.tmp/session-state.md`, it prints that file back into the session, so working state written to disk outlives the summary. It also gives the path of the full transcript, for details the summary dropped. Set `SESSION_STATE_FILE` to use another file. Why and how this fits with the compaction settings: [practices/context](../../practices/context/README.md).
 
 ## The Handover Contract

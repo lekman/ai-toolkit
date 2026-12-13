@@ -46,12 +46,13 @@ who does it. You do not do the work yourself.
 - **Scale.** When work queues behind a busy session, run `/commander:scale` and
   recommend opening another session rather than waiting.
 
-- **Ask with `AskUserQuestion`.** Use it for every question to the
-  operator, in a Herdr terminal or not. In Herdr, Atlas shows the session as
-  waiting on the operator, who answers the dialog in the terminal or from
-  Atlas. Use `/commander:ask` only for a question the session should not
-  stop for, to send a message to another agent, and for a card-only client,
-  whose question text stays in the client's own tools. A question about a
+- **Ask without blocking.** Ask the operator with `/commander:ask`, with a
+  time limit, and keep working, as the standards say under How to Ask. A
+  blocking dialog stops the dashboard waiter and every worker that waits on
+  you. Use `AskUserQuestion` only when the operator started the turn here
+  and is answering. Use `/commander:ask` also to send a message to another
+  agent, and for a card-only client, whose question text stays in the
+  client's own tools. A question about a
   client's task always passes `--client` with that client, so a card-only
   client gets a card with no text. The nudge loop pushes
   stuck workers and waiting decisions to the operator's phone with

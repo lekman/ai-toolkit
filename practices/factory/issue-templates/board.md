@@ -20,7 +20,7 @@ this table whose fact is true.
 | Todo        | The issue is open, and no branch or pull request is linked to it.                                         |
 | In Progress | The issue is open, and a branch or a draft pull request is linked to it.                                  |
 | In Review   | The issue is open, and a pull request that closes it is open and ready for review.                        |
-| Done        | The issue is closed as completed. Its pull request is merged to the default branch.                       |
+| Done        | The issue is closed as completed. Its pull request, where it has one, is merged to the default branch.    |
 | Released    | A successful deployment to production holds the merge commit of every pull request that closed the issue. |
 
 Done and Released are two statuses because merged code is not yet a result.
@@ -34,9 +34,16 @@ Only Released counts toward an epic's adoption measure.
 - **A change behind a feature flag or an approval** is Released when the flag
   is on for users or the approval is recorded. The project names the record
   the reconciler reads for that, such as a deployment to a named environment.
-- **An issue closed as not planned** has no status. Its card is archived.
+- **An issue closed as completed with no pull request** is Released when it
+  closes, because nothing waits for a deployment.
+- **An issue closed as not planned** has no status. Its card is archived,
+  and it does not count among its parent's sub-issues. A parent with no
+  other sub-issues follows the table as a single issue.
 - **A reopened issue** gets the status its facts give, which is Todo or In
   Progress.
+- **A Released card stays Released**, whatever happens after. That holds for
+  a reopened issue and for a feature or an epic that gains a sub-issue. The
+  reconciler lists each such card in its report.
 
 ## The Two Dates
 
@@ -147,8 +154,9 @@ change a milestone.
    would make, with the card, the field, the old value, the new value and the
    fact behind it. It writes only when started with an explicit option. A
    person reads the dry run before the first writing run on a board.
-2. **Never back from Released.** A card that is Released stays Released. A
-   rollback or a fault after release is a new bug issue.
+2. **Never back from Released.** A card that is Released stays Released,
+   also when its facts or its sub-issues no longer say so. A rollback or a
+   fault after release is a new bug issue.
 3. **The same result twice.** A second run with no new facts changes
    nothing.
 4. **All reads before any write.** A read that fails stops the run, and no
@@ -158,7 +166,7 @@ change a milestone.
 
 **What it reports.** The changes it made, the critical path of each open
 milestone, and what it could not compute. That list holds open issues with
-no milestone, milestones with no due date, blocked-by relations that form a
+no milestone, Released cards whose facts give another status, milestones with no due date, blocked-by relations that form a
 loop, and issues whose start date is before the target date of an issue
 that blocks them.
 

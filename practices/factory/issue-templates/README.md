@@ -47,9 +47,9 @@ These rules shape every form:
 
 ## Boards and Jira
 
-- [Project Board Statuses](board.md): the five statuses every GitHub
-  project board uses, what moves a card into each, and which moves GitHub
-  makes by itself.
+- [Project Board](board.md): the five statuses and two dates every GitHub
+  project board uses, the fact each is computed from, and the contract of
+  the reconciler that computes them.
 - [The Issue Forms in Jira](jira.md): the same types, fields, criteria and
   statuses in Jira.
 

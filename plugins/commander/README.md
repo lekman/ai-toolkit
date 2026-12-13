@@ -90,6 +90,12 @@ act in without you.
   desktop apps, so their MCP servers load again. A session with a scheduled
   task or background command is skipped with the reason, because `/exit`
   would ask whether to stop that work.
+  `/commander:restart fresh` replaces Commander with a new session in the
+  same terminal that starts from its charter, its handover and the ledger,
+  and not from the old conversation. It refuses while a ledger row would be
+  lost. When the new session is not up after 90 seconds and the terminal
+  is back at a shell, it resumes the old conversation. Otherwise the log
+  gives the resume command for a person to run.
 - [restore](skills/restore/SKILL.md): bring the sessions in Herdr terminals
   and Herdr's links to other machines back after this Mac restarts. A
   launchd job records the open sessions every few minutes; another runs at
@@ -107,7 +113,12 @@ delegate, watch, and do not do the work.
 2. Copy [roster.example.json](roster.example.json) to
    `~/.claude/commander.json` and edit the agents. The roster stays out of the
    repository because it names clients.
-3. Start the commander:
+3. Copy [charter.template.md](charter.template.md) to a note of your own,
+   fill it, and set the roster's `charter` key to its path, such as
+   `~/Vault/Commander/Charter.md`. The charter holds the Commander's
+   purpose, your rules in your own words and its start-up steps. Commander
+   reads it first at every start, then the handover, then the ledger.
+4. Start the commander:
 
    ```bash
    claude --agent commander:commander --name Commander
@@ -116,7 +127,7 @@ delegate, watch, and do not do the work.
    To keep an existing conversation as the commander instead, give it the
    name `Commander` with `/rename` and resume it with `claude --resume`.
 
-4. Start each worker with the name from the roster:
+5. Start each worker with the name from the roster:
 
    ```bash
    cd ~/Repo/acme && claude --remote-control "Acme"
@@ -389,6 +400,12 @@ fails when the committed schema is out of date.
   skipped or failed on.
 - `~/.claude/commander.json`: the roster. Who exists, where they run, what
   they own, and which work is serial.
+- The note at the roster's `charter` key: the Commander's purpose, the
+  operator's rules and the start-up steps. It can live anywhere, such as an
+  Obsidian vault.
+- `~/.claude/commander/handovers/<commander>.md`: what was open when the
+  last Commander stopped. `/commander:wrap` and `/commander:restart fresh`
+  write it.
 - `~/.claude/commander/ledger.md`: open handoffs. The commander reads it
   instead of its own memory, so a fresh commander can pick up from it.
 - `~/.claude/commander/briefs/<id>.md`: the brief of a handoff that waits as

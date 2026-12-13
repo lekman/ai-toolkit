@@ -2,6 +2,7 @@
   "commander": "Commander",
   "machine": "server",
   "ledger": "~/.claude/commander/ledger.md",
+  "charter": "~/Vault/Commander/Charter.md",
   "out_of_scope_clients": ["Initech"],
   "notify": {
     "enabled": true,

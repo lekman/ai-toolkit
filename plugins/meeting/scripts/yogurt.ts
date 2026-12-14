@@ -75,17 +75,25 @@ export class Yogurt {
     { reject: (e: Error) => void; resolve: (v: unknown) => void }
   >();
   private readonly proc;
+  /** Set once the server has failed or ended; every later request gets it. */
+  private failure: Error | undefined;
 
   constructor(command = process.env.YOGURT_MCP ?? DEFAULT_SERVER) {
     const [bin, ...args] = command.split(" ");
     this.proc = spawn(bin!, args, { stdio: ["pipe", "pipe", "ignore"] });
-    this.proc.on("error", (err) => {
-      for (const p of this.pending.values())
-        p.reject(
-          new Error(`Yogurt's MCP server did not start: ${err.message}`),
-        );
-      this.pending.clear();
-    });
+    this.proc.on("error", (err) =>
+      this.fail(new Error(`Yogurt's MCP server did not start: ${err.message}`)),
+    );
+    this.proc.on("exit", (code, signal) =>
+      this.fail(
+        new Error(
+          `Yogurt's MCP server ended before it answered (${signal ?? `exit ${code}`})`,
+        ),
+      ),
+    );
+    this.proc.stdout!.on("close", () =>
+      this.fail(new Error("Yogurt's MCP server closed its output")),
+    );
     createInterface({ input: this.proc.stdout! }).on("line", (line) => {
       let msg: { error?: { message: string }; id?: number; result?: unknown };
       try {
@@ -107,7 +115,15 @@ export class Yogurt {
     );
   }
 
+  /** Reject every waiting request, and remember why for later ones. */
+  private fail(err: Error): void {
+    this.failure ??= err;
+    for (const p of this.pending.values()) p.reject(this.failure);
+    this.pending.clear();
+  }
+
   private request(method: string, params: object): Promise<unknown> {
+    if (this.failure) return Promise.reject(this.failure);
     const id = this.next++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { reject, resolve });
@@ -162,6 +178,11 @@ export function minutes(start: string, end: null | string): null | number {
   return Math.round((Date.parse(end) - Date.parse(start)) / 60_000);
 }
 
+/** The day an ISO time falls on, in this machine's time zone unless one is given. */
+export function localDay(iso: string, timeZone?: string): string {
+  return new Date(iso).toLocaleDateString("sv-SE", { timeZone });
+}
+
 /** The distinct speaker names, in the order they first speak. */
 export function speakers(lines: Line[]): string[] {
   return [...new Set(lines.map((l) => l.speaker))];
@@ -204,19 +225,20 @@ export function summarise(m: Meeting) {
 export function renderTranscript(
   m: MeetingDetail,
   lines: Line[],
-  opts: { client?: string; today?: string } = {},
+  opts: { client?: string; timeZone?: string; today?: string } = {},
 ): string {
   const today = opts.today ?? new Date().toLocaleDateString("sv-SE");
   const out = [
     "---",
     "type: reference",
-    ...(opts.client ? [`client: "${opts.client}"`] : []),
+    // JSON strings are valid YAML double-quoted scalars, quotes escaped.
+    ...(opts.client ? [`client: ${JSON.stringify(opts.client)}`] : []),
     "status: active",
     "tags: [meeting, transcript]",
     `created: ${today}`,
-    `date: ${m.start.slice(0, 10)}`,
+    `date: ${localDay(m.start, opts.timeZone)}`,
     "source: yogurt",
-    `yogurt_id: "${m.id}"`,
+    `yogurt_id: ${JSON.stringify(m.id)}`,
     "---",
     "",
     `# Transcript: ${m.title}`,
@@ -272,13 +294,16 @@ export async function exportMeeting(
   out: string,
   client?: string,
 ) {
-  const meeting = pick(
-    await y.call<Meeting[]>("list_meetings", { limit: 100 }),
-    which,
-  );
+  // An explicit id is read directly, so a meeting older than the newest 100
+  // is found too.
+  const id =
+    which === "latest"
+      ? pick(await y.call<Meeting[]>("list_meetings", { limit: 1 }), which).id
+      : which;
+  const detail = await y.call<MeetingDetail>("get_meeting", { id });
+  const meeting = detail;
   if (meeting.recording)
     throw new Error(`Meeting "${meeting.title}" is still recording`);
-  const detail = await y.call<MeetingDetail>("get_meeting", { id: meeting.id });
   const lines = await y.call<Line[]>("get_transcript", {
     format: "lines",
     id: meeting.id,
@@ -319,11 +344,18 @@ export async function exportMeeting(
 export async function fileMeeting(y: Yogurt, id: string, folder: string) {
   const folders = await y.call<{ id: string; name: string }[]>("list_folders");
   let made = false;
-  if (!folders.some((f) => f.name === folder)) {
-    await y.call("create_folder", { name: folder });
-    made = true;
+  try {
+    if (!folders.some((f) => f.name === folder)) {
+      await y.call("create_folder", { name: folder });
+      made = true;
+    }
+    await y.call("add_to_folder", { folder, id });
+  } catch (err) {
+    throw new Error(
+      `${(err as Error).message}. Filing needs changes allowed in Yogurt's Settings.`,
+      { cause: err },
+    );
   }
-  await y.call("add_to_folder", { folder, id });
   return { folder, id, made };
 }
 

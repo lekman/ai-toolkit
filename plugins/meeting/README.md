@@ -37,9 +37,14 @@ up one of the two recorders.
 ### Yogurt
 
 1. Install and open Yogurt. Grant the permissions macOS asks for.
-2. To have meetings filed in a folder per client, turn on changes in Yogurt's
-   Settings. Without it the note is still written, and filing is skipped.
-3. Optional: add Yogurt's MCP server for all projects, so a session can also
+2. Let other apps read your meetings in Yogurt's Settings, if Yogurt asks for
+   it. Granting macOS recording permissions does not do this. On the Mac this
+   was tested on (Yogurt 0.3.79), reading worked with no change, so check by
+   running `bun scripts/yogurt.ts --list` before you change anything.
+3. To have meetings filed in a folder per client, turn on changes in Yogurt's
+   Settings. Without it the note is still written, and filing is skipped. The
+   script says so when Yogurt refuses.
+4. Optional: add Yogurt's MCP server for all projects, so a session can also
    search your meetings, ask about them or start a recording:
 
    ```bash

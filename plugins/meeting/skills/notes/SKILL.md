@@ -96,7 +96,14 @@ $M --meeting <id> --out "$DIR/<YYYY-MM-DD> <Title> — transcript.md"
 Take the date from the meeting's start (Yogurt `start`, Meetily `createdAt`),
 converted to local time, because both store UTC. Remove
 `/ \ : * ? " < > |` from the title. The scripts refuse to overwrite. If the
-file already exists, use it as it is and do not export again.
+file already exists, read only its frontmatter and compare `source` and
+`yogurt_id` (Meetily: the `Recorded` line's time) with this meeting:
+
+- **The same meeting**, for example exported by a hosted session and now
+  continued in `claude-local`: use the file as it is and do not export again.
+- **Another meeting** with the same date and title: export to
+  `<YYYY-MM-DD> <Title> <HHmm> — transcript.md`, with the local start time, and
+  use the same suffix for the note's file name.
 
 Yogurt's export prints the speaker names, the line count, the linked calendar
 event's title, the folder Yogurt suggests and the audio tracks (`me` is the

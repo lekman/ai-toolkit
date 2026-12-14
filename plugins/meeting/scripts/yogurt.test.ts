@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   clock,
   type Line,
+  localDay,
   type MeetingDetail,
   minutes,
   pick,
@@ -89,12 +90,16 @@ createInterface({ input: process.stdin }).on("line", (l) => {
   const { name, arguments: a } = m.params;
   appendFileSync(${JSON.stringify(log)}, name + " " + JSON.stringify(a) + "\\n");
   if (name === "list_meetings") return answer(m.id, meetings.slice(0, a.limit));
-  if (name === "get_meeting") return answer(m.id, meetings.find((x) => x.id === a.id));
+  if (name === "get_meeting") {
+    const found = meetings.find((x) => x.id === a.id);
+    return found ? answer(m.id, found) : answer(m.id, "No meeting with id " + JSON.stringify(a.id), true);
+  }
   if (name === "get_transcript") return answer(m.id, a.id === "m-empty" ? [] : lines);
   if (name === "get_audio") return answer(m.id, { me: "/tmp/me.m4a", them: "/tmp/them.m4a" });
   if (name === "list_folders") return answer(m.id, folders);
   if (name === "create_folder") return answer(m.id, { id: "f2", name: a.name });
-  if (name === "add_to_folder") return answer(m.id, "Filed.");
+  if (name === "add_to_folder")
+    return a.folder === "Locked" ? answer(m.id, "Changes are not allowed", true) : answer(m.id, "Filed.");
   answer(m.id, "unknown tool", true);
 });
 `,
@@ -118,6 +123,23 @@ async function run(server: string, ...args: string[]) {
 test("clock formats minutes, and hours only when needed", () => {
   expect(clock(125_300)).toBe("02:05");
   expect(clock(3_725_000)).toBe("1:02:05");
+});
+
+test("localDay uses the time zone, not the UTC date", () => {
+  expect(localDay("2026-12-15T02:00:00Z", "America/Los_Angeles")).toBe(
+    "2026-12-14",
+  );
+  expect(localDay("2026-12-15T02:00:00Z", "Europe/Stockholm")).toBe(
+    "2026-12-15",
+  );
+});
+
+test("renderTranscript escapes quotes in frontmatter values", () => {
+  const md = renderTranscript({ ...DONE, id: 'a"b' }, LINES, {
+    client: 'ACME "North"',
+  });
+  expect(md).toContain('client: "ACME \\"North\\""');
+  expect(md).toContain('yogurt_id: "a\\"b"');
 });
 
 test("minutes is null while the meeting has no end", () => {
@@ -273,6 +295,56 @@ test("--file makes a missing folder, then files the meeting", async () => {
     'create_folder {"name":"Globex"}',
     'add_to_folder {"folder":"Globex","id":"m-done"}',
   ]);
+});
+
+test("--meeting reads an explicit id directly, not from the recent list", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "yogurt-out-"));
+  const log = join(dir, "log");
+  const out = join(dir, "call.md");
+  const { code } = await run(
+    fakeServer([DONE], log),
+    "--meeting",
+    "m-done",
+    "--out",
+    out,
+  );
+  expect(code).toBe(0);
+  expect(readFileSync(log, "utf8")).not.toContain("list_meetings");
+});
+
+test("--meeting names an unknown id", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "yogurt-out-"));
+  const { code, stderr } = await run(
+    fakeServer([DONE], join(dir, "log")),
+    "--meeting",
+    "m-gone",
+    "--out",
+    join(dir, "x.md"),
+  );
+  expect(code).toBe(1);
+  expect(stderr).toContain("No meeting with id");
+});
+
+test("--file says that filing needs changes allowed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "yogurt-log-"));
+  const { code, stderr } = await run(
+    fakeServer([DONE], join(dir, "log")),
+    "--file",
+    "m-done",
+    "--folder",
+    "Locked",
+  );
+  expect(code).toBe(1);
+  expect(stderr).toContain("Filing needs changes allowed in Yogurt's Settings");
+});
+
+test("a server that ends without answering is reported, not hung on", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "yogurt-exit-"));
+  const path = join(dir, "exit.ts");
+  writeFileSync(path, "process.exit(3);\n");
+  const { code, stderr } = await run(`bun ${path}`, "--list");
+  expect(code).toBe(1);
+  expect(stderr).toMatch(/ended before it answered|closed its output/);
 });
 
 test("--file reuses a folder that exists", async () => {

@@ -125,8 +125,21 @@ Stack this work on top instead:
 ```
 
 Each line names one pull request this branch depends on and why: the
-number of files both change, "this branch is built on it", or that something
-could not be read. Open pull requests it does not depend on are left out.
+number of files both change, or "this branch is built on it". Open pull
+requests it does not depend on are left out.
+
+The branch is the one `--head` names, read from its local ref or from
+origin's, or else the checked-out branch.
+
+What the guard cannot read does not block:
+
+- When the branch's own changes cannot be read (it has no commits beyond the
+  default branch, or its ref is not in this clone), the pull request goes
+  through, and Claude Code shows a message saying it was not checked.
+- An open pull request whose files `gh` cannot read is not counted as a
+  dependency. The message, or a "Not counted" line under a block, names it.
+  The usual cause is a `gh` token or an organisation's single sign-on that
+  does not reach the repository.
 
 ### Harmless Files
 

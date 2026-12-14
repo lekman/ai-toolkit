@@ -71,7 +71,11 @@ function guard(command: string) {
     ),
     env: { ...cleanEnvironment(), PATH: `${fake}:${process.env.PATH}` },
   });
-  return { code: run.exitCode, said: run.stderr.toString() };
+  return {
+    code: run.exitCode,
+    said: run.stderr.toString(),
+    shown: run.stdout.toString(),
+  };
 }
 
 beforeEach(() => {
@@ -165,12 +169,74 @@ test("names only the pull requests it depends on", () => {
   expect(result.said).toContain("gh stack init feat/b");
 });
 
-test("blocks when this branch's changes cannot be read", () => {
+test("passes, and says so, when this branch's changes cannot be read", () => {
   openPullRequests([{ number: 7, head: "docs/readme", files: ["README.md"] }]);
   // On main itself there is no diff against origin/main.
   const result = guard("gh pr create --title x");
+  expect(result.code).toBe(0);
+  const shown = JSON.parse(result.shown).systemMessage;
+  expect(shown).toContain("not checked");
+  expect(shown).toContain("could not be read");
+});
+
+test("does not count an open pull request whose files cannot be read", () => {
+  openPullRequests([{ number: 7, head: "docs/readme", files: [] }]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("a.txt", "a");
+  const result = guard("gh pr create --title x");
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.shown).systemMessage).toContain(
+    "the files of #7 could not be read, so they were not counted",
+  );
+});
+
+test("blocks on a real overlap and lists the unread pull requests apart", () => {
+  openPullRequests([
+    { number: 7, head: "docs/readme", files: [] },
+    { number: 9, head: "feat/b", files: ["b.txt"] },
+  ]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("b.txt", "b");
+  const result = guard("gh pr create --title x");
   expect(result.code).toBe(2);
-  expect(result.said).toContain("could not be read");
+  expect(result.said).toContain(
+    "#9  pull request 9  [feat/b]: 1 of the same file(s)",
+  );
+  expect(result.said).not.toContain("#7  pull request 7");
+  expect(result.said).toContain(
+    "Not counted: the files of #7 could not be read",
+  );
+});
+
+test("reads the branch --head names, not the checked-out one", () => {
+  openPullRequests([{ number: 9, head: "feat/b", files: ["b.txt"] }]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("b.txt", "b");
+  git("checkout", "-q", "main");
+  const result = guard("gh pr create --head feat/a --title x");
+  expect(result.code).toBe(2);
+  expect(result.said).toContain("#9");
+});
+
+test("reads a --head branch that exists only on origin", () => {
+  openPullRequests([{ number: 9, head: "feat/b", files: ["b.txt"] }]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("b.txt", "b");
+  git("push", "-q", "origin", "feat/a");
+  git("checkout", "-q", "main");
+  git("branch", "-q", "-D", "feat/a");
+  const result = guard("gh pr create -H owner:feat/a --title x");
+  expect(result.code).toBe(2);
+  expect(result.said).toContain("#9");
+});
+
+test("passes, and says so, when the --head branch is not in this clone", () => {
+  openPullRequests([{ number: 9, head: "feat/b", files: ["b.txt"] }]);
+  const result = guard("gh pr create --head feat/missing --title x");
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.shown).systemMessage).toContain(
+    "The changes of feat/missing",
+  );
 });
 
 test("STACK_OK=1 no longer lets an overlap through", () => {
@@ -270,13 +336,15 @@ test("follows a cd into another repository", () => {
 test("a <<- heredoc ends at its word after leading tabs", () => {
   openPullRequests([{ number: 7, head: "docs/readme", files: ["README.md"] }]);
   const command = "cat <<-EOF\n\tNotes.\n\tEOF\ngh pr create --title x";
-  expect(guard(command).code).toBe(2);
+  // On main the guard reaches its check and passes with a message.
+  expect(guard(command).shown).toContain("Stack guard: not checked");
 });
 
 test("apostrophes inside double quotes do not hide the command", () => {
   openPullRequests([{ number: 7, head: "docs/readme", files: ["README.md"] }]);
   const command = `git commit -m "fix: don't lose state" && gh pr create --title "fix: it's safe"`;
-  expect(guard(command).code).toBe(2);
+  // On main the guard reaches its check and passes with a message.
+  expect(guard(command).shown).toContain("Stack guard: not checked");
 });
 
 test("follows several cd in order, including a quoted folder", () => {
@@ -326,5 +394,6 @@ test("blocks when there are more open pull requests than it can read", () => {
 test("still guards gh pr create that reads its body from a heredoc", () => {
   openPullRequests([{ number: 7, head: "docs/readme", files: ["README.md"] }]);
   const command = "gh pr create --title x --body-file - <<'EOF'\nBody.\nEOF";
-  expect(guard(command).code).toBe(2);
+  // On main the guard reaches its check and passes with a message.
+  expect(guard(command).shown).toContain("Stack guard: not checked");
 });

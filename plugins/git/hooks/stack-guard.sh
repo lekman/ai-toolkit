@@ -12,8 +12,14 @@
 # It blocks only when the new branch depends on an open pull request: it
 # changes a file that pull request changes, or it holds that pull request's head
 # commit. A branch with neither is independent work and goes straight to the
-# default branch. When the branch's own changes cannot be read, it blocks as if
-# it overlapped, since a guess that it is independent is the costlier mistake.
+# default branch. The branch is the one --head names, or the checked-out one.
+#
+# What it cannot read does not block. When the branch's own changes cannot be
+# read (it has no commits beyond the default branch, or its ref is not in this
+# clone), the guard lets the pull request through. An open pull request whose
+# files cannot be read (often a gh token or organisation sign-on that does not
+# reach the repository) is not counted as a dependency. Either way the guard
+# says what it could not read, in a message shown to the user.
 #
 # A shared file on the harmless list below (a lockfile, a changelog) does not
 # count as an overlap, because two independent branches often both touch one.
@@ -22,7 +28,7 @@
 #
 # It fails open on purpose. No `gh`, no network, not a GitHub repo, unreadable
 # payload — every one of those exits 0. A guard that blocks pull requests when
-# it cannot reach GitHub is worse than no guard.
+# it cannot read what it needs is worse than no guard.
 
 set -uo pipefail
 
@@ -51,6 +57,13 @@ not_harmless() {
     done
     printf '%s\n' "$path"
   done
+}
+
+# Let the command through with a message for the user, which Claude Code shows
+# when a hook exits 0 with JSON on stdout.
+pass_with() {
+  jq -cn --arg m "Stack guard: $1" '{systemMessage: $m}' 2>/dev/null
+  exit 0
 }
 
 payload="$(cat)"
@@ -116,28 +129,48 @@ open="$(gh pr list --author @me --state open --base "$default" \
 count="$(printf '%s' "$open" | jq 'length' 2>/dev/null || echo 0)"
 [ "${count:-0}" -gt 0 ] 2>/dev/null || exit 0
 
-# Which open pull requests this branch depends on: shared files, or their head
-# commit inside this branch. Any pull request whose files cannot be read counts
-# as dependent, and so does every one when this branch's own changes cannot be
-# read.
-# core.quotePath=false prints names as gh does, not quoted and escaped.
-mine="$(git -c core.quotePath=false diff --name-only "origin/${default}...HEAD" 2>/dev/null | sort -u)"
+# The branch the pull request is opened from: --head when the command names
+# one (an "owner:branch" form keeps the branch), else the checked-out branch.
+# A --head branch is read from its local ref, then from origin's.
 current="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
+branch="$(printf '%s' "$command" |
+  grep -oE '(--head|-H)[[:space:]=]+[^[:space:]]+' | head -1 |
+  sed -E 's/^(--head|-H)[[:space:]=]+//' | tr -d "\"'")"
+branch="${branch##*:}"
+tip="HEAD"
+if [ -n "$branch" ] && [ "$branch" != "$current" ]; then
+  if git rev-parse -q --verify "refs/heads/${branch}^{commit}" >/dev/null 2>&1; then
+    tip="refs/heads/${branch}"
+  elif git rev-parse -q --verify "refs/remotes/origin/${branch}^{commit}" >/dev/null 2>&1; then
+    tip="refs/remotes/origin/${branch}"
+  else
+    tip=""
+  fi
+fi
+[ -z "$branch" ] && branch="$current"
+
+# Which open pull requests this branch depends on: shared files, or their head
+# commit inside this branch.
+# core.quotePath=false prints names as gh does, not quoted and escaped.
+mine=""
+[ -n "$tip" ] &&
+  mine="$(git -c core.quotePath=false diff --name-only "origin/${default}...${tip}" 2>/dev/null | sort -u)"
+[ -z "$mine" ] &&
+  pass_with "not checked. The changes of ${branch:-this branch} against origin/${default} could not be read: it has no commits beyond ${default}, or its ref is not in this clone (run git fetch). The pull request was let through without checking it against your ${count} open one(s)."
 dependent=""
 reasons=""
+unread=""
 while IFS=$'\t' read -r number head oid; do
   [ -z "$number" ] && continue
-  [ "$head" = "$current" ] && continue
+  [ "$head" = "$branch" ] && continue
   why=""
-  if [ -z "$mine" ]; then
-    why="this branch's changes could not be read"
-  elif [ -n "$oid" ] && git cat-file -e "${oid}^{commit}" 2>/dev/null &&
-    git merge-base --is-ancestor "$oid" HEAD 2>/dev/null; then
+  if [ -n "$oid" ] && git cat-file -e "${oid}^{commit}" 2>/dev/null &&
+    git merge-base --is-ancestor "$oid" "$tip" 2>/dev/null; then
     why="this branch is built on it"
   else
     theirs="$(gh pr view "$number" --json files -q '.files[].path' 2>/dev/null | sort -u)"
     if [ -z "$theirs" ]; then
-      why="its files could not be read"
+      unread="${unread}#${number} "
     else
       shared="$(comm -12 <(printf '%s\n' "$mine") <(printf '%s\n' "$theirs") | not_harmless | grep -c .)"
       [ "${shared:-0}" -gt 0 ] && why="${shared} of the same file(s)"
@@ -157,8 +190,17 @@ if [ -z "$dependent" ] && [ "$count" -ge "$most" ]; then
   reasons="${first}"$'\t'"you have ${most} or more open pull requests, so not all could be checked"$'\n'
 fi
 
+# Pull requests whose files could not be read are not counted, and the user
+# is told which ones, with the likely cause.
+unread_note=""
+[ -n "$unread" ] &&
+  unread_note="the files of ${unread% } could not be read, so they were not counted as dependencies. gh may lack access to the repository (its token or organisation single sign-on)."
+
 # Independent of every open pull request: it belongs on the default branch.
-[ -z "$dependent" ] && exit 0
+if [ -z "$dependent" ]; then
+  [ -n "$unread_note" ] && pass_with "$unread_note"
+  exit 0
+fi
 
 top_number="${dependent%% *}"
 top_head="$(printf '%s' "$open" | jq -r --argjson n "$top_number" '.[] | select(.number == $n) | .headRefName')"
@@ -187,6 +229,10 @@ top_head="$(printf '%s' "$open" | jq -r --argjson n "$top_number" '.[] | select(
   echo
   echo "If this branch changes a shared file only in passing, take that edit out"
   echo "of the branch: with no file in common, it is independent and passes."
+  if [ -n "$unread_note" ]; then
+    echo
+    echo "Not counted: ${unread_note}"
+  fi
 } >&2
 
 exit 2

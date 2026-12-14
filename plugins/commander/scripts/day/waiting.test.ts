@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { clientIdFor, clientNameFor } from "../todo-tasks.ts";
+import { clientIdFor, clientNameFor } from "../todo-logic.ts";
 import { renderBrief } from "./render.ts";
 import {
   asWaiting,
@@ -282,7 +282,7 @@ describe("recording a reply's to-dos", () => {
       {
         reply: reply("Renew the certificate.", "Please renew the certificate"),
         session: "Acme",
-        clientId: "acme",
+        clientFor: () => "acme",
         operator: "Sam",
       },
       db,
@@ -298,7 +298,7 @@ describe("recording a reply's to-dos", () => {
     const input = {
       reply: reply("acme/app#41 is green and waits for a merge."),
       session: "Commander",
-      clientId: "acme",
+      clientFor: () => "acme",
       operator: "Sam",
     };
     expect(recordToDos(input, db)[0]).toMatchObject({
@@ -317,7 +317,12 @@ describe("recording a reply's to-dos", () => {
     const { db, added } = fake([full("t1", "x")]);
     expect(
       recordToDos(
-        { reply: "Done.", session: "A", clientId: "acme", operator: "Sam" },
+        {
+          reply: "Done.",
+          session: "A",
+          clientFor: () => "acme",
+          operator: "Sam",
+        },
         db,
       ),
     ).toEqual([]);
@@ -411,7 +416,7 @@ describe("review fixes", () => {
       {
         reply: `**To do**\n1. ${long} acme/app#41\n2. ${long} acme/app#42`,
         session: "Acme",
-        clientId: "acme",
+        clientFor: () => "acme",
         operator: "Sam",
       },
       db,

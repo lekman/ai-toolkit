@@ -290,9 +290,27 @@ task whose `blockedOn.waitingFor` is the operator's name.
   says so in its log. On a machine without one, the hub records the items
   instead: the [event listener](#events-for-commander) hands it each
   waiting event's To do list, when the event carries its text.
-- The client is the roster agent the session's name falls under, then the
-  roster agent whose folder the session runs in, then `homeClientId` for
-  the commander. A session with no client records nothing.
+- Each item gets its own client, by the first rule that gives one. The
+  rules are in [scripts/todo-logic.ts](scripts/todo-logic.ts).
+  1. A client the item names. First a GitHub repository, as `owner/repo`
+     or a github.com address. The repository's client comes from
+     `repoClients` in `day.json` and the gh-events config, the same map the
+     pull request tab uses, or is the client whose id or name equals the
+     owner. Then a ticket key such as `PROJ-12`, whose prefix maps to a
+     client in `ticketClients` in `day.json` or is a client's Jira
+     `project` in the `planner` block of `~/.claude/obsidian.json`. Then a
+     client's id or name as whole words, from the task database,
+     `day.json`'s `clients` and obsidian.json.
+  2. A roster agent the item names: that agent's client.
+  3. The session's own client: the roster agent the session's name falls
+     under, then the roster agent whose folder the session runs in. The
+     commander works for every client, so its own client is `homeClientId`
+     in `day.json`, else `default_client` in obsidian.json, and never the
+     client of the folder it runs in.
+
+  An item with no client is not recorded, and the log says so. A mapping
+  to a client the task database does not have counts as no match.
+
 - Sessions pass each other's asks on, so the same to-do arrives from
   several sessions in other words. Before it adds one, it reads the
   client's open tasks that wait on the operator and skips the item when it

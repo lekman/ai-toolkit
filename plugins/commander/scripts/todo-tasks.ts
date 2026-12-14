@@ -11,11 +11,13 @@
  * The second form is for the hub, where events.ts listen hands over the To
  * do list of a session that runs on another machine.
  *
- * It does nothing unless ~/.claude/commander/day.json names an `operator`
- * and the session's client is known. The client is the roster agent the
- * session's name falls under, or the roster agent whose folder the session
- * runs in, or `homeClientId` for the commander. It never adds the same ask
- * twice: see day/waiting.ts.
+ * It does nothing unless ~/.claude/commander/day.json names an `operator`.
+ * Each item gets its own client, by the rules in todo-logic.ts: a client
+ * the item names (a repository, a ticket key, a client's id or name), then
+ * a roster agent it names, then the session's own client. The commander's
+ * own client is `homeClientId`, else obsidian.json's `default_client`, and
+ * never the client of the folder it runs in. An item with no client is not
+ * recorded. It never adds the same ask twice: see day/waiting.ts.
  *
  * Exit code: always 0, because nothing waits for it. What it did, or why it
  * did nothing, including a machine whose day.json names no operator, goes
@@ -25,49 +27,21 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { obsidianClients } from "./ask.system.ts";
 import { home, readConfig, tasks } from "./day/io.ts";
+import { ghEventsConfig } from "./day/prs-io.ts";
+import { repoClients } from "./day/prs.ts";
 import { operatorOf, recordToDos } from "./day/waiting-io.ts";
-import { rosterMatch, sessionName } from "./roster.ts";
-
-interface Agent {
-  name?: string;
-  client?: string;
-  cwd?: string;
-}
-
-/** The client's name for a session, from the roster: by the session's name, then by its folder. */
-export function clientNameFor(
-  roster: { commander?: string; agents?: Agent[] },
-  session: string,
-  cwd: string,
-): string | null {
-  const agents = (roster.agents ?? []).filter((a) => a.name && a.client);
-  const named = rosterMatch(
-    session,
-    agents.map((a) => a.name!),
-  );
-  const byName = agents.find((a) => a.name === named);
-  if (byName) return byName.client!;
-  const inFolder = agents.find((a) => {
-    const folder = a.cwd?.replace(/^~/, homedir()).replace(/\/$/, "");
-    return folder && (cwd === folder || cwd.startsWith(`${folder}/`));
-  });
-  return inFolder?.client ?? null;
-}
-
-const normal = (text: string) => text.trim().toLowerCase();
-
-/** The task database's id for a client's name or id. */
-export function clientIdFor(
-  clients: readonly { id: string; name: string }[],
-  name: string,
-): string | null {
-  return (
-    clients.find(
-      (c) => normal(c.id) === normal(name) || normal(c.name) === normal(name),
-    )?.id ?? null
-  );
-}
+import { sessionName } from "./roster.ts";
+import {
+  type ClientMaps,
+  dayClientNames,
+  itemClient,
+  type Roster,
+  sessionClient,
+  type TaskClient,
+  ticketClients,
+} from "./todo-logic.ts";
 
 if (import.meta.main) {
   const note = (line: string) => {
@@ -106,38 +80,43 @@ if (import.meta.main) {
       note("skipped: the session has no name");
       process.exit(0);
     }
-    let roster: { commander?: string; agents?: Agent[] } = {};
+    let roster: Roster = {};
     try {
       roster = JSON.parse(
         readFileSync(join(homedir(), ".claude", "commander.json"), "utf8"),
       );
     } catch {
-      // No roster: only the home client can be used.
+      // No roster: items fall back to the default client or name their own.
     }
-    const clientName =
-      clientNameFor(roster, session, input.cwd ?? "") ??
-      (roster.commander && rosterMatch(session, [roster.commander])
-        ? (config.homeClientId ?? null)
-        : null);
-    const clientId = clientName
-      ? clientIdFor(
-          tasks<{ id: string; name: string }[]>(["clients"]),
-          clientName,
-        )
-      : null;
-    if (!clientId) {
-      note(`skipped: no client for session "${session}"`);
-      process.exit(0);
-    }
+    const obsidian = obsidianClients();
+    const names: Record<string, string> = {};
+    for (const name of [
+      ...Object.values(obsidian.clients ?? {}),
+      ...Object.keys(obsidian.planner ?? {}),
+    ])
+      names[name] = name;
+    const maps: ClientMaps = {
+      clients: tasks<TaskClient[]>(["clients"]),
+      names: { ...names, ...dayClientNames(config.clients) },
+      repos: repoClients(ghEventsConfig(), config.repoClients),
+      roster,
+      tickets: ticketClients(obsidian.planner, config.ticketClients),
+    };
+    const fallback = sessionClient(
+      roster,
+      session,
+      input.cwd ?? "",
+      config.homeClientId ?? obsidian.default_client,
+    );
     const done = recordToDos({
       reply: input.reply ?? "",
       session,
-      clientId,
+      clientFor: (item) => itemClient(item, maps, fallback),
       operator,
     });
     if (done.length)
       note(
-        `${session} (${clientId}): ${done.map((d) => `${d.action}${d.id ? ` ${d.id}` : ""}`).join(", ")}`,
+        `${session}: ${done.map((d) => `${d.action}${d.clientId ? ` ${d.clientId}` : ""}${d.id ? ` ${d.id}` : ""}`).join(", ")}`,
       );
   } catch (error) {
     note(`failed: ${(error as Error).message}`);

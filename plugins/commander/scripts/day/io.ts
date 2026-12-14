@@ -54,7 +54,9 @@ export interface Config extends DayConfig {
   operator?: string;
   /** A client id for a repository ("owner/name") or an owner. An entry here wins over the gh-events config. */
   repoClients?: Record<string, string>;
-  /** The client the operator's own work belongs to. */
+  /** A client id for a ticket key's prefix, such as "PROJ" in "PROJ-12". An entry here wins over a Jira project in obsidian.json's planner block. */
+  ticketClients?: Record<string, string>;
+  /** The client the operator's own work belongs to. It is also the client of a commander's to-do that names no client. */
   homeClientId?: string;
   /** The Herdr machine whose browser opens the page, for --open. */
   openOn?: string;

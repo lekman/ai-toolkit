@@ -70,10 +70,11 @@ export interface InboxMessage {
   to: string;
 }
 
-/** The parts of `~/.claude/obsidian.json` that name clients by folder. */
+/** The parts of `~/.claude/obsidian.json` that name clients: by folder, and by Jira project in the planner block. */
 export interface ObsidianClients {
   clients?: Record<string, string>;
   default_client?: string;
+  planner?: Record<string, { jira?: null | { project?: string } }>;
 }
 
 /** A Claude Code session record, `<config folder>/sessions/<pid>.json`. */

@@ -242,50 +242,70 @@ export function readTracked(
 /** What happened to one to-do of a reply. */
 export interface Recorded {
   item: string;
-  action: "added" | "also raised" | "already there";
+  action: "added" | "also raised" | "already there" | "no client";
+  /** The client the item was filed under. */
+  clientId?: string;
   id?: string;
 }
 
 /**
  * Record the To do list a reply ends with as tasks that wait on the
- * operator. A to-do that is the same ask as an open one is not added: the
- * session's name goes on that task's log instead, once.
+ * operator. `clientFor` gives each item's client: see `itemClient` in
+ * todo-logic.ts. An item with no client is not added. A to-do that is the
+ * same ask as an open one of its client is not added: the session's name
+ * goes on that task's log instead, once.
  */
 export function recordToDos(
-  input: { reply: string; session: string; clientId: string; operator: string },
+  input: {
+    reply: string;
+    session: string;
+    clientFor: (item: string) => null | string;
+    operator: string;
+  },
   db: Database = database,
 ): Recorded[] {
   const items = toDoItems(input.reply);
   if (!items.length) return [];
-  const open = readWaiting(input.operator, [input.clientId], db);
-  return items.map((item) => {
-    const match = open.find((w) => sameAsk(askOf(w), item));
+  const open = new Map<string, Waiting[]>();
+  const openOf = (clientId: string) => {
+    let found = open.get(clientId);
+    if (!found) {
+      found = readWaiting(input.operator, [clientId], db);
+      open.set(clientId, found);
+    }
+    return found;
+  };
+  return items.map((item): Recorded => {
+    const clientId = input.clientFor(item);
+    if (!clientId) return { item, action: "no client" };
+    const waiting = openOf(clientId);
+    const match = waiting.find((w) => sameAsk(askOf(w), item));
     if (match) {
       if (match.raisedBy.includes(input.session))
-        return { item, action: "already there", id: match.id };
+        return { item, action: "already there", clientId, id: match.id };
       db.log(match.id, alsoRaisedBy(input.session), input.session);
       match.raisedBy.push(input.session);
-      return { item, action: "also raised", id: match.id };
+      return { item, action: "also raised", clientId, id: match.id };
     }
     const title = titleOf(item);
     db.add({
       by: input.session,
-      clientId: input.clientId,
+      clientId,
       title,
       operator: input.operator,
       summary: `A to-do for ${input.operator}, raised by ${input.session} at the end of a reply.${title === item ? "" : ` In full: ${item}`}`,
     });
     // Kept in the list so a second, alike item of the same reply is not added again.
-    open.push({
+    waiting.push({
       id: "",
       title,
       ask: item,
-      clientId: input.clientId,
+      clientId,
       since: "",
       raisedBy: [input.session],
       blocking: blocks(item),
     });
-    return { item, action: "added" };
+    return { item, action: "added", clientId };
   });
 }
 

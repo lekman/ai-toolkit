@@ -115,10 +115,17 @@ default="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | se
 [ -z "$default" ] && exit 0
 
 # What this pull request would target. An explicit --base naming something else
-# is already a stack, so it passes. Read from the full command, since the
-# branch name may be quoted.
-base="$(printf '%s' "$command" |
-  grep -oE '(--base|-B)[[:space:]]+[^[:space:]]+' | head -1 | awk '{print $2}' | tr -d '"'\''')"
+# is already a stack, so it passes.
+#
+# Options are read from the masked command, where blanks inside quotes are the
+# unit separator, so "--base" or "--head" written inside a quoted title or body
+# is not taken for the option. The value itself may be quoted.
+option() {
+  printf '%s\n' "$bare" |
+    grep -oE "(^|[[:space:]])($1)([[:space:]]+|=)[^[:space:]]+" | head -1 |
+    sed -E "s/^[[:space:]]*($1)([[:space:]]+|=)//" | tr -d "\"'"
+}
+base="$(option '--base|-B')"
 [ -z "$base" ] && base="$default"
 [ "$base" = "$default" ] || exit 0
 
@@ -133,9 +140,7 @@ count="$(printf '%s' "$open" | jq 'length' 2>/dev/null || echo 0)"
 # one (an "owner:branch" form keeps the branch), else the checked-out branch.
 # A --head branch is read from its local ref, then from origin's.
 current="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
-branch="$(printf '%s' "$command" |
-  grep -oE '(--head|-H)[[:space:]=]+[^[:space:]]+' | head -1 |
-  sed -E 's/^(--head|-H)[[:space:]=]+//' | tr -d "\"'")"
+branch="$(option '--head|-H')"
 branch="${branch##*:}"
 tip="HEAD"
 if [ -n "$branch" ] && [ "$branch" != "$current" ]; then

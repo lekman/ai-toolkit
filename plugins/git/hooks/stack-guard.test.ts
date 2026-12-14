@@ -230,6 +230,32 @@ test("reads a --head branch that exists only on origin", () => {
   expect(result.said).toContain("#9");
 });
 
+test("--head written inside a quoted title is not taken for the option", () => {
+  openPullRequests([{ number: 9, head: "feat/b", files: ["b.txt"] }]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("b.txt", "b");
+  const result = guard('gh pr create --title "fix --head parsing"');
+  expect(result.code).toBe(2);
+  expect(result.said).toContain("#9");
+});
+
+test("--base written inside a quoted body is not taken for the option", () => {
+  openPullRequests([{ number: 9, head: "feat/b", files: ["b.txt"] }]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("b.txt", "b");
+  const result = guard('gh pr create --title x --body "moved --base other"');
+  expect(result.code).toBe(2);
+});
+
+test("a quoted --head value is read", () => {
+  openPullRequests([{ number: 9, head: "feat/b", files: ["b.txt"] }]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("b.txt", "b");
+  git("checkout", "-q", "main");
+  const result = guard('gh pr create --head "feat/a" --title x');
+  expect(result.code).toBe(2);
+});
+
 test("passes, and says so, when the --head branch is not in this clone", () => {
   openPullRequests([{ number: 9, head: "feat/b", files: ["b.txt"] }]);
   const result = guard("gh pr create --head feat/missing --title x");

@@ -29,21 +29,22 @@ That puts the record in the open, where a recording bot would have been.
 
 ![Note workflow](note-workflow.svg)
 
-1. **Capture.** Samurai Scribe or
+1. **Capture.** Yogurt or
    [Meetily](https://github.com/Zackriya-Solutions/meetily) (MIT licence)
-   records your microphone and the system audio. Meetily does it through a Core
-   Audio tap (macOS 14.2 or later). Both work with any meeting tool, and
-   headphones work as they are, AirPods included. A virtual audio driver such
-   as BlackHole is not needed.
-2. **Transcribe.** Both transcribe on the Mac. Samurai Scribe labels speakers.
+   records your microphone and the call's sound. Yogurt keeps them as two
+   tracks. Meetily records the system audio through a Core Audio tap (macOS
+   14.2 or later), so it works with any meeting tool, and headphones work as
+   they are, AirPods included. A virtual audio driver such as BlackHole is not
+   needed.
+2. **Transcribe.** Both transcribe on the Mac. Yogurt names speakers when the
+   call app gives names, and keeps your microphone and the other side apart.
    For Meetily, Parakeet is fast and accurate for English, and Whisper
    large-v3-turbo handles Swedish and other languages.
-3. **Export or list.** For Meetily, the
-   [meeting plugin](../../plugins/meeting/README.md) copies one meeting's
-   transcript into the client's vault folder. The script prints only metadata,
-   so the transcript text does not reach the agent at this step. For Samurai
-   Scribe the transcript stays in the app and the agent lists meetings through
-   its MCP server, which returns titles, dates and speaker names.
+3. **Export.** The [meeting plugin](../../plugins/meeting/README.md) copies
+   one meeting's transcript into the client's vault folder. For Yogurt, its
+   script asks Yogurt's MCP server; for Meetily, it reads a copy of Meetily's
+   database. Both scripts print only metadata, so the transcript text does not
+   reach the agent at this step.
 4. **Write the note.** The agent reads the transcript and writes summary,
    decisions, actions and open questions, each with the transcript time it came
    from.
@@ -98,10 +99,10 @@ model if the first transcript is poor.
 
 ## Known Limits
 
-Samurai Scribe's MCP server has no setting that withholds transcript text from a
-hosted session. The local-only rule for it rests on the skill's instruction to
-call `list_meetings` and nothing else. For Meetily the export step keeps the
-text out of the session by construction.
+For both recorders, the export step keeps the text out of the session by
+construction. If Yogurt's MCP server is also added to Claude Code, a hosted
+session could call its tools that return content. The local-only rule then
+rests on the skill's instruction not to.
 
 Meetily 0.4.1 transcribes the microphone and the system audio into one stream
 without saying which source a line came from. The note says who spoke only

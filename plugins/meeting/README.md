@@ -7,18 +7,19 @@ cases come up often. You join another organisation's Teams or Google Meet and
 recording is turned off for guests. Or the meeting tool could record, but its
 recording would then sit on a server you do not control.
 
-Samurai Scribe and [Meetily](https://github.com/Zackriya-Solutions/meetily)
-(MIT licence) both record and transcribe on your Mac. They hear your
-microphone and everything played through your speakers, so they work with any
-meeting tool and need no bot in the call. This plugin writes the note from
-either one into your Obsidian vault with `/meeting:notes`. It uses Samurai
-Scribe when its MCP server is installed, and Meetily otherwise. The practice
-behind it, and the approaches not taken, are in
-[practices/meetings](../../practices/meetings/README.md).
+Yogurt and
+[Meetily](https://github.com/Zackriya-Solutions/meetily) (MIT licence) both
+record and transcribe on your Mac. They hear your microphone and the sound
+of the call, so they need no bot in the call. This plugin writes the note from either one into your
+Obsidian vault with `/meeting:notes`. It uses Yogurt when Yogurt.app is
+installed, and Meetily otherwise. The practice behind it, and the approaches
+not taken, are in [practices/meetings](../../practices/meetings/README.md).
 
-Samurai Scribe labels speakers in the transcript and gives the session the
-meeting's calendar event, through an MCP server. Meetily 0.4.1 does neither, so
-its notes name people only where the transcript does.
+Yogurt names the speakers when the call app gives names, links the meeting to
+its calendar event with the invited people's emails, keeps the microphone and
+the other side as separate audio tracks, and files meetings in folders.
+Meetily 0.4.1 does none of these, so its notes name people only where the
+transcript does.
 
 ## Tell People
 
@@ -33,17 +34,19 @@ Install the plugin: `/plugin install meeting@ai-toolkit`. It reads the vault
 and client map from the obsidian plugin's `~/.claude/obsidian.json`. Then set
 up one of the two recorders.
 
-### Samurai Scribe
+### Yogurt
 
-1. Install and open the Samurai Scribe app. Grant the permissions macOS asks
-   for.
-2. Add its MCP server for all projects:
+1. Install and open Yogurt. Grant the permissions macOS asks for.
+2. To have meetings filed in a folder per client, turn on changes in Yogurt's
+   Settings. Without it the note is still written, and filing is skipped.
+3. Optional: add Yogurt's MCP server for all projects, so a session can also
+   search your meetings, ask about them or start a recording:
 
    ```bash
-   claude mcp add --scope user samurai-scribe -- "/Applications/Samurai Scribe.app/Contents/MacOS/Samurai Scribe Helper" --mcp
+   claude mcp add --scope user yogurt -- /Applications/Yogurt.app/Contents/Resources/bin/yogurt-mcp
    ```
 
-3. Start a new session. The Samurai Scribe tools load when a session starts.
+   The skill does not need it. Its script starts the same server itself.
 
 ### Meetily
 
@@ -84,15 +87,15 @@ machine, list it under `meetings.local_only`:
 For those clients a hosted session stops without reading the transcript. Run
 `/meeting:notes` again from `claude-local`
 ([practices/local-models](../../practices/local-models/README.md)) to write the
-note. `claude-local` needs the Samurai Scribe MCP server too, so check that
-`claude mcp list` shows it from a `claude-local` session.
+note. The scripts need no MCP server, so `claude-local` needs no extra setup.
 
-- **Samurai Scribe:** the hosted session calls only `list_meetings`, which
-  returns titles, dates and speaker names. It does not call `get_meeting`,
-  `read_transcript`, `read_document`, `search` or `speaker_stats`, because
-  those return what was said or summarised. The skill instructs this. Nothing
-  in Samurai Scribe's MCP server enforces it, so the hosted model could still
-  call them.
+- **Yogurt:** the hosted session runs [scripts/yogurt.ts](scripts/yogurt.ts),
+  which asks Yogurt's MCP server for the meeting, writes the transcript, your
+  own notes and Yogurt's summary into the vault, and prints only metadata. The
+  skill tells the session not to call Yogurt's MCP tools that return content
+  (`get_meeting`, `get_transcript`, `export_meeting`, `search`, `ask`).
+  Nothing in Yogurt's MCP server enforces that, so if you add the server to
+  Claude Code, the hosted model could still call them.
 - **Meetily:** the hosted session exports the transcript into the vault with
   [scripts/export.ts](scripts/export.ts), which prints only metadata to the
   session. It reads a copy of Meetily's database and never changes Meetily's
@@ -105,9 +108,23 @@ Clients/<Client>/Meetings/<YYYY-MM-DD> <Title>.md
 Clients/<Client>/Meetings/Transcripts/<YYYY-MM-DD> <Title> — transcript.md
 ```
 
-Meetily notes go there. A Samurai Scribe note is `Meeting Note.md` in the
-meeting's own folder in the Samurai Scribe vault, beside `Transcript.md`, and
-links the transcript, audio, summary and notes with wikilinks.
+Notes from both sources go there. The note's frontmatter follows the vault's
+schema (`type`, `client`, `status`, `stage: post-meeting`, `tags`, `created`)
+and adds `date`, `source` and the recorder's meeting id. The client comes from
+an argument, a Yogurt folder named after a client, the attendees' email
+domains, or the working directory, in that order. Map domains to clients in
+`~/.claude/obsidian.json`:
+
+```json
+{
+  "meetings": {
+    "domains": { "globex.example": "Globex" }
+  }
+}
+```
+
+After the note is written, a Yogurt meeting is filed in a Yogurt folder named
+after the client, which the skill makes when it is missing.
 
 If the note already exists, for example meeting prep written earlier, the
 skill adds a `## Notes from the call` section at the end and leaves the rest
@@ -122,16 +139,15 @@ Mac and the note links to it with a delete-by date.
 
 ## Known Gaps
 
-### Samurai Scribe gaps
+### Yogurt gaps
 
-- Unnamed speakers appear as `Sys Speaker 2` and similar. The note keeps those
-  labels until the transcript or the calendar event names the person. Naming
-  them in Samurai Scribe (`rename_person` or `edit_transcript`) improves later
-  notes.
-- This plugin has not been run end to end on a Samurai Scribe recording. Only
-  the MCP server's meeting list and tool names have been checked.
-- Where Samurai Scribe keeps audio, and whether deleting a meeting removes
-  every copy, has not been checked.
+- The skill has run against Yogurt 0.3.79 for listing meetings and for refusing
+  a meeting that was still recording. A full export and filing has only run
+  against a fake server in [scripts/yogurt.test.ts](scripts/yogurt.test.ts).
+- Yogurt has no link that opens a meeting in the app, so the note links the
+  exported transcript and the audio files instead.
+- Where Yogurt keeps its data, and whether trashing a meeting removes the
+  audio, has not been checked.
 
 ### Meetily gaps
 

@@ -12,6 +12,7 @@
   "shareTtl": "7d",
   "adminPack": "~/Vault/Admin/Finance/{date}.json",
   "repoClients": { "acme-labs": "acme", "example/globex-site": "globex" },
+  "ticketClients": { "ACME": "acme", "GLX": "globex" },
   "clients": {
     "acme": {
       "colour": "#5b9cff",

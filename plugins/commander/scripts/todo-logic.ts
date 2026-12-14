@@ -105,15 +105,16 @@ export function sessionClient(
 
 /** The repositories an item names, as "owner/name" in lower case, in the order they appear. */
 export function reposIn(item: string): string[] {
-  const out: string[] = [];
+  const found: [number, string][] = [];
   const clean = (repo: string) => repo.toLowerCase().replace(/[.]+$/, "");
   for (const m of item.matchAll(/github\.com\/([\w.-]+)\/([\w.-]+)/gi))
-    out.push(clean(`${m[1]}/${m[2]}`));
-  const rest = item.replace(/https?:\/\/\S+/g, " ");
+    found.push([m.index, clean(`${m[1]}/${m[2]}`)]);
+  // Blanking each URL with spaces keeps every other match at its own position.
+  const rest = item.replace(/https?:\/\/\S+/g, (url) => " ".repeat(url.length));
   // An owner starts a word: "a/b" inside a path such as "~/Repo/a/b" is not a repository.
   for (const m of rest.matchAll(/(?<![\w./~-])([\w.-]+)\/([\w.-]+)/g))
-    out.push(clean(`${m[1]}/${m[2]}`));
-  return out;
+    found.push([m.index, clean(`${m[1]}/${m[2]}`)]);
+  return found.sort((a, b) => a[0] - b[0]).map(([, repo]) => repo);
 }
 
 /** The ticket key prefixes an item names, such as "PROJ" for "PROJ-12", in the order they appear. */

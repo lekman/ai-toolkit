@@ -137,7 +137,7 @@ describe("reading an item", () => {
       reposIn(
         "Merge acme-labs/api#7 and https://github.com/globex-labs/app/pull/2.",
       ),
-    ).toEqual(["globex-labs/app", "acme-labs/api"]);
+    ).toEqual(["acme-labs/api", "globex-labs/app"]);
     expect(reposIn("Edit ~/Repo/acme/app/README.md")).toEqual([]);
   });
 

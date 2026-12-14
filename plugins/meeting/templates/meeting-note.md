@@ -1,22 +1,21 @@
 ---
-samurai_id: "{meeting id}"
-samurai_kind: document
-meeting: "[[{meeting folder name}]]"
-date: "{YYYY-MM-DD}"
-client: "{Client}"
 type: meeting
-series: "{recurring meeting name, or leave out}"
-source: "{samurai-scribe or meetily}"
+client: "{Client}"
+status: active
+stage: post-meeting
 tags: [meeting]
+created: "{YYYY-MM-DD, the day the note is written}"
+date: "{YYYY-MM-DD, the day of the meeting}"
+series: "{recurring meeting name, or leave out}"
+source: "{yogurt or meetily}"
+yogurt_id: "{meeting id}"
 ---
 
 # {Title}, {D Month YYYY}
 
-Samurai Scribe: Transcript: [[{meeting folder name}/Transcript|full transcript]] · Audio: [[{meeting folder name}/_playback.m4a|playback]] (kept by Samurai Scribe) · Samurai's summary: [[{meeting folder name}/Summary|Summary]] · Notes and screenshots: [[{meeting folder name}/Notes|Notes]]
+Transcript: [[Transcripts/{transcript file name without .md}|full transcript]] · Audio: [me]({file URL of the microphone track}), [them]({file URL of the other side's track}) (kept by Yogurt)
 
-Meetily: Transcript: [[{transcript file name without .md}|full transcript]] · Audio: [audio.mp4](file://{URL-encoded path to the Meetily audio file}) (on this Mac only, delete by {D Mon YYYY})
-
-Keep only the line for the source and delete the other. For Samurai Scribe, link only the files the meeting folder holds, and keep the three `samurai_` and `meeting` keys, which the app uses to tie the note to the meeting. For Meetily, drop the three `samurai_` and `meeting` keys, add `meetily_id: "{id}"` and `audio_delete_by: "{YYYY-MM-DD}"`.
+For Yogurt, keep `yogurt_id` and link the audio tracks that `get_audio` reported, as `file://` URLs with the path URL-encoded. Write "No audio kept" when there are none. For Meetily, replace `yogurt_id` with `meetily_id: "{id}"` and `audio_delete_by: "{YYYY-MM-DD}"`, and link its audio as `[audio.mp4](file://{URL-encoded path}) (on this Mac only, delete by {D Mon YYYY})`. Delete this paragraph.
 
 {Start to end time with time zone, meeting tool, who hosted, who was expected but absent.}
 

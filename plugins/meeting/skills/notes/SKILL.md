@@ -61,11 +61,18 @@ Resolve the client in this order, and ask with AskUserQuestion, listing the
 client names from `~/.claude/obsidian.json`, when none of them names one:
 
 1. an argument naming a client;
-2. a Yogurt folder the meeting is already in whose name is a client name;
-3. the attendees' email domains against `meetings.domains` in
-   `~/.claude/obsidian.json` (a map from domain to client name), ignoring the
-   user's own domains;
-4. the working directory against `clients` in `~/.claude/obsidian.json`.
+2. a Yogurt folder the meeting is already in whose name is a client name, or
+   a key in `meetings.folders` in `~/.claude/obsidian.json` (a map from
+   folder name to client name);
+3. the calendar its event came from, by client name or through
+   `meetings.calendars`;
+4. the attendees' email domains against `meetings.domains` (a map from
+   domain to client name), ignoring the user's own domains;
+5. the working directory against `clients` in `~/.claude/obsidian.json`.
+
+The client names are the clients in `~/.claude/obsidian.json` and the
+folders under `Clients` in the vault. Use only these details, never the
+transcript, to find the client.
 
 Then read `meetings.local_only` (a list of client names, absent means empty):
 
@@ -183,10 +190,12 @@ Rules for the content:
 Skip this step for Meetily.
 
 ```bash
-$Y --file <id> --folder "<Client>"
+$Y --file <id> --folder "<Folder>"
 ```
 
-It makes the folder when it is missing, so each client has one Yogurt folder
+`<Folder>` is the key in `meetings.folders` whose value is the client, or the
+client's name when it has no such key. Skip the step when the meeting is in
+that folder already. It makes the folder when it is missing, so each client has one Yogurt folder
 and Yogurt's own search and `ask` can be limited to that client. Yogurt
 refuses when changes are not allowed in its Settings. Say so once, and do not
 retry.

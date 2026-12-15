@@ -1,5 +1,5 @@
 {
   "name": "meeting",
   "description": "Meeting notes from meetings recorded and transcribed on your Mac by Yogurt or Meetily: write a note in the client's Obsidian vault folder with a shareable part (attendees, summary, mood and momentum, decisions, actions) and an internal record with the evidence, with a per-client rule that only a local model reads the transcript",
-  "version": "0.5.0"
+  "version": "0.6.0"
 }

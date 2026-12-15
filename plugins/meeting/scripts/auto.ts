@@ -44,7 +44,12 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { type Meeting, type MeetingDetail, Yogurt } from "./yogurt.ts";
+import {
+  fileMeeting,
+  type Meeting,
+  type MeetingDetail,
+  Yogurt,
+} from "./yogurt.ts";
 
 export const LABEL = "com.lekman.meeting-auto";
 export const SESSION_NAME = "Meetings";
@@ -52,105 +57,177 @@ export const TERMINAL_NAME = "meetings";
 
 /** The parts of ~/.claude/obsidian.json this job reads. */
 export interface VaultConfig {
+  /** Calendar names that differ from the client's name, to the client. */
+  calendars: Record<string, string>;
+  /** The client names: obsidian.json's clients and the vault's Clients folders. */
   clients: string[];
   domains: Record<string, string>;
+  /** Yogurt folder names that differ from the client's name, to the client. */
+  folders: Record<string, string>;
   localOnly: string[];
   vault: string;
 }
 
-/** What the job remembers between runs. */
-export interface State {
-  /** Meetings handed to a session, by id: when, and to which terminal. */
-  done: Record<string, { at: string; client: string; to: string }>;
-  /** Meetings waiting in the pending file, by id, with the reason given there. */
-  pending: Record<string, { at: string; reason: string }>;
-}
-
-/** One terminal as `hc ls --json` lists it. */
-export interface Terminal {
-  address: string;
-  agent?: string;
-  name?: string;
-  state?: string;
-  status?: string;
-}
-
-/** Where a meeting goes, or why it waits. */
-export type Route =
-  | { client: string; kind: "hosted" }
-  | { client: string; kind: "local" }
-  | { kind: "wait"; reason: string };
-
-/** The client names and meeting rules in obsidian.json. */
+/** The client names and meeting rules in obsidian.json, and the vault's client folders. */
 export function readVaultConfig(
   path = join(homedir(), ".claude", "obsidian.json"),
 ): VaultConfig {
   const raw = JSON.parse(readFileSync(path, "utf8")) as {
     clients?: Record<string, string | { name?: string }> | string[];
-    meetings?: { domains?: Record<string, string>; local_only?: string[] };
+    meetings?: {
+      calendars?: Record<string, string>;
+      domains?: Record<string, string>;
+      folders?: Record<string, string>;
+      local_only?: string[];
+    };
     vault?: string;
   };
   if (!raw.vault) throw new Error(`${path} names no vault`);
   const entries = Array.isArray(raw.clients)
     ? raw.clients
     : Object.values(raw.clients ?? {});
+  let folders: string[] = [];
+  try {
+    folders = readdirSync(join(raw.vault, "Clients"), {
+      withFileTypes: true,
+    })
+      .filter((d) => d.isDirectory() && !d.name.startsWith("."))
+      .map((d) => d.name);
+  } catch {
+    // A vault with no Clients folder has only the clients obsidian.json names.
+  }
+  // One name per client: a vault folder that differs from a configured name only in case is the same client.
+  const seen = new Set<string>();
   const clients = [
-    ...new Set(
-      entries
-        .map((c) => (typeof c === "string" ? c : c?.name))
-        .filter((c): c is string => Boolean(c)),
-    ),
-  ];
+    ...entries.map((c) => (typeof c === "string" ? c : c?.name)),
+    ...folders,
+  ].filter((c): c is string => {
+    if (!c || seen.has(c.toLowerCase())) return false;
+    seen.add(c.toLowerCase());
+    return true;
+  });
   return {
+    calendars: raw.meetings?.calendars ?? {},
     clients,
     domains: raw.meetings?.domains ?? {},
+    folders: raw.meetings?.folders ?? {},
     localOnly: raw.meetings?.local_only ?? [],
     vault: raw.vault,
   };
 }
 
+/** What a meeting's metadata says about its client. */
+export interface Resolution {
+  /** The client, when every clue that names one names the same one. */
+  client: null | string;
+  /** Each clue that named a client, such as `calendar "Globex work" says Globex`. */
+  reasons: string[];
+}
+
+/** A meeting as get_meeting gives it, with the fields the client is found from. */
+export type MeetingMeta = Pick<Meeting, "attendees" | "folders" | "title"> &
+  Partial<Pick<MeetingDetail, "calendar_event" | "suggested_folder">>;
+
+const nameOf = (f: null | string | { name?: string } | undefined) =>
+  (typeof f === "string" ? f : f?.name)?.trim() ?? "";
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
- * The meeting's client, as the notes skill resolves it without asking: a
- * Yogurt folder named after a client, then the attendees' email domains in
- * meetings.domains when they all point to one client. Null when neither
- * names exactly one.
+ * The meeting's client, from its metadata only and never from what was
+ * said. The clues, in order: the Yogurt folders it is in, the calendar its
+ * event came from, the attendees' email domains, the folder Yogurt
+ * suggests, and words in the title that name a client. A folder or a
+ * calendar names a client by the client's own name or through
+ * meetings.folders or meetings.calendars. When the clues name two clients,
+ * the client is null and the reasons say which clue named which.
  */
 export function resolveClient(
-  meeting: Pick<Meeting, "attendees" | "folders">,
-  config: Pick<VaultConfig, "clients" | "domains">,
-): null | string {
-  const byName = new Map(config.clients.map((c) => [c.toLowerCase(), c]));
-  const fromFolders = new Set(
-    meeting.folders
-      .map((f) => (typeof f === "string" ? f : f.name))
-      .map((name) => byName.get(name.trim().toLowerCase()))
-      .filter((c): c is string => Boolean(c)),
+  meeting: MeetingMeta,
+  config: Pick<VaultConfig, "calendars" | "clients" | "domains" | "folders">,
+): Resolution {
+  // The first spelling of a client is its name, so two spellings never become two clients.
+  const byName = new Map<string, string>();
+  for (const c of config.clients)
+    if (!byName.has(c.toLowerCase())) byName.set(c.toLowerCase(), c);
+  const lower = (map: Record<string, string>) =>
+    new Map(
+      Object.entries(map).map(([k, v]) => [
+        k.trim().toLowerCase(),
+        byName.get(v.trim().toLowerCase()) ?? v,
+      ]),
+    );
+  const folders = lower(config.folders);
+  const calendars = lower(config.calendars);
+  const domains = lower(config.domains);
+  const named = (name: string, aliases: Map<string, string>) =>
+    aliases.get(name.toLowerCase()) ?? byName.get(name.toLowerCase());
+
+  const clues: [string, string][] = [];
+  for (const f of meeting.folders) {
+    const name = nameOf(f);
+    const client = name && named(name, folders);
+    if (client) clues.push([`folder "${name}"`, client]);
+  }
+  const calendar = meeting.calendar_event?.calendar?.trim();
+  const fromCalendar = calendar && named(calendar, calendars);
+  if (fromCalendar) clues.push([`calendar "${calendar}"`, fromCalendar]);
+  for (const a of meeting.attendees) {
+    const domain = a.email?.split("@")[1]?.trim().toLowerCase();
+    const client = domain && domains.get(domain);
+    if (client) clues.push([`attendee domain ${domain}`, client]);
+  }
+  const suggested = nameOf(meeting.suggested_folder);
+  const fromSuggested = suggested && named(suggested, folders);
+  if (fromSuggested)
+    clues.push([`suggested folder "${suggested}"`, fromSuggested]);
+  const words = [
+    ...config.clients.map(
+      (c) => [c, byName.get(c.toLowerCase()) ?? c] as const,
+    ),
+    ...[...folders].map(([alias, c]) => [alias, c] as const),
+  ];
+  for (const [word, client] of words)
+    if (
+      new RegExp(
+        `(^|[^\\p{L}\\p{N}])${escapeRegExp(word)}($|[^\\p{L}\\p{N}])`,
+        "iu",
+      ).test(meeting.title)
+    )
+      clues.push([`title word "${word}"`, client]);
+
+  const reasons = [
+    ...new Set(clues.map(([why, client]) => `${why} says ${client}`)),
+  ];
+  const clients = new Set(clues.map(([, client]) => client));
+  return { client: clients.size === 1 ? [...clients][0]! : null, reasons };
+}
+
+/** The Yogurt folder a client's meetings are filed in: its alias in meetings.folders, or its name. */
+export function folderFor(
+  client: string,
+  config: Pick<VaultConfig, "folders">,
+): string {
+  const alias = Object.entries(config.folders).find(
+    ([, c]) => c.trim().toLowerCase() === client.toLowerCase(),
   );
-  if (fromFolders.size === 1) return [...fromFolders][0]!;
-  if (fromFolders.size > 1) return null;
-  const domains = Object.fromEntries(
-    Object.entries(config.domains).map(([d, c]) => [d.toLowerCase(), c]),
-  );
-  const fromDomains = new Set(
-    meeting.attendees
-      .map((a) => a.email?.split("@")[1]?.toLowerCase())
-      .map((d) => (d ? domains[d] : undefined))
-      .filter((c): c is string => Boolean(c)),
-  );
-  return fromDomains.size === 1 ? [...fromDomains][0]! : null;
+  return alias ? alias[0] : client;
 }
 
 /** Whether a client's transcripts may be read only by a local model. */
 export const isLocalOnly = (client: string, config: VaultConfig) =>
   config.localOnly.some((c) => c.toLowerCase() === client.toLowerCase());
 
-/** Where a meeting of this client goes. */
-export function route(client: null | string, config: VaultConfig): Route {
+/** Where a meeting goes, given what its metadata says about its client. */
+export function route(found: Resolution, config: VaultConfig): Route {
+  const client = found.client;
   if (!client)
     return {
       kind: "wait",
       reason:
-        "no client found from its Yogurt folders or meetings.domains; file it in a folder named after the client",
+        found.reasons.length > 0
+          ? `its clues name different clients (${found.reasons.join("; ")}); file it in the right client's folder`
+          : "no client found from its folders, calendar, attendee domains, suggested folder or title; file it in a folder named after the client",
     };
   return isLocalOnly(client, config)
     ? { client, kind: "local" }
@@ -247,16 +324,19 @@ export function pendingLine(
 
 /** What one run needs from outside, so tests can replace it. */
 export interface Deps {
-  /** Whether Yogurt has written the meeting's summary. */
-  hasSummary(id: string): Promise<boolean>;
+  /** Put the meeting in this Yogurt folder, making the folder when it is missing. */
+  file(id: string, folder: string): Promise<void>;
   /** `hc` with arguments; ok when it exited 0. */
   hc(args: string[]): { ok: boolean; stdout: string };
   /** Whether the Claude Code in this terminal runs on a local model. */
   isLocal(t: Terminal): boolean;
   listMeetings(): Promise<Meeting[]>;
   log(line: string): void;
-  /** One meeting by id, for a waiting meeting older than the listed ones. */
-  meeting(id: string): Promise<Meeting>;
+  /**
+   * One meeting by id with its calendar event, suggested folder and summary.
+   * Only whether the summary exists is used; it is never logged or passed on.
+   */
+  meeting(id: string): Promise<MeetingDetail>;
   now(): Date;
   /** Wait between checks while a new session starts. */
   pause(ms: number): Promise<void>;
@@ -362,6 +442,37 @@ async function meetingsSession(
   return null;
 }
 
+/** File the meeting in its client's Yogurt folder, unless it is in it already. A failure is logged, and the run goes on. */
+async function fileInto(
+  deps: Deps,
+  meeting: Pick<Meeting, "folders" | "id">,
+  client: string,
+  config: VaultConfig,
+  options: RunOptions,
+): Promise<void> {
+  const folder = folderFor(client, config);
+  if (
+    meeting.folders.some(
+      (f) => nameOf(f).toLowerCase() === folder.toLowerCase(),
+    )
+  )
+    return;
+  if (options.dryRun) {
+    deps.log(
+      `dry run: would file ${meeting.id} in the Yogurt folder "${folder}"`,
+    );
+    return;
+  }
+  try {
+    await deps.file(meeting.id, folder);
+    deps.log(`${meeting.id} filed in the Yogurt folder "${folder}"`);
+  } catch (err) {
+    deps.log(
+      `${meeting.id}: filing in "${folder}" failed: ${(err as Error).message}`,
+    );
+  }
+}
+
 export interface RunOptions {
   dryRun?: boolean;
   /** How far back a meeting's end may be, in hours. */
@@ -413,10 +524,13 @@ export async function runOnce(
       counts.done++;
       continue;
     }
-    if (!(await deps.hasSummary(m.id))) continue;
+    const detail = await deps.meeting(m.id);
+    if (!detail.summary?.trim()) continue;
 
-    const client = resolveClient(m, config);
-    const where = route(client, config);
+    const found = resolveClient(detail, config);
+    const client = found.client;
+    if (client) await fileInto(deps, detail, client, config, options);
+    const where = route(found, config);
     let target: null | Terminal = null;
     let reason = "";
     if (where.kind === "wait") reason = where.reason;
@@ -527,13 +641,8 @@ function liveDeps(logFile: string): { close(): void; deps: Deps } {
   return {
     close: () => yogurt?.close(),
     deps: {
-      async hasSummary(id) {
-        const d = await (
-          await client()
-        ).call<MeetingDetail>("get_meeting", {
-          id,
-        });
-        return Boolean(d.summary?.trim());
+      async file(id, folder) {
+        await fileMeeting(await client(), id, folder);
       },
       hc: hcCommand,
       isLocal: terminalIsLocal,

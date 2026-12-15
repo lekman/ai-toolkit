@@ -57,6 +57,9 @@
     }
   },
   "meetings": {
-    "local_only": ["Globex"]
+    "local_only": ["Globex"],
+    "domains": { "globex.example": "Globex" },
+    "calendars": { "Globex work": "Globex" },
+    "folders": { "Initech": "Initech Security" }
   }
 }

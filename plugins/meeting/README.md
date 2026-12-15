@@ -161,13 +161,41 @@ other meeting goes to a Claude session as `/meeting:notes <id> <Client>`:
   meeting gets one line in the pending file, and the next run sends it once
   one runs.
 - **A meeting whose client cannot be found** waits in the pending file too,
-  because it could belong to a local-only client. The job finds the client as
-  the skill does without asking: from a Yogurt folder named after the client,
-  then from `meetings.domains`. File the meeting in a Yogurt folder named
-  after the client, or add the attendees' domain to `meetings.domains`.
+  because it could belong to a local-only client.
+
+The job finds the client from the meeting's metadata only, never from what
+was said, so no model reads a local-only client's transcript to sort it. It
+reads five clues:
+
+1. the Yogurt folders the meeting is in;
+2. the calendar its event came from;
+3. the attendees' email domains, through `meetings.domains`;
+4. the folder Yogurt suggests;
+5. words in the title that name a client.
+
+A folder or a calendar names a client by the client's own name, or through
+`meetings.folders` or `meetings.calendars` when the names differ. The client
+names are the clients in `~/.claude/obsidian.json` and the folders under
+`Clients` in the vault. When every clue that names a client names the same
+one, the job files the meeting in that client's Yogurt folder and hands it
+over. When two clues name different clients, it files nothing and lists the
+meeting in the pending file with each clue, so you can file it yourself.
+
+```json
+{
+  "meetings": {
+    "calendars": { "Globex work": "Globex" },
+    "domains": { "globex.example": "Globex" },
+    "folders": { "Initech": "Initech Security" }
+  }
+}
+```
+
+Filing needs changes allowed in Yogurt's Settings. When filing fails, the job
+logs it and still hands the meeting over.
 
 The job reads no transcript, and from Yogurt it takes only the meetings'
-details and whether a summary exists. It holds no secret. Its files are in
+details, its calendar and suggested folder, and whether a summary exists. It holds no secret. Its files are in
 `~/.claude/meeting`:
 
 | File              | What it holds                                                 |

@@ -2,8 +2,8 @@
 
 [ai-toolkit](../README.md)
 
-Repository-level checks. Not published, not part of any plugin: these guard
-this repo itself.
+Repository-level checks and jobs. Not published, not part of any plugin: these guard
+this repo and the instructions it holds.
 
 ## Keeping Client Content Out of a Public Repo
 
@@ -57,3 +57,40 @@ Each of the first two was added after the mode before it let something through:
 
 Run `--history` before assuming the published repo is clean. It is the check
 that answers the question people actually mean.
+
+## Opening the Monthly Harness Review
+
+The toolkit's instructions are written for one model and read by the next.
+[harness-review.ts](harness-review.ts) opens a review each month, and an extra
+one when Claude Code lists a new main model, so the instructions are checked
+against each model they now run on.
+
+A launchd job runs it every morning at 09:23. On most days it does nothing. On
+the first working day of a month with no review, or the first run after a new
+main model appears, it:
+
+- writes a review note in the vault, under
+  `Personal/Initiatives/ai-toolkit/reviews/`, with the main models, the Claude
+  Code releases since the last review, the size of the always-loaded text, the
+  booster words in it, and the month's skill outcomes;
+- adds a task for the client named at install, so the planner schedules the
+  review;
+- records the review in `~/.config/harness-review/state.json`.
+
+The job only counts. It starts no model and reads no session, meeting or client
+content. The session that picks the task up runs `/doctor prompt-audit` with the
+scope written in the note, and proposes at most three changes.
+
+The models come from Claude Code's model catalog cache and the releases from
+its changelog cache, both under `~/.claude/cache/`. Those are Claude Code's own
+files, not a published interface. When one is missing the note says "not
+found", and a missing catalog means no model review opens.
+
+Install it from the main checkout, which always stays on `main`, because the job
+runs the file from where it was installed:
+
+```bash
+bun scripts/harness-review.ts install --client <id>   # the first review is next month's
+bun scripts/harness-review.ts run --dry-run --force   # show the note it would write
+bun scripts/harness-review.ts uninstall
+```

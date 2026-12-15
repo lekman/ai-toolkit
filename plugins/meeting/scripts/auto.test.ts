@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
@@ -12,11 +13,11 @@ import { join } from "node:path";
 import type { MeetingDetail } from "./yogurt";
 
 import {
+  clearPending,
   type Deps,
   folderFor,
   jobCommand,
-  localBaseUrl,
-  localSessions,
+  type NewTask,
   notedIds,
   pendingLine,
   plist,
@@ -26,6 +27,7 @@ import {
   route,
   runOnce,
   shellQuote,
+  taskClientId,
   type Terminal,
   type VaultConfig,
   writeState,
@@ -69,7 +71,8 @@ function setup() {
     pending: join(dir, "pending.md"),
     state: join(dir, "state.json"),
   };
-  return { config, dir, files, vault };
+  const globexNotes = join(vault, "Clients", "Globex", "Meetings");
+  return { config, dir, files, globexNotes, vault };
 }
 
 /** Fake outside world: meetings, which have summaries, and the terminals hc lists. */
@@ -79,10 +82,12 @@ function fake(
   options: {
     byId?: MeetingDetail[];
     fileFails?: boolean;
-    local?: string[];
     sendFails?: boolean;
     summaries?: string[];
     summaryFails?: string[];
+    /** The summary Yogurt gives each meeting that has one. */
+    summaryText?: string;
+    taskFails?: boolean;
   } = {},
 ) {
   const calls: string[][] = [];
@@ -90,7 +95,14 @@ function fake(
   const summarised = new Set(options.summaries ?? meetings.map((m) => m.id));
   const live = [...terminals];
   const filed: [string, string][] = [];
+  const tasks: NewTask[] = [];
   const deps: Deps = {
+    async addTask(task) {
+      if (options.taskFails) throw new Error("tasks add: server not reachable");
+      tasks.push(task);
+      return `task-${tasks.length}`;
+    },
+    audio: async () => [{ path: "/a/me.m4a", track: "me" }],
     async file(id, folder) {
       if (options.fileFails) throw new Error("changes not allowed");
       filed.push([id, folder]);
@@ -112,20 +124,38 @@ function fake(
       if (args[0] === "send") return { ok: !options.sendFails, stdout: "" };
       return { ok: false, stdout: "" };
     },
-    isLocal: (t) => (options.local ?? []).includes(t.address),
     listMeetings: async () => meetings,
     log: (line) => logs.push(line),
     async meeting(id) {
       if (options.summaryFails?.includes(id)) throw new Error("Yogurt failed");
       const m = [...meetings, ...(options.byId ?? [])].find((x) => x.id === id);
       if (!m) throw new Error(`no meeting ${id}`);
-      return { ...m, summary: summarised.has(id) ? "written" : null };
+      return {
+        ...m,
+        summary: summarised.has(id) ? (options.summaryText ?? "written") : null,
+      };
     },
     now: () => NOW,
     pause: async () => {},
   };
   const sends = () => calls.filter((c) => c[0] === "send");
-  return { calls, deps, filed, logs, sends };
+  return { calls, deps, filed, logs, sends, tasks };
+}
+
+const SUMMARY = [
+  "## Release plan",
+  "- The release moves to Friday.",
+  "",
+  "## Next steps",
+  "- **Dana:** send the test report.",
+  "- **Lee:** book the review.",
+].join("\n");
+
+/** The one note in a folder, and its text. */
+function onlyNote(dir: string) {
+  const names = readdirSync(dir).filter((f) => f.endsWith(".md"));
+  expect(names).toHaveLength(1);
+  return { name: names[0]!, text: readFileSync(join(dir, names[0]!), "utf8") };
 }
 
 test("each clue alone names the client: folder, calendar, domain, suggested folder, title", () => {
@@ -254,44 +284,6 @@ test("a note's yogurt_id marks the meeting as written up; a transcript does not"
   expect(ids.has("m-transcript")).toBe(false);
 });
 
-test("only a localhost base URL counts as a local model", () => {
-  expect(
-    localBaseUrl(
-      "claude --name X HOME=/u ANTHROPIC_BASE_URL=http://localhost:1234 TERM=x",
-    ),
-  ).toBe(true);
-  expect(
-    localBaseUrl("claude ANTHROPIC_BASE_URL=http://127.0.0.1:8080/v1"),
-  ).toBe(true);
-  expect(
-    localBaseUrl("claude ANTHROPIC_BASE_URL=https://api.anthropic.com"),
-  ).toBe(false);
-  expect(
-    localBaseUrl("claude ANTHROPIC_BASE_URL=http://localhost.evil.example"),
-  ).toBe(false);
-  expect(localBaseUrl("claude HOME=/u")).toBe(false);
-});
-
-test("local sessions are live Claude Code terminals on this Mac, free ones first, none with a dialog", () => {
-  const ts: Terminal[] = [
-    { address: "t1", agent: "claude-code", state: "live", status: "working" },
-    { address: "t2", agent: "claude-code", state: "live", status: "blocked" },
-    { address: "t3", agent: "claude-code", state: "live", status: "idle" },
-    {
-      address: "server/t4",
-      agent: "claude-code",
-      state: "live",
-      status: "idle",
-    },
-    { address: "t5", agent: "zsh", state: "live" },
-  ];
-  const all = () => true;
-  expect(localSessions(ts, all).map((t) => t.address)).toEqual(["t3", "t1"]);
-  expect(
-    localSessions(ts, (t) => t.address === "t1").map((t) => t.address),
-  ).toEqual(["t1"]);
-});
-
 test("a hosted client's meeting goes to the meetings session, once", async () => {
   const { config, files } = setup();
   const m = meeting("m1", { folders: ["Acme"] });
@@ -323,60 +315,129 @@ test("the meetings session is started when it is missing", async () => {
   expect(f.sends()).toEqual([["send", "t99", "/meeting:notes m1 Acme"]]);
 });
 
-test("a local-only client's meeting goes only to a claude-local session", async () => {
-  const { config, files } = setup();
-  const ts: Terminal[] = [
-    {
-      address: "t7",
-      agent: "claude-code",
-      name: "meetings",
-      state: "live",
-      status: "idle",
-    },
-    { address: "t8", agent: "claude-code", state: "live", status: "idle" },
-  ];
-  const f = fake([meeting("m2", { folders: ["Globex"] })], ts, {
-    local: ["t8"],
-  });
-  await runOnce(f.deps, config, files);
-  expect(f.sends()).toEqual([["send", "t8", "/meeting:notes m2 Globex"]]);
-  expect(f.calls.some((c) => c[0] === "run")).toBe(false);
-});
-
-test("negative: with no claude-local session, a local-only meeting gets one pending line and is not sent", async () => {
-  const { config, files } = setup();
-  const ts: Terminal[] = [
-    {
-      address: "t7",
-      agent: "claude-code",
-      name: "meetings",
-      state: "live",
-      status: "idle",
-    },
-  ];
-  const m = meeting("m2", { folders: ["Globex"] });
-  const f = fake([m], ts);
-  expect((await runOnce(f.deps, config, files)).waiting).toBe(1);
+test("a local-only client's note is written from Yogurt's summary, its actions become tasks, and nothing is sent", async () => {
+  const { config, files, globexNotes } = setup();
+  const meetingsT: Terminal = {
+    address: "t7",
+    agent: "claude-code",
+    name: "meetings",
+    state: "live",
+    status: "idle",
+  };
+  const m = meeting("m2", { folders: ["Globex"], title: "Standup" });
+  const f = fake([m], [meetingsT], { summaryText: SUMMARY });
+  expect((await runOnce(f.deps, config, files)).written).toBe(1);
   expect(f.sends()).toEqual([]);
   expect(f.calls.some((c) => c[0] === "run")).toBe(false);
+
+  const note = onlyNote(globexNotes);
+  expect(note.name).toBe("2026-12-15 Standup.md");
+  expect(note.text).toContain('yogurt_id: "m2"');
+  expect(note.text).toContain("#### Release plan");
+  expect(note.text).toContain("- [ ] Dana: send the test report.");
+  expect(note.text).toContain("- Dana: send the test report. Task task-1.");
+  expect(note.text).toContain("- Lee: book the review. Task task-2.");
+  expect(f.tasks).toEqual([
+    {
+      client: "Globex",
+      summary:
+        'Owner: Dana. From the meeting "Standup" on 2026-12-15; note Clients/Globex/Meetings/2026-12-15 Standup.md.',
+      title: "send the test report.",
+    },
+    expect.objectContaining({ client: "Globex", title: "book the review." }),
+  ]);
+  expect(readState(files.state).done.m2?.to).toBe(
+    "Clients/Globex/Meetings/2026-12-15 Standup.md",
+  );
+  // Nothing the summary says reaches the log.
+  expect(f.logs.join("\n")).not.toContain("test report");
+
+  // The next run finds the note and adds no task twice.
+  const again = fake([m], [meetingsT], { summaryText: SUMMARY });
+  await runOnce(again.deps, config, files);
+  expect(again.tasks).toEqual([]);
+});
+
+test("negative: a local-only meeting without a summary waits an hour silently, then gets one pending line, and is written once the summary comes", async () => {
+  const { config, files, globexNotes } = setup();
+  const recent = meeting("m2", {
+    end: "2026-12-15T11:30:00Z",
+    folders: ["Globex"],
+  });
+  const quiet = fake([recent], [], { summaries: [] });
+  expect((await runOnce(quiet.deps, config, files)).waiting).toBe(0);
+  expect(existsSync(files.pending)).toBe(false);
+
+  const m = meeting("m2", { folders: ["Globex"] });
+  expect(
+    (await runOnce(fake([m], [], { summaries: [] }).deps, config, files))
+      .waiting,
+  ).toBe(1);
   const first = readFileSync(files.pending, "utf8");
   expect(first).toContain("m2");
-  expect(first).toContain("/meeting:notes m2 Globex");
+  expect(first).toContain("Yogurt has written no summary");
+  expect(existsSync(globexNotes)).toBe(false);
 
-  // The next run writes no second line, and sends once a local session runs.
-  await runOnce(fake([m], ts).deps, config, files);
+  // The next run writes no second line, and writes the note once Yogurt has a summary.
+  await runOnce(fake([m], [], { summaries: [] }).deps, config, files);
   expect(readFileSync(files.pending, "utf8")).toBe(first);
-  const later = fake(
-    [m],
-    [
-      ...ts,
-      { address: "t8", agent: "claude-code", state: "live", status: "idle" },
-    ],
-    { local: ["t8"] },
-  );
+  const later = fake([m], [], { summaryText: SUMMARY });
   await runOnce(later.deps, config, files);
-  expect(later.sends()).toEqual([["send", "t8", "/meeting:notes m2 Globex"]]);
+  expect(onlyNote(globexNotes).name).toBe("2026-12-15 Call.md");
   expect(readState(files.state).pending.m2).toBeUndefined();
+  expect(readFileSync(files.pending, "utf8")).not.toContain("m2");
+});
+
+test("negative: when the task database fails, the note is still written and says which actions have no task", async () => {
+  const { config, files, globexNotes } = setup();
+  const f = fake([meeting("m2", { folders: ["Globex"] })], [], {
+    summaryText: SUMMARY,
+    taskFails: true,
+  });
+  expect((await runOnce(f.deps, config, files)).written).toBe(1);
+  expect(onlyNote(globexNotes).text).toContain(
+    "- Dana: send the test report. No task: tasks add: server not reachable.",
+  );
+  expect(f.logs.join("\n")).toContain("2 of 2 actions got no task");
+  expect(readState(files.state).done.m2).toBeDefined();
+});
+
+test("a dry run of a local-only meeting writes no note and adds no task", async () => {
+  const { config, files, globexNotes } = setup();
+  const f = fake([meeting("m2", { folders: ["Globex"] })], [], {
+    summaryText: SUMMARY,
+  });
+  expect((await runOnce(f.deps, config, files, { dryRun: true })).written).toBe(
+    1,
+  );
+  expect(existsSync(globexNotes)).toBe(false);
+  expect(f.tasks).toEqual([]);
+  expect(f.logs.join("\n")).toContain(
+    "would write Clients/Globex/Meetings/2026-12-15 Call.md with 2 actions as tasks",
+  );
+});
+
+test("a meeting's lines leave the pending file, and other meetings' lines stay", () => {
+  const { files } = setup();
+  writeFileSync(
+    files.pending,
+    "- 10:00Z meeting m1 of 2026-12-15: x.\n- 10:00Z meeting m10 of 2026-12-15: y.\n- 11:00Z meeting m1 of 2026-12-15: z.\n",
+  );
+  clearPending(files.pending, "m1");
+  expect(readFileSync(files.pending, "utf8")).toBe(
+    "- 10:00Z meeting m10 of 2026-12-15: y.\n",
+  );
+  clearPending(join(files.pending, "missing"), "m1");
+});
+
+test("a client's task database id is matched by name or id in any case", () => {
+  const clients = [
+    { id: "globex", name: "Globex" },
+    { id: "initech-security", name: "Initech Security" },
+  ];
+  expect(taskClientId("globex", clients)).toBe("globex");
+  expect(taskClientId("initech security", clients)).toBe("initech-security");
+  expect(() => taskClientId("Acme", clients)).toThrow('no client "Acme"');
 });
 
 test("negative: a meeting with no client waits and never goes to a hosted session", async () => {
@@ -465,17 +526,19 @@ test("negative: a meetings session with a dialog open gets nothing this run", as
   expect(readState(files.state).done.m1).toBeUndefined();
 });
 
-test("a dry run sends nothing and writes no state", async () => {
-  const { config, files } = setup();
+test("a dry run sends nothing, writes no note and writes no state", async () => {
+  const { config, files, globexNotes } = setup();
   const f = fake(
     [
       meeting("m1", { folders: ["Acme"] }),
       meeting("m2", { folders: ["Globex"] }),
+      meeting("m3"),
     ],
     [],
   );
   const counts = await runOnce(f.deps, config, files, { dryRun: true });
-  expect(counts).toMatchObject({ sent: 1, waiting: 1 });
+  expect(counts).toMatchObject({ sent: 1, waiting: 1, written: 1 });
+  expect(existsSync(globexNotes)).toBe(false);
   expect(f.sends()).toEqual([]);
   expect(f.calls.some((c) => c[0] === "run")).toBe(false);
   expect(existsSync(files.state)).toBe(false);
@@ -593,8 +656,8 @@ test("a successful send is saved before a later meeting can fail the run", async
   expect(readState(files.state).done.a?.to).toBe("t7");
 });
 
-test("a waiting meeting older than the listed ones is read by id and sent", async () => {
-  const { config, files } = setup();
+test("a waiting meeting older than the listed ones is read by id and written", async () => {
+  const { config, files, globexNotes } = setup();
   const old = meeting("old", {
     end: "2026-10-01T10:30:00Z",
     folders: ["Globex"],
@@ -605,17 +668,10 @@ test("a waiting meeting older than the listed ones is read by id and sent", asyn
     { done: {}, pending: { old: { at: "2026-10-01T11:00Z", reason: "x" } } },
     NOW,
   );
-  const f = fake(
-    [],
-    [{ address: "t8", agent: "claude-code", state: "live", status: "idle" }],
-    {
-      byId: [old],
-      local: ["t8"],
-      summaries: ["old"],
-    },
-  );
+  const f = fake([], [], { byId: [old], summaries: ["old"] });
   await runOnce(f.deps, config, files);
-  expect(f.sends()).toEqual([["send", "t8", "/meeting:notes old Globex"]]);
+  expect(onlyNote(globexNotes).name).toBe("2026-10-01 Call.md");
+  expect(readState(files.state).pending.old).toBeUndefined();
 });
 
 test("negative: a waiting meeting Yogurt cannot read keeps waiting", async () => {
@@ -684,8 +740,8 @@ test("a meeting whose client is found is filed in its folder, then handed over",
   ]);
 });
 
-test("a local-only meeting is filed even while it waits for a claude-local session", async () => {
-  const { config, files } = setup();
+test("a local-only meeting is filed in its folder and written", async () => {
+  const { config, files, globexNotes } = setup();
   const m = meeting("m2", {
     calendar_event: {
       calendar: "Globex work",
@@ -698,9 +754,7 @@ test("a local-only meeting is filed even while it waits for a claude-local sessi
   await runOnce(f.deps, config, files);
   expect(f.filed).toEqual([["m2", "Globex"]]);
   expect(f.sends()).toEqual([]);
-  expect(readFileSync(files.pending, "utf8")).toContain(
-    "no claude-local session",
-  );
+  expect(onlyNote(globexNotes).text).toContain('client: "Globex"');
 });
 
 test("negative: a meeting already in its folder is not filed again, and a failed filing does not stop the handoff", async () => {

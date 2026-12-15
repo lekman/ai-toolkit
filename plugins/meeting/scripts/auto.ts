@@ -7,25 +7,32 @@
  *   bun auto.ts install [--interval 600] [--pin] [--dry-run]
  *   bun auto.ts uninstall [--dry-run]
  *
+ *   bun auto.ts write <id> [--client <name>] [--dry-run]
+ *
  * `run` is what the launchd job calls. It lists recent meetings through
  * yogurt.ts's client, skips any that is still recording, has a note in a
  * client's Meetings folder (a note whose frontmatter holds its yogurt_id),
  * or is in the done list. For each other meeting whose summary Yogurt has
- * written, it resolves the client as the notes skill does and hands the
- * meeting to a Claude session with `/meeting:notes <id> <client>`:
+ * written, it resolves the client from the meeting's metadata:
  *
- * - a client in meetings.local_only goes to a running claude-local session,
- *   and never to a hosted one. With none running, the meeting gets one line
- *   in the pending file and waits for the next run;
+ * - a client in meetings.local_only gets its note written by this script,
+ *   with no model, from Yogurt's own summary and the meeting's metadata
+ *   (summary-note.ts). Yogurt's local model wrote that summary on this Mac.
+ *   Each action in it becomes a task for the client through the `tasks`
+ *   command. When Yogurt has written no summary an hour after the meeting
+ *   ended, the meeting gets one line in the pending file;
  * - any other client goes to the Herdr terminal named "meetings" on this
- *   Mac, which is started when it is missing;
- * - a meeting whose client cannot be resolved also waits in the pending
- *   file, because it could belong to a local-only client.
+ *   Mac, which is started when it is missing, as `/meeting:notes <id> <client>`;
+ * - a meeting whose client cannot be resolved waits in the pending file,
+ *   because it could belong to a local-only client.
  *
- * It reads no transcript and prints nothing that was said: from Yogurt it
- * takes the meeting's metadata and only whether a summary exists. It holds
- * no secret. It writes its log, its state and the pending file to
- * ~/.claude/meeting (MEETING_AUTO_HOME overrides it).
+ * `write` does the first for one meeting, whatever its client.
+ *
+ * It never reads a transcript. A hosted client's summary is only checked
+ * for being there; a local-only client's summary goes only into the vault
+ * note, and its actions into the task database. Nothing that was said is
+ * printed or logged. It holds no secret. It writes its log, its state and
+ * the pending file to ~/.claude/meeting (MEETING_AUTO_HOME overrides it).
  *
  * Yogurt offers no hook or event when a summary is written (its MCP server
  * has no such tool, and the app registers no URL scheme), so the job polls.
@@ -41,11 +48,21 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 
 import {
+  type AudioFile,
+  clientDir,
+  type NoteOptions,
+  parseSummary,
+  plain,
+  withTasks,
+  writeNote,
+} from "./summary-note.ts";
+import {
   fileMeeting,
+  localDay,
   type Meeting,
   type MeetingDetail,
   Yogurt,
@@ -54,6 +71,29 @@ import {
 export const LABEL = "com.lekman.meeting-auto";
 export const SESSION_NAME = "Meetings";
 export const TERMINAL_NAME = "meetings";
+
+/** What the job remembers between runs. */
+export interface State {
+  /** Meetings handed to a session or written up, by id: when, and to which terminal or note. */
+  done: Record<string, { at: string; client: string; to: string }>;
+  /** Meetings waiting in the pending file, by id, with the reason given there. */
+  pending: Record<string, { at: string; reason: string }>;
+}
+
+/** One terminal as `hc ls --json` lists it. */
+export interface Terminal {
+  address: string;
+  agent?: string;
+  name?: string;
+  state?: string;
+  status?: string;
+}
+
+/** Where a meeting goes, or why it waits. */
+export type Route =
+  | { client: string; kind: "hosted" }
+  | { client: string; kind: "local" }
+  | { kind: "wait"; reason: string };
 
 /** The parts of ~/.claude/obsidian.json this job reads. */
 export interface VaultConfig {
@@ -267,33 +307,8 @@ export function notedIds(vault: string): Set<string> {
   return ids;
 }
 
-/** Whether a process's environment points Claude Code at a model on this Mac. */
-export function localBaseUrl(psLine: string): boolean {
-  return /(?:^|\s)ANTHROPIC_BASE_URL=https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/\S*)?(?=\s|$)/.test(
-    psLine,
-  );
-}
-
-/** A Claude Code terminal on this Mac: its address has no machine prefix. */
-const isLocalClaude = (t: Terminal) =>
-  !t.address.includes("/") && t.agent === "claude-code" && t.state === "live";
-
-/** The order to try sessions in: free first, then busy, never one with a dialog open. */
+/** The statuses in which a session takes a message: never one with a dialog open. */
 const READY = ["idle", "done", "working"];
-const byReadiness = (a: Terminal, b: Terminal) =>
-  READY.indexOf(a.status ?? "") - READY.indexOf(b.status ?? "");
-
-/** The claude-local sessions to try, given a test for each terminal. */
-export function localSessions(
-  terminals: Terminal[],
-  isLocal: (t: Terminal) => boolean,
-): Terminal[] {
-  return terminals
-    .filter(isLocalClaude)
-    .filter((t) => READY.includes(t.status ?? ""))
-    .filter(isLocal)
-    .sort(byReadiness);
-}
 
 /** The "meetings" terminal on this Mac, if it is live. */
 export const meetingsTerminal = (terminals: Terminal[]) =>
@@ -322,19 +337,42 @@ export function pendingLine(
   return `- ${at} meeting ${meeting.id} of ${day}${client ? ` (${client})` : ""}: ${reason}; ${run}.`;
 }
 
+/** One task for a client, as the `tasks` command adds it. */
+export interface NewTask {
+  client: string;
+  summary: string;
+  title: string;
+}
+
+/** Remove a meeting's lines from the pending file, once it no longer waits. */
+export function clearPending(path: string, id: string): void {
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return;
+  }
+  const kept = text
+    .split("\n")
+    .filter((line) => !line.includes(` meeting ${id} `));
+  writeFileSync(path, kept.join("\n"));
+}
+
 /** What one run needs from outside, so tests can replace it. */
 export interface Deps {
+  /** Add a task for the client in the task database; its id. */
+  addTask(task: NewTask): Promise<string>;
+  /** The meeting's audio files, as get_audio gives them. */
+  audio(id: string): Promise<AudioFile[]>;
   /** Put the meeting in this Yogurt folder, making the folder when it is missing. */
   file(id: string, folder: string): Promise<void>;
   /** `hc` with arguments; ok when it exited 0. */
   hc(args: string[]): { ok: boolean; stdout: string };
-  /** Whether the Claude Code in this terminal runs on a local model. */
-  isLocal(t: Terminal): boolean;
   listMeetings(): Promise<Meeting[]>;
   log(line: string): void;
   /**
    * One meeting by id with its calendar event, suggested folder and summary.
-   * Only whether the summary exists is used; it is never logged or passed on.
+   * A summary goes only into a local-only client's note; it is never logged.
    */
   meeting(id: string): Promise<MeetingDetail>;
   now(): Date;
@@ -473,6 +511,96 @@ async function fileInto(
   }
 }
 
+/** How long after a meeting ends a local-only client waits for Yogurt's summary before it is listed as waiting. */
+export const SUMMARY_GRACE_MS = 3_600_000;
+
+/** The `--by` name the job's task writes are recorded under. */
+export const TASKS_BY = "meeting-auto";
+
+/** What writing a note from Yogurt's summary did. */
+export interface FromSummary {
+  /** A note for the meeting was there already, so nothing was written or added. */
+  existing: boolean;
+  /** The actions that got no task, with why. */
+  failed: number;
+  path: string;
+  tasks: number;
+}
+
+/**
+ * Write the meeting's note from Yogurt's summary into the client's Meetings
+ * folder, then add each action as a task for the client and put the task ids
+ * in the note's Record. A task that cannot be added is named in the note and
+ * the log; the note stays.
+ */
+export async function writeFromSummary(
+  deps: Pick<Deps, "addTask" | "audio" | "log" | "now">,
+  detail: MeetingDetail,
+  client: string,
+  config: VaultConfig,
+  options: { dryRun?: boolean; timeZone?: string } = {},
+): Promise<FromSummary> {
+  const parts = parseSummary(detail.summary ?? "");
+  const dir = clientDir(config.vault, client);
+  let audio: AudioFile[] = [];
+  try {
+    audio = await deps.audio(detail.id);
+  } catch {
+    // A meeting kept without audio still gets its note; the note says so.
+  }
+  const opts: NoteOptions = {
+    audio,
+    client,
+    domains: config.domains,
+    timeZone: options.timeZone,
+    today: localDay(deps.now().toISOString(), options.timeZone),
+  };
+  if (options.dryRun) {
+    const w = writeNote(dir, detail, parts, opts, () => {});
+    return {
+      existing: w.existing,
+      failed: 0,
+      path: w.path,
+      tasks: w.existing ? 0 : parts.actions.length,
+    };
+  }
+  mkdirSync(dir, { recursive: true });
+  const written = writeNote(dir, detail, parts, opts);
+  if (written.existing)
+    return { existing: true, failed: 0, path: written.path, tasks: 0 };
+  const note = relative(config.vault, written.path);
+  const day = localDay(detail.start, options.timeZone);
+  const tasks: ({ error: string } | { id: string })[] = [];
+  for (const a of parts.actions) {
+    try {
+      const id = await deps.addTask({
+        client,
+        summary: `Owner: ${a.owner ?? "not named"}. From the meeting "${detail.title.trim()}" on ${day}; note ${note}.`,
+        title: plain(a.text).slice(0, 120),
+      });
+      tasks.push({ id });
+    } catch (err) {
+      tasks.push({ error: (err as Error).message });
+    }
+  }
+  if (tasks.length)
+    writeFileSync(
+      written.path,
+      withTasks(readFileSync(written.path, "utf8"), parts.actions, tasks),
+    );
+  const failed = tasks.filter((t) => "error" in t);
+  if (failed.length)
+    deps.log(
+      `${detail.id}: ${failed.length} of ${tasks.length} actions got no task (${(failed[0] as { error: string }).error})`,
+    );
+  return {
+    existing: false,
+    failed: failed.length,
+    path: written.path,
+    tasks: tasks.length - failed.length,
+  };
+}
+
 export interface RunOptions {
   dryRun?: boolean;
   /** How far back a meeting's end may be, in hours. */
@@ -493,10 +621,17 @@ export async function runOnce(
   ).toISOString();
   const state = readState(files.state);
   const noted = notedIds(config.vault);
-  const counts = { done: 0, sent: 0, waiting: 0 };
+  const counts = { done: 0, sent: 0, waiting: 0, written: 0 };
   // Each change is saved at once, so a later failure in the run cannot send a meeting twice.
   const save = () => {
     if (!options.dryRun) writeState(files.state, state, now);
+  };
+
+  // A meeting that no longer waits leaves the state and the pending file.
+  const unwait = (id: string) => {
+    if (!state.pending[id]) return;
+    delete state.pending[id];
+    if (!options.dryRun) clearPending(files.pending, id);
   };
 
   const listed = await deps.listMeetings();
@@ -518,26 +653,59 @@ export async function runOnce(
     if (state.done[m.id]) continue;
     if (noted.has(m.id)) {
       if (state.pending[m.id]) {
-        delete state.pending[m.id];
+        unwait(m.id);
         save();
       }
       counts.done++;
       continue;
     }
     const detail = await deps.meeting(m.id);
-    if (!detail.summary?.trim()) continue;
-
     const found = resolveClient(detail, config);
     const client = found.client;
-    if (client) await fileInto(deps, detail, client, config, options);
     const where = route(found, config);
     let target: null | Terminal = null;
     let reason = "";
-    if (where.kind === "wait") reason = where.reason;
+    if (!detail.summary?.trim()) {
+      // A local-only client's note needs Yogurt's summary, so a long wait for one is listed.
+      if (
+        where.kind !== "local" ||
+        Date.parse(m.end) > now.getTime() - SUMMARY_GRACE_MS
+      )
+        continue;
+      reason =
+        "Yogurt has written no summary, so the next run writes the note once it has one";
+    }
+    if (client) await fileInto(deps, detail, client, config, options);
+    if (reason) {
+      // Waits below.
+    } else if (where.kind === "wait") reason = where.reason;
     else if (where.kind === "local") {
-      target = localSessions(terminals(deps), deps.isLocal)[0] ?? null;
-      if (!target)
-        reason = "local-only client and no claude-local session runs";
+      if (options.dryRun) {
+        const r = await writeFromSummary(deps, detail, where.client, config, {
+          dryRun: true,
+        });
+        deps.log(
+          `dry run: would write ${relative(config.vault, r.path)} with ${r.tasks} actions as tasks`,
+        );
+        counts.written++;
+        continue;
+      }
+      try {
+        const r = await writeFromSummary(deps, detail, where.client, config);
+        const note = relative(config.vault, r.path);
+        deps.log(
+          r.existing
+            ? `${m.id} (${where.client}) has a note already: ${note}`
+            : `${m.id} (${where.client}) written from Yogurt's summary to ${note}, ${r.tasks} tasks added${r.failed ? `, ${r.failed} failed` : ""}`,
+        );
+        state.done[m.id] = { at, client: where.client, to: note };
+        unwait(m.id);
+        save();
+        counts.written++;
+        continue;
+      } catch (err) {
+        reason = `writing the note failed: ${(err as Error).message}`;
+      }
     } else if (options.dryRun) {
       target = meetingsTerminal(terminals(deps)) ?? {
         address: `(new ${TERMINAL_NAME})`,
@@ -577,12 +745,40 @@ export async function runOnce(
     }
     deps.log(`${m.id} (${client}) sent to ${target.address}`);
     state.done[m.id] = { at, client: client!, to: target.address };
-    delete state.pending[m.id];
+    unwait(m.id);
     save();
     counts.sent++;
   }
   save();
   return counts;
+}
+
+/**
+ * Write one meeting's note from Yogurt's summary, for any client: the one
+ * given, or the one its metadata names. The meeting is filed in the
+ * client's Yogurt folder first. Prints only the note's path and counts.
+ */
+export async function writeOne(
+  deps: Deps,
+  config: VaultConfig,
+  id: string,
+  options: { client?: string; dryRun?: boolean } = {},
+) {
+  const detail = await deps.meeting(id);
+  if (detail.recording) throw new Error(`meeting ${id} is still recording`);
+  if (!detail.summary?.trim())
+    throw new Error(`Yogurt has written no summary for meeting ${id}`);
+  const found = resolveClient(detail, config);
+  const client = options.client ?? found.client;
+  if (!client)
+    throw new Error(
+      found.reasons.length
+        ? `its clues name different clients (${found.reasons.join("; ")}); pass --client`
+        : "no client found from its metadata; pass --client",
+    );
+  await fileInto(deps, detail, client, config, options);
+  const r = await writeFromSummary(deps, detail, client, config, options);
+  return { client, ...r, path: relative(config.vault, r.path) };
 }
 
 // Running on this Mac.
@@ -595,38 +791,40 @@ function hcCommand(args: string[]) {
   return { ok: r.status === 0, stdout: r.stdout ?? "" };
 }
 
-/** The processes under a pid, the pid included. */
-function processTree(pid: number): number[] {
-  const ps = spawnSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" });
-  const children = new Map<number, number[]>();
-  for (const line of (ps.stdout ?? "").split("\n")) {
-    const [p, pp] = line.trim().split(/\s+/).map(Number);
-    if (!p || pp === undefined) continue;
-    children.set(pp, [...(children.get(pp) ?? []), p]);
-  }
-  const out: number[] = [];
-  const queue = [pid];
-  while (queue.length && out.length < 200) {
-    const p = queue.shift()!;
-    out.push(p);
-    queue.push(...(children.get(p) ?? []));
-  }
-  return out;
+/** The tasks plugin's command: TASKS_CLI, the launcher in ~/.local/bin, or `tasks` on the path. */
+function tasksCli(): string {
+  if (process.env.TASKS_CLI) return process.env.TASKS_CLI;
+  const launcher = join(homedir(), ".local", "bin", "tasks");
+  return existsSync(launcher) ? launcher : "tasks";
 }
 
-/** Whether any process in the terminal runs Claude Code against a local model. */
-function terminalIsLocal(t: Terminal): boolean {
-  const got = hcCommand(["get", t.address, "--json"]);
-  if (!got.ok) return false;
-  const pid = (JSON.parse(got.stdout) as { pid?: number }).pid;
-  if (!pid) return false;
-  return processTree(pid).some((p) => {
-    // `ps eww` adds the environment after the command; only one variable is matched.
-    const ps = spawnSync("ps", ["eww", "-o", "command=", "-p", String(p)], {
-      encoding: "utf8",
-    });
-    return /\bclaude\b/.test(ps.stdout ?? "") && localBaseUrl(ps.stdout ?? "");
+/** Run the tasks command with --json; its answer, or the last line it printed on failure. */
+function tasksJson(args: string[]): unknown {
+  const r = spawnSync(tasksCli(), ["--json", "--by", TASKS_BY, ...args], {
+    encoding: "utf8",
+    timeout: 60_000,
   });
+  if (r.status !== 0) {
+    const why =
+      (r.stderr ?? "").trim().split("\n").at(-1) ||
+      r.error?.message ||
+      `exit ${r.status}`;
+    throw new Error(`tasks ${args[0]}: ${why}`);
+  }
+  return JSON.parse(r.stdout);
+}
+
+/** The task database's id for a client, matched by name or id in any case. */
+export function taskClientId(
+  client: string,
+  clients: { id: string; name: string }[],
+): string {
+  const lower = client.toLowerCase();
+  const found = clients.find(
+    (c) => c.name.toLowerCase() === lower || c.id.toLowerCase() === lower,
+  );
+  if (!found) throw new Error(`the task database has no client "${client}"`);
+  return found.id;
 }
 
 function liveDeps(logFile: string): { close(): void; deps: Deps } {
@@ -638,14 +836,33 @@ function liveDeps(logFile: string): { close(): void; deps: Deps } {
     }
     return yogurt;
   };
+  let clients: undefined | { id: string; name: string }[];
   return {
     close: () => yogurt?.close(),
     deps: {
+      async addTask(task) {
+        clients ??= tasksJson(["clients"]) as { id: string; name: string }[];
+        const added = tasksJson([
+          "add",
+          "--client",
+          taskClientId(task.client, clients),
+          "--title",
+          task.title,
+          "--summary",
+          task.summary,
+        ]) as { id: string };
+        return added.id;
+      },
+      async audio(id) {
+        const got = await (
+          await client()
+        ).call<{ files?: AudioFile[] }>("get_audio", { id });
+        return got.files ?? [];
+      },
       async file(id, folder) {
         await fileMeeting(await client(), id, folder);
       },
       hc: hcCommand,
-      isLocal: terminalIsLocal,
       async meeting(id) {
         return (await client()).call<MeetingDetail>("get_meeting", { id });
       },
@@ -793,6 +1010,7 @@ if (import.meta.main) {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
+      client: { type: "string" },
       "dry-run": { type: "boolean" },
       hours: { default: "48", type: "string" },
       interval: { default: "600", type: "string" },
@@ -828,9 +1046,23 @@ if (import.meta.main) {
       case "uninstall":
         uninstall(dryRun);
         break;
+      case "write": {
+        if (!positionals[1]) throw new Error("write needs a meeting id");
+        const { close, deps } = liveDeps(paths().log);
+        try {
+          const out = await writeOne(deps, readVaultConfig(), positionals[1], {
+            client: values.client,
+            dryRun,
+          });
+          console.log(JSON.stringify(out));
+        } finally {
+          close();
+        }
+        break;
+      }
       default:
         console.error(
-          "Usage: auto.ts run [--dry-run] [--hours 48] | install [--interval 600] [--pin] [--dry-run] | uninstall [--dry-run]",
+          "Usage: auto.ts run [--dry-run] [--hours 48] | write <id> [--client <name>] [--dry-run] | install [--interval 600] [--pin] [--dry-run] | uninstall [--dry-run]",
         );
         process.exitCode = 2;
     }

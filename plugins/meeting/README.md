@@ -89,10 +89,21 @@ machine, list it under `meetings.local_only`:
 }
 ```
 
-For those clients a hosted session stops without reading the transcript. Run
-`/meeting:notes` again from `claude-local`
-([practices/local-models](../../practices/local-models/README.md)) to write the
-note. The scripts need no MCP server, so `claude-local` needs no extra setup.
+For those clients no hosted session reads the transcript. Yogurt already
+writes its summary with its own model on this Mac, so a script can write the
+note from that summary with no model at all:
+
+```bash
+A=$(ls -d ~/.claude/plugins/cache/ai-toolkit/meeting/*/ | sort -V | tail -1)scripts/auto.ts
+bun "$A" write <meeting id> [--client <Client>]
+```
+
+It prints only the note's path and counts. The note has what Yogurt's
+summary has, and no transcript times, quotes or mood. For a full write-up
+from the transcript, run `/meeting:notes` from `claude-local`
+([practices/local-models](../../practices/local-models/README.md)); a hosted
+session exports the transcript and stops without reading it. The scripts need
+no MCP server, so `claude-local` needs no extra setup.
 
 - **Yogurt:** the hosted session runs [scripts/yogurt.ts](scripts/yogurt.ts),
   which asks Yogurt's MCP server for the meeting, writes the transcript, your
@@ -150,18 +161,30 @@ job can start the write-up for you. Every 10 minutes it runs
 the last 48 hours. It skips a meeting that is still recording, has no summary
 from Yogurt yet, already has a note in a client's `Meetings` folder (a note
 whose frontmatter holds its `yogurt_id`), or was handed over before. Each
-other meeting goes to a Claude session as `/meeting:notes <id> <Client>`:
+other meeting is written up by its client:
 
 - **A client not in `meetings.local_only`** goes to the Herdr terminal named
-  `meetings` on this Mac, a Claude session named Meetings. The job starts it
-  in the vault folder when it is missing.
-- **A client in `meetings.local_only`** goes only to a running `claude-local`
-  session, one whose Claude Code has `ANTHROPIC_BASE_URL` on `localhost`. It
-  never goes to a hosted session. With no `claude-local` session running, the
-  meeting gets one line in the pending file, and the next run sends it once
-  one runs.
-- **A meeting whose client cannot be found** waits in the pending file too,
+  `meetings` on this Mac, a Claude session named Meetings, as
+  `/meeting:notes <id> <Client>`. The job starts it in the vault folder when
+  it is missing.
+- **A client in `meetings.local_only`** gets its note from the job itself,
+  with no model and no Claude session. See below.
+- **A meeting whose client cannot be found** waits in the pending file,
   because it could belong to a local-only client.
+
+### A Local-Only Client's Note
+
+The job writes the note from Yogurt's summary and the meeting's metadata. Yogurt's own model wrote that summary on this Mac, and the transcript is never read. The note goes to `Clients/<Client>/Meetings/<YYYY-MM-DD> <Title>.md` in the template's shape:
+
+- **Shareable:** the attendees by company (from `meetings.domains`, else the email domain), each section of Yogurt's summary as a topic, its decisions, and its actions as checkboxes.
+- **Record:** each action with the id of the task made for it.
+- **What it leaves out:** transcript times, quotes and mood, which only a reading of the transcript gives. The note says so, and its frontmatter has `written_from: yogurt-summary`.
+
+Yogurt's summary marks its sections with headings. The section headed "Next steps", "Action items", "Actions", "To do" or "Follow-ups" holds the actions, and the one headed "Decisions" the decisions. An item that starts with a bold name, as in `**Dana:** send the report`, names its owner. Any other item gets `Owner not named`.
+
+Each action becomes a task for the client in the task database, through the tasks plugin's `tasks` command (`tasks add`, recorded as `meeting-auto`), with the owner and a link to the note in its summary. When the task database cannot be reached, the note is still written and its Record says which actions have no task.
+
+When Yogurt has written no summary an hour after the meeting ended, the meeting gets one line in the pending file. The next run writes the note once the summary is there.
 
 The job finds the client from the meeting's metadata only, never from what
 was said, so no model reads a local-only client's transcript to sort it. It
@@ -194,15 +217,17 @@ meeting in the pending file with each clue, so you can file it yourself.
 Filing needs changes allowed in Yogurt's Settings. When filing fails, the job
 logs it and still hands the meeting over.
 
-The job reads no transcript, and from Yogurt it takes only the meetings'
-details, its calendar and suggested folder, and whether a summary exists. It holds no secret. Its files are in
-`~/.claude/meeting`:
+The job reads no transcript. From Yogurt it takes the meetings' details,
+calendar and suggested folder, and the summary. A hosted client's summary is
+only checked for being there. A local-only client's summary goes only into
+the vault note and its actions into the task database; nothing that was said
+reaches the log. It holds no secret. Its files are in `~/.claude/meeting`:
 
-| File              | What it holds                                                 |
-| ----------------- | ------------------------------------------------------------- |
-| `auto.log`        | One line per meeting handed over or held back, and any errors |
-| `auto-state.json` | The meetings handed over, and the ones waiting                |
-| `pending.md`      | One line per waiting meeting, with the command to run         |
+| File              | What it holds                                                                     |
+| ----------------- | --------------------------------------------------------------------------------- |
+| `auto.log`        | One line per meeting handed over, written or held back, and any errors            |
+| `auto-state.json` | The meetings handed over or written, and the ones waiting                         |
+| `pending.md`      | One line per waiting meeting, with the command to run; removed once it is handled |
 
 Yogurt has no hook or event for a finished summary: its MCP server has no such
 tool and the app registers no URL scheme. So the job polls. A summary set to
@@ -218,7 +243,8 @@ bun "$A" install                # every 600 seconds; --interval to change it
 bun "$A" uninstall              # unloads the job; keeps ~/.claude/meeting
 ```
 
-`install` needs `bun` and `hc` on the path, and writes
+`install` needs `bun` and `hc` on the path, and the tasks plugin's `tasks`
+command in `~/.local/bin` or on the path for a local-only client's tasks. It writes
 `~/Library/LaunchAgents/com.lekman.meeting-auto.plist`. `--pin` runs the file
 you installed from instead of the newest version.
 
@@ -237,6 +263,10 @@ you installed from instead of the newest version.
   [scripts/auto.test.ts](scripts/auto.test.ts). Against Yogurt 0.3.79 a dry
   run listed the meetings, found the note of one and held back the other for
   want of a client.
+- The note from Yogurt's summary has run against one real meeting, whose
+  summary had `##` sections and a "Next steps" list with bold owners. A
+  summary in another shape still becomes topics, but its actions are found
+  only under one of the action headings above.
 
 ### Meetily gaps
 

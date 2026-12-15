@@ -24,6 +24,13 @@ describe("Checks", () => {
     ).toEqual([]);
   });
 
+  test("a source item may list the criteria that satisfy it", () => {
+    const sources = lendingSources();
+    const first = sources.sources[0];
+    if (first) first.criteria = ["#388 AC-5", "#401 D-2"];
+    expect(Checks.run({ sources, tree: lendingTree() }).failures).toEqual([]);
+  });
+
   const cases: [CheckId, string, (t: Tree, s: Sources) => void, string][] = [
     [
       "A1",
@@ -38,6 +45,14 @@ describe("Checks", () => {
       "a source item has no text",
       (_t, s) => {
         delete (s.sources[0] as { text?: string }).text;
+      },
+      "A1 sources.yaml",
+    ],
+    [
+      "A1",
+      "a source item names a criterion without its issue",
+      (_t, s) => {
+        (s.sources[0] as { criteria?: string[] }).criteria = ["AC-5"];
       },
       "A1 sources.yaml",
     ],

@@ -42,6 +42,8 @@ export interface Tree {
 
 /** One source item from `sources.yaml`. */
 export interface SourceItem {
+  /** The acceptance criteria that satisfy this item, such as "#388 AC-5". */
+  criteria?: string[];
   from: string;
   id: string;
   text: string;

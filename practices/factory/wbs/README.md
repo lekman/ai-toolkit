@@ -76,7 +76,13 @@ sources:
   - id: SRC-1
     text: Members can borrow a book without staff help.
     from: "Proposal, section 2.1"
+    criteria: ["#12 AC-1"] # optional, added once the stories exist
 ```
+
+A source item may list `criteria`: the acceptance criteria that satisfy it,
+each as an issue and a criterion id, such as `#12 AC-1` or `#14 D-2`. The
+list is optional, so a tree is drafted without it, and it traces each item to
+its criteria once the stories exist.
 
 ```yaml
 # tree.yaml

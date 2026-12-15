@@ -20,7 +20,16 @@
             "pattern": "^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$"
           },
           "text": { "type": "string", "minLength": 1 },
-          "from": { "type": "string", "minLength": 1 }
+          "from": { "type": "string", "minLength": 1 },
+          "criteria": {
+            "description": "Optional: the acceptance criteria that satisfy this item, each as an issue and a criterion id, such as \"#388 AC-5\" or \"#401 D-2\".",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^#[0-9]+ (AC|D)-[0-9]+$"
+            }
+          }
         }
       }
     }

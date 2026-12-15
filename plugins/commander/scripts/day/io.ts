@@ -124,10 +124,14 @@ export function readDaysOff(file: string): string[] {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const isDate = (value: unknown): value is string =>
-  typeof value === "string" &&
-  DATE.test(value) &&
-  new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
+const isDate = (value: unknown): value is string => {
+  if (typeof value !== "string" || !DATE.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  // A day past the month's end, such as 31 Feb, rolls over and is refused.
+  return (
+    Number.isFinite(time) && new Date(time).toISOString().startsWith(value)
+  );
+};
 
 /** Dates and {from, until} ranges as sorted unique dates; a range is at most 366 days. */
 export function expandDays(entries: readonly unknown[]): string[] {

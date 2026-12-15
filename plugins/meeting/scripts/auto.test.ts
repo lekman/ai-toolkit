@@ -9,10 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Meeting } from "./yogurt";
+import type { MeetingDetail } from "./yogurt";
 
 import {
   type Deps,
+  folderFor,
   jobCommand,
   localBaseUrl,
   localSessions,
@@ -32,7 +33,13 @@ import {
 
 const NOW = new Date("2026-12-15T12:00:00Z");
 
-const meeting = (id: string, over: Partial<Meeting> = {}): Meeting => ({
+const meeting = (
+  id: string,
+  over: Partial<MeetingDetail> = {},
+): MeetingDetail => ({
+  calendar_event: null,
+  myNotes: null,
+  summary: null,
   app: "Teams",
   attendees: [],
   end: "2026-12-15T10:30:00Z",
@@ -51,8 +58,10 @@ function setup() {
     recursive: true,
   });
   const config: VaultConfig = {
-    clients: ["Acme", "Globex"],
+    calendars: { "Globex work": "Globex" },
+    clients: ["Acme", "Globex", "Initech Security"],
     domains: { "acme.example": "Acme", "globex.example": "Globex" },
+    folders: { Initech: "Initech Security" },
     localOnly: ["Globex"],
     vault,
   };
@@ -65,10 +74,11 @@ function setup() {
 
 /** Fake outside world: meetings, which have summaries, and the terminals hc lists. */
 function fake(
-  meetings: Meeting[],
+  meetings: MeetingDetail[],
   terminals: Terminal[],
   options: {
-    byId?: Meeting[];
+    byId?: MeetingDetail[];
+    fileFails?: boolean;
     local?: string[];
     sendFails?: boolean;
     summaries?: string[];
@@ -79,10 +89,11 @@ function fake(
   const logs: string[] = [];
   const summarised = new Set(options.summaries ?? meetings.map((m) => m.id));
   const live = [...terminals];
+  const filed: [string, string][] = [];
   const deps: Deps = {
-    async hasSummary(id) {
-      if (options.summaryFails?.includes(id)) throw new Error("Yogurt failed");
-      return summarised.has(id);
+    async file(id, folder) {
+      if (options.fileFails) throw new Error("changes not allowed");
+      filed.push([id, folder]);
     },
     hc(args) {
       calls.push(args);
@@ -105,62 +116,117 @@ function fake(
     listMeetings: async () => meetings,
     log: (line) => logs.push(line),
     async meeting(id) {
-      const m = options.byId?.find((x) => x.id === id);
+      if (options.summaryFails?.includes(id)) throw new Error("Yogurt failed");
+      const m = [...meetings, ...(options.byId ?? [])].find((x) => x.id === id);
       if (!m) throw new Error(`no meeting ${id}`);
-      return m;
+      return { ...m, summary: summarised.has(id) ? "written" : null };
     },
     now: () => NOW,
     pause: async () => {},
   };
   const sends = () => calls.filter((c) => c[0] === "send");
-  return { calls, deps, logs, sends };
+  return { calls, deps, filed, logs, sends };
 }
 
-test("the client comes from a Yogurt folder named after it, then from attendee domains", () => {
+test("each clue alone names the client: folder, calendar, domain, suggested folder, title", () => {
   const { config } = setup();
+  const client = (over: Partial<MeetingDetail>) =>
+    resolveClient(meeting("a", over), config).client;
+  expect(client({ folders: [{ name: "acme" }] })).toBe("Acme");
+  expect(client({ folders: ["Initech"] })).toBe("Initech Security");
+  const event = (calendar: string) => ({
+    calendar,
+    end: "",
+    start: "",
+    title: "Standup",
+  });
+  expect(client({ calendar_event: event("Acme") })).toBe("Acme");
+  expect(client({ calendar_event: event("Globex work") })).toBe("Globex");
   expect(
-    resolveClient(meeting("a", { folders: [{ name: "acme" }] }), config),
+    client({
+      attendees: [
+        { email: "ada@ACME.example", name: "Ada" },
+        { email: "me@own.example", name: "Me" },
+      ],
+    }),
   ).toBe("Acme");
-  expect(resolveClient(meeting("a", { folders: ["Globex"] }), config)).toBe(
-    "Globex",
+  expect(client({ suggested_folder: "Globex" })).toBe("Globex");
+  expect(client({ suggested_folder: { name: "Initech" } })).toBe(
+    "Initech Security",
   );
-  expect(
-    resolveClient(
-      meeting("a", {
-        attendees: [
-          { email: "ada@ACME.example", name: "Ada" },
-          { email: "me@own.example", name: "Me" },
-        ],
-      }),
-      config,
-    ),
-  ).toBe("Acme");
+  expect(client({ title: "Weekly sync with Initech" })).toBe(
+    "Initech Security",
+  );
+  expect(client({ title: "acme: planning" })).toBe("Acme");
 });
 
-test("negative: no client when nothing names one, or when two do", () => {
+test("clues that agree give the client with every reason", () => {
   const { config } = setup();
-  expect(resolveClient(meeting("a"), config)).toBeNull();
+  const found = resolveClient(
+    meeting("a", {
+      calendar_event: {
+        calendar: "Globex work",
+        end: "",
+        start: "",
+        title: "",
+      },
+      folders: ["Globex"],
+      title: "Globex standup",
+    }),
+    config,
+  );
+  expect(found.client).toBe("Globex");
+  expect(found.reasons).toEqual([
+    'folder "Globex" says Globex',
+    'calendar "Globex work" says Globex',
+    'title word "Globex" says Globex',
+  ]);
+});
+
+test("negative: no client when nothing names one, or when two clues disagree", () => {
+  const { config } = setup();
+  expect(resolveClient(meeting("a"), config)).toEqual({
+    client: null,
+    reasons: [],
+  });
   expect(
-    resolveClient(meeting("a", { folders: ["Acme", "Globex"] }), config),
+    resolveClient(meeting("a", { folders: ["Acme", "Globex"] }), config).client,
   ).toBeNull();
+  const split = resolveClient(
+    meeting("a", {
+      calendar_event: { calendar: "Acme", end: "", start: "", title: "" },
+      title: "Globex review",
+    }),
+    config,
+  );
+  expect(split.client).toBeNull();
+  expect(split.reasons).toEqual([
+    'calendar "Acme" says Acme',
+    'title word "Globex" says Globex',
+  ]);
+  // A client name inside another word is not a title clue.
   expect(
-    resolveClient(
-      meeting("a", {
-        attendees: [
-          { email: "a@acme.example", name: "A" },
-          { email: "g@globex.example", name: "G" },
-        ],
-      }),
-      config,
-    ),
+    resolveClient(meeting("a", { title: "Acmeville" }), config).client,
   ).toBeNull();
+});
+
+test("a client's Yogurt folder is its alias in meetings.folders, or its name", () => {
+  const { config } = setup();
+  expect(folderFor("Initech Security", config)).toBe("Initech");
+  expect(folderFor("Acme", config)).toBe("Acme");
 });
 
 test("a local-only client is routed to a local session, others to the hosted one, none waits", () => {
   const { config } = setup();
-  expect(route("Acme", config)).toEqual({ client: "Acme", kind: "hosted" });
-  expect(route("globex", config)).toEqual({ client: "globex", kind: "local" });
-  expect(route(null, config).kind).toBe("wait");
+  const of = (client: null | string, reasons: string[] = []) =>
+    route({ client, reasons }, config);
+  expect(of("Acme")).toEqual({ client: "Acme", kind: "hosted" });
+  expect(of("globex")).toEqual({ client: "globex", kind: "local" });
+  expect(of(null)).toMatchObject({ kind: "wait" });
+  const split = of(null, ["a says Acme", "b says Globex"]);
+  expect(split.kind === "wait" && split.reason).toContain(
+    "a says Acme; b says Globex",
+  );
 });
 
 test("a note's yogurt_id marks the meeting as written up; a transcript does not", () => {
@@ -414,15 +480,23 @@ test("obsidian.json gives client names from either shape, and the meeting rules"
     path,
     JSON.stringify({
       clients: { "/r/a": "Acme", "/r/b": { name: "Globex" }, "/r/c": "Acme" },
-      meetings: { local_only: ["Globex"] },
-      vault: "/v",
+      meetings: {
+        calendars: { Work: "Acme" },
+        folders: { Initech: "Initech Security" },
+        local_only: ["Globex"],
+      },
+      vault: join(dir, "vault"),
     }),
   );
+  // The vault's Clients folders are clients too: setup made Acme, and here Initech Security.
+  mkdirSync(join(dir, "vault", "Clients", "Initech Security"));
   expect(readVaultConfig(path)).toEqual({
-    clients: ["Acme", "Globex"],
+    calendars: { Work: "Acme" },
+    clients: ["Acme", "Globex", "Initech Security"],
     domains: {},
+    folders: { Initech: "Initech Security" },
     localOnly: ["Globex"],
-    vault: "/v",
+    vault: join(dir, "vault"),
   });
 });
 
@@ -577,4 +651,93 @@ test("a path with a single quote stays one word in the job command", () => {
   expect(jobCommand("/u/Bob's/auto.ts", true)).toBe(
     `exec bun '/u/Bob'\\''s/auto.ts' run`,
   );
+});
+
+test("a meeting whose client is found is filed in its folder, then handed over", async () => {
+  const { config, files } = setup();
+  const ts: Terminal[] = [
+    {
+      address: "t7",
+      agent: "claude-code",
+      name: "meetings",
+      state: "live",
+      status: "idle",
+    },
+  ];
+  const m = meeting("m1", { title: "Initech kickoff" });
+  const f = fake([m], ts);
+  await runOnce(f.deps, config, files);
+  expect(f.filed).toEqual([["m1", "Initech"]]);
+  expect(f.sends()).toEqual([
+    ["send", "t7", "/meeting:notes m1 Initech Security"],
+  ]);
+});
+
+test("a local-only meeting is filed even while it waits for a claude-local session", async () => {
+  const { config, files } = setup();
+  const m = meeting("m2", {
+    calendar_event: {
+      calendar: "Globex work",
+      end: "",
+      start: "",
+      title: "Standup",
+    },
+  });
+  const f = fake([m], []);
+  await runOnce(f.deps, config, files);
+  expect(f.filed).toEqual([["m2", "Globex"]]);
+  expect(f.sends()).toEqual([]);
+  expect(readFileSync(files.pending, "utf8")).toContain(
+    "no claude-local session",
+  );
+});
+
+test("negative: a meeting already in its folder is not filed again, and a failed filing does not stop the handoff", async () => {
+  const { config, files } = setup();
+  const ts: Terminal[] = [
+    {
+      address: "t7",
+      agent: "claude-code",
+      name: "meetings",
+      state: "live",
+      status: "idle",
+    },
+  ];
+  const inFolder = fake([meeting("m1", { folders: ["Acme"] })], ts);
+  await runOnce(inFolder.deps, config, files);
+  expect(inFolder.filed).toEqual([]);
+
+  const other = setup();
+  const failing = fake([meeting("m3", { title: "Acme review" })], ts, {
+    fileFails: true,
+  });
+  await runOnce(failing.deps, other.config, other.files);
+  expect(failing.logs.join("\n")).toContain('filing in "Acme" failed');
+  expect(failing.sends()).toHaveLength(1);
+});
+
+test("negative: clues that disagree send nothing, file nothing, and give both reasons in pending.md", async () => {
+  const { config, files } = setup();
+  const m = meeting("m4", {
+    calendar_event: { calendar: "Acme", end: "", start: "", title: "" },
+    folders: ["Globex"],
+  });
+  const f = fake(
+    [m],
+    [
+      {
+        address: "t7",
+        agent: "claude-code",
+        name: "meetings",
+        state: "live",
+        status: "idle",
+      },
+    ],
+  );
+  await runOnce(f.deps, config, files);
+  expect(f.sends()).toEqual([]);
+  expect(f.filed).toEqual([]);
+  const pending = readFileSync(files.pending, "utf8");
+  expect(pending).toContain('folder "Globex" says Globex');
+  expect(pending).toContain('calendar "Acme" says Acme');
 });

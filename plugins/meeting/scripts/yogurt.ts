@@ -55,6 +55,8 @@ export interface MeetingDetail extends Meeting {
     title: string;
   };
   myNotes: null | string;
+  /** The folder Yogurt suggests for the meeting, null when none. */
+  suggested_folder?: null | string | { id?: string; name: string };
   summary: null | string;
 }
 

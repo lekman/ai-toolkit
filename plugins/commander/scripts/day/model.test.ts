@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 
 import { PRIORITY_MATRIX as SCHEMA_MATRIX } from "../../../../packages/dashboard-schema/src/priority.ts";
 import {
@@ -6,11 +6,15 @@ import {
   clientLoad,
   contractedHours,
   type DayConfig,
+  daysOffLine,
   draftStandup,
   effortOn,
+  isDayOff,
+  isWorkingDay,
   type Item,
   load,
   meetingHours,
+  nextDaysOff,
   nextWorkingDay,
   order,
   parseMeetings,
@@ -19,6 +23,7 @@ import {
   promiseKept,
   rollsForward,
   score,
+  setDaysOff,
   usual,
   weekday,
   workingDaysBetween,
@@ -117,6 +122,83 @@ describe("days", () => {
       "2026-12-07",
       "2026-12-08",
     ]);
+  });
+});
+
+describe("days off", () => {
+  // The operator's Christmas: 21 to 25 Dec, 28 Dec to 1 Jan, 4 and 5 Jan.
+  const christmas = [
+    "2026-12-21",
+    "2026-12-22",
+    "2026-12-23",
+    "2026-12-24",
+    "2026-12-25",
+    "2026-12-28",
+    "2026-12-29",
+    "2026-12-30",
+    "2026-12-31",
+    "2027-01-01",
+    "2027-01-04",
+    "2027-01-05",
+  ];
+  afterEach(() => setDaysOff([]));
+
+  it("is no working day, and the next working day skips it", () => {
+    setDaysOff(christmas);
+    expect(isDayOff("2026-12-21")).toBe(true);
+    expect(isWorkingDay("2026-12-21")).toBe(false);
+    expect(isWorkingDay("2026-12-18")).toBe(true);
+    expect(nextWorkingDay("2026-12-18")).toBe("2027-01-06");
+    expect(workingDaysBetween("2026-12-17", "2027-01-07")).toEqual([
+      "2026-12-18",
+      "2027-01-06",
+      "2027-01-07",
+    ]);
+  });
+
+  it("has no contracted hours", () => {
+    setDaysOff(["2026-12-04"]);
+    expect(contractedHours(config, "2026-12-04")).toBe(0);
+    expect(contractedHours(config, "2026-12-03")).toBe(12);
+  });
+
+  it("gets no proposed move", () => {
+    setDaysOff(["2026-12-07", "2026-12-08"]);
+    const ordered = order(
+      [
+        item("a", { businessValue: "high", effort: "S", priority: "high" }),
+        item("b", { businessValue: "high", effort: "L", priority: "high" }),
+      ],
+      config,
+    );
+    const moves = plan(ordered, 1, "2026-12-04").map((p) => p.moveTo);
+    expect(moves.filter(Boolean)).toEqual(["2026-12-09"]);
+  });
+
+  it("finds the next block, joined across weekends", () => {
+    setDaysOff(christmas);
+    expect(nextDaysOff("2026-12-15")).toEqual({
+      from: "2026-12-21",
+      until: "2027-01-05",
+      back: "2027-01-06",
+    });
+    expect(daysOffLine("2026-12-15")).toBe("Off 21 Dec to 5 Jan, back 6 Jan.");
+  });
+
+  it("says Day off on one, with the day it ends", () => {
+    setDaysOff(christmas);
+    expect(daysOffLine("2026-12-23")).toBe("Day off, back 6 Jan.");
+  });
+
+  it("names a single day off once", () => {
+    setDaysOff(["2026-12-18"]);
+    expect(daysOffLine("2026-12-15")).toBe("Off 18 Dec, back 21 Dec.");
+  });
+
+  it("says nothing when no day off lies ahead", () => {
+    setDaysOff(["2026-12-01"]);
+    expect(nextDaysOff("2026-12-15")).toBeNull();
+    expect(daysOffLine("2026-12-15")).toBeNull();
   });
 });
 

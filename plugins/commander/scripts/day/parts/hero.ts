@@ -69,7 +69,9 @@ export function briefHeader(day: DayFile): Header {
     title: `Morning brief, ${shortDate(day.date)}`,
     eyebrow: "Morning brief",
     heading: longDate(day.date),
-    lede: brief.summary || brief.load.reason,
+    lede: [brief.daysOff, brief.summary || brief.load.reason]
+      .filter(Boolean)
+      .join(" "),
     tiles: [
       [
         {

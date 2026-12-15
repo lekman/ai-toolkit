@@ -10,6 +10,7 @@
   "archive": "~/.claude/commander/archive",
   "archivePort": 8790,
   "shareTtl": "7d",
+  "holidaysFile": "~/.config/freeagent/finance.json",
   "adminPack": "~/Vault/Admin/Finance/{date}.json",
   "repoClients": { "acme-labs": "acme", "example/globex-site": "globex" },
   "ticketClients": { "ACME": "acme", "GLX": "globex" },

@@ -61,9 +61,11 @@ import {
 import {
   addDays,
   clientLoad,
+  daysOffLine,
   draftStandup,
   effortOn,
   effortPoints,
+  isDayOff,
   isWorkingDay,
   load,
   meetingHours,
@@ -236,17 +238,27 @@ export function brief(
   const meetings = parseMeetings(calendar ?? "");
   const hours = meetingHours(meetings);
 
-  const ordered = order(todays, config);
+  // A day off gets no plan: nothing ordered, kept or moved.
+  const dayOff = isDayOff(date);
+  const ordered = dayOff ? [] : order(todays, config);
   const usualDay = usual(
     rows.filter((r) => r.date < date),
     weekday(date),
   );
-  const dayLoad = load(
-    ordered.reduce((sum, i) => sum + effortOn(i, date), 0),
-    usualDay,
-    hours,
-    config.workdayHours,
-  );
+  const dayLoad: ReturnType<typeof load> = dayOff
+    ? {
+        verdict: "room",
+        planned: 0,
+        capacity: null,
+        ratio: null,
+        reason: "No plan on a day off.",
+      }
+    : load(
+        ordered.reduce((sum, i) => sum + effortOn(i, date), 0),
+        usualDay,
+        hours,
+        config.workdayHours,
+      );
   const planned = plan(ordered, dayLoad.capacity, date, plannedByDay);
   const unsized = ordered.filter((i) => !i.sized).length;
   if (unsized)
@@ -298,6 +310,7 @@ export function brief(
       ? waitingOf(operatorOf(config)!, date, readDay(date).brief, warnings)
       : {}),
     caughtUp,
+    ...(daysOffLine(date) ? { daysOff: daysOffLine(date)! } : {}),
     warnings,
     notes: [],
   };
@@ -544,6 +557,8 @@ if (import.meta.main) {
             })),
             meetingHours: data.meetingHours,
             caughtUp: data.caughtUp,
+            dayOff: isDayOff(date),
+            daysOff: data.daysOff ?? null,
             warnings: data.warnings,
             standup,
             nextWorkingDay: nextWorkingDay(date),

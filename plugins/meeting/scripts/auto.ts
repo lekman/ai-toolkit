@@ -96,14 +96,16 @@ export function readVaultConfig(
   } catch {
     // A vault with no Clients folder has only the clients obsidian.json names.
   }
+  // One name per client: a vault folder that differs from a configured name only in case is the same client.
+  const seen = new Set<string>();
   const clients = [
-    ...new Set(
-      [
-        ...entries.map((c) => (typeof c === "string" ? c : c?.name)),
-        ...folders,
-      ].filter((c): c is string => Boolean(c)),
-    ),
-  ];
+    ...entries.map((c) => (typeof c === "string" ? c : c?.name)),
+    ...folders,
+  ].filter((c): c is string => {
+    if (!c || seen.has(c.toLowerCase())) return false;
+    seen.add(c.toLowerCase());
+    return true;
+  });
   return {
     calendars: raw.meetings?.calendars ?? {},
     clients,
@@ -144,7 +146,10 @@ export function resolveClient(
   meeting: MeetingMeta,
   config: Pick<VaultConfig, "calendars" | "clients" | "domains" | "folders">,
 ): Resolution {
-  const byName = new Map(config.clients.map((c) => [c.toLowerCase(), c]));
+  // The first spelling of a client is its name, so two spellings never become two clients.
+  const byName = new Map<string, string>();
+  for (const c of config.clients)
+    if (!byName.has(c.toLowerCase())) byName.set(c.toLowerCase(), c);
   const lower = (map: Record<string, string>) =>
     new Map(
       Object.entries(map).map(([k, v]) => [
@@ -177,7 +182,9 @@ export function resolveClient(
   if (fromSuggested)
     clues.push([`suggested folder "${suggested}"`, fromSuggested]);
   const words = [
-    ...config.clients.map((c) => [c, c] as const),
+    ...config.clients.map(
+      (c) => [c, byName.get(c.toLowerCase()) ?? c] as const,
+    ),
     ...[...folders].map(([alias, c]) => [alias, c] as const),
   ];
   for (const [word, client] of words)

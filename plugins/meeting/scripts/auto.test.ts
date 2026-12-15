@@ -210,6 +210,15 @@ test("negative: no client when nothing names one, or when two clues disagree", (
   ).toBeNull();
 });
 
+test("negative: two spellings of one client in the config do not conflict", () => {
+  const { config } = setup();
+  const found = resolveClient(meeting("a", { title: "Acme standup" }), {
+    ...config,
+    clients: [...config.clients, "acme"],
+  });
+  expect(found.client).toBe("Acme");
+});
+
 test("a client's Yogurt folder is its alias in meetings.folders, or its name", () => {
   const { config } = setup();
   expect(folderFor("Initech Security", config)).toBe("Initech");
@@ -489,7 +498,9 @@ test("obsidian.json gives client names from either shape, and the meeting rules"
     }),
   );
   // The vault's Clients folders are clients too: setup made Acme, and here Initech Security.
+  // A folder spelled like a configured client in another case is the same client.
   mkdirSync(join(dir, "vault", "Clients", "Initech Security"));
+  mkdirSync(join(dir, "vault", "Clients", "globex"));
   expect(readVaultConfig(path)).toEqual({
     calendars: { Work: "Acme" },
     clients: ["Acme", "Globex", "Initech Security"],

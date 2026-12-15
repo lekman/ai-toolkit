@@ -142,6 +142,13 @@ export function imports(claudeMd: string): string[] {
 export const AUDIT_SCOPE =
   "Scope: only the Claude Code configuration that loads into sessions in this project. That covers CLAUDE.md, CLAUDE.local.md and AGENTS.md in the project root and its ancestor and nested directories, and the instruction files they import; .claude/CLAUDE.md; ~/.claude/CLAUDE.md; and, under both .claude/ and ~/.claude/, rule files, skills, custom commands, subagent definitions and output styles. Also audit the skills, commands and subagents that installed plugins provide, but only report on them. Do not read settings files, .mcp.json or ~/.claude.json. Mark any edit to a file under ~/.claude as affecting all projects. The target model is the model this session is running on.";
 
+/**
+ * The note's file name. A model review is named after its models, so two
+ * models get two notes, and a retry for the same model finds its own note.
+ */
+export const noteName = (reason: Reason, now: Date) =>
+  reason.kind === "model" ? `model ${reason.models.join(" ")}` : monthOf(now);
+
 /** The review note. */
 export function renderNote(
   reason: Reason,
@@ -338,10 +345,14 @@ function run(dryRun: boolean, force: boolean) {
   };
   const reason = force ? { kind: "monthly" as const } : due(state, now, models);
   if (!reason) {
+    // A catalog seen for the first time becomes the baseline new models are compared with.
+    if (saved && saved.models.length === 0 && models.length > 0 && !dryRun) {
+      saveState({ ...saved, models });
+    }
     console.log(`${dayOf(now)} no review due`);
     return;
   }
-  const name = reason.kind === "model" ? `${dayOf(now)} model` : monthOf(now);
+  const name = noteName(reason, now);
   const note = join(vaultDir(), `${name}.md`);
   const body = renderNote(reason, collect(state, models, now), now);
   if (dryRun) {
@@ -366,13 +377,19 @@ function run(dryRun: boolean, force: boolean) {
     claudeCode: version,
     client: state.client,
     lastReview: monthOf(now),
-    models,
+    // A missing catalog keeps the last known models, so a later new one is still seen.
+    models: models.length > 0 ? models : state.models,
   });
   console.log(`${dayOf(now)} opened ${name}`);
 }
 
 /** The launchd job: run every morning, and once at load. */
-export function plist(command: string, log: string, path: string): string {
+export function plist(
+  command: string,
+  log: string,
+  path: string,
+  stateDir: string,
+): string {
   const xml = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -391,6 +408,8 @@ export function plist(command: string, log: string, path: string): string {
   <dict>
     <key>PATH</key>
     <string>${xml(path)}</string>
+    <key>HARNESS_REVIEW_HOME</key>
+    <string>${xml(stateDir)}</string>
   </dict>
   <key>StartCalendarInterval</key>
   <dict>
@@ -430,6 +449,7 @@ function install(client: string | undefined, dryRun: boolean) {
     `exec bun '${script.replace(/'/g, `'\\''`)}' run`,
     join(home(), "run.log"),
     [...dirs, "/usr/bin", "/bin"].join(":"),
+    home(),
   );
   if (dryRun) {
     console.log(`Would write ${plistPath()}:\n${body}`);

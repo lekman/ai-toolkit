@@ -8,6 +8,7 @@ import {
   firstWorkingDay,
   imports,
   mainModels,
+  noteName,
   plist,
   renderNote,
   type State,
@@ -189,8 +190,27 @@ describe("renderNote", () => {
 });
 
 test("plist runs the command every morning and escapes it for XML", () => {
-  const body = plist("exec bun 'a&b.ts' run", "/tmp/log", "/usr/bin");
+  const body = plist(
+    "exec bun 'a&b.ts' run",
+    "/tmp/log",
+    "/usr/bin",
+    "/tmp/state",
+  );
   expect(body).toContain("<string>exec bun 'a&amp;b.ts' run</string>");
   expect(body).toContain("<key>StartCalendarInterval</key>");
   expect(body).toContain("<integer>9</integer>");
+  expect(body).toContain(
+    "<key>HARNESS_REVIEW_HOME</key>\n    <string>/tmp/state</string>",
+  );
+});
+
+test("noteName gives each model its own note and each month one note", () => {
+  const day = new Date(2027, 1, 17);
+  expect(noteName({ kind: "monthly" }, day)).toBe("2027-02");
+  expect(noteName({ kind: "model", models: ["claude-fable-5-3"] }, day)).toBe(
+    "model claude-fable-5-3",
+  );
+  expect(noteName({ kind: "model", models: ["claude-opus-6"] }, day)).not.toBe(
+    noteName({ kind: "model", models: ["claude-fable-5-3"] }, day),
+  );
 });

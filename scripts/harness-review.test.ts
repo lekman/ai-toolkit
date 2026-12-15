@@ -6,6 +6,7 @@ import {
   due,
   feedbackCounts,
   firstWorkingDay,
+  home,
   imports,
   mainModels,
   noteName,
@@ -213,4 +214,15 @@ test("noteName gives each model its own note and each month one note", () => {
   expect(noteName({ kind: "model", models: ["claude-opus-6"] }, day)).not.toBe(
     noteName({ kind: "model", models: ["claude-fable-5-3"] }, day),
   );
+});
+
+test("home resolves a relative state folder to an absolute path", () => {
+  const before = process.env.HARNESS_REVIEW_HOME;
+  process.env.HARNESS_REVIEW_HOME = "./state";
+  try {
+    expect(home()).toBe(`${process.cwd()}/state`);
+  } finally {
+    if (before === undefined) delete process.env.HARNESS_REVIEW_HOME;
+    else process.env.HARNESS_REVIEW_HOME = before;
+  }
 });

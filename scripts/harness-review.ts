@@ -33,7 +33,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const LABEL = "com.lekman.harness-review";
 
@@ -216,9 +216,12 @@ None yet.
 
 // The system side: files, the task database and launchd.
 
-const home = () =>
-  process.env.HARNESS_REVIEW_HOME ??
-  join(homedir(), ".config", "harness-review");
+/** The state folder, as an absolute path, so the job finds what install wrote. */
+export const home = () =>
+  resolve(
+    process.env.HARNESS_REVIEW_HOME ??
+      join(homedir(), ".config", "harness-review"),
+  );
 const statePath = () => join(home(), "state.json");
 const repoRoot = () => dirname(import.meta.dir);
 

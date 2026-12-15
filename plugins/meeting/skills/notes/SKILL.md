@@ -81,10 +81,18 @@ Then read `meetings.local_only` (a list of client names, absent means empty):
 - **Client in the list, session on a local model** (`ANTHROPIC_BASE_URL`
   points at `localhost` or `127.0.0.1`): this session reads the transcript and
   writes the note.
-- **Client in the list, session on the hosted model**: export the transcript
-  (Step 3) and file the meeting (Step 5), then **stop without reading the
-  file**. Tell the user to run `/meeting:notes` again from a `claude-local`
-  session, which continues from Step 4.
+- **Client in the list, session on the hosted model, Yogurt**: do not
+  export. Run `bun ${CLAUDE_PLUGIN_ROOT}/scripts/auto.ts write <id> --client "<Client>"`,
+  which writes the note from Yogurt's own summary with no model, adds its
+  actions as tasks for the client, files the meeting, and prints only the
+  note's path and counts. **Do not read the note.** Report the path and the
+  counts, and stop. When Yogurt has no summary yet, it says so; tell the user
+  to write the summary in Yogurt, or to run `/meeting:notes` from a
+  `claude-local` session.
+- **Client in the list, session on the hosted model, Meetily**: export the
+  transcript (Step 3), then **stop without reading the file**. Tell the user
+  to run `/meeting:notes` again from a `claude-local` session, which
+  continues from Step 4.
 
 ```bash
 jq -r '.meetings.local_only // [] | .[]' ~/.claude/obsidian.json

@@ -171,9 +171,38 @@ export function addDays(date: string, days: number): string {
   return iso(d);
 }
 
-export const isWorkingDay = (date: string) => weekday(date) <= 5;
+// Days off: the operator's holidays, set once from the config by readConfig.
+let daysOff: ReadonlySet<string> = new Set();
 
-/** The next Monday to Friday after a day. */
+/** Set the days off, YYYY-MM-DD. They are no working day for anything below. */
+export function setDaysOff(dates: Iterable<string>): void {
+  daysOff = new Set(dates);
+}
+
+/** Whether a day is one of the operator's days off. */
+export const isDayOff = (date: string) => daysOff.has(date);
+
+/** Monday to Friday, and not a day off. */
+export const isWorkingDay = (date: string) =>
+  weekday(date) <= 5 && !daysOff.has(date);
+
+/**
+ * The next block of days off that ends on or after a day: its first and last
+ * day off, and the working day after it. Weekends inside the block join it,
+ * so a holiday on each side of a weekend is one block. Null when none is set.
+ */
+export function nextDaysOff(
+  date: string,
+): { from: string; until: string; back: string } | null {
+  const first = [...daysOff].sort().find((d) => d >= date);
+  if (!first) return null;
+  let until = first;
+  for (let d = addDays(first, 1); !isWorkingDay(d); d = addDays(d, 1))
+    if (daysOff.has(d)) until = d;
+  return { from: first, until, back: nextWorkingDay(until) };
+}
+
+/** The next working day after a day. */
 export function nextWorkingDay(date: string): string {
   let d = addDays(date, 1);
   while (!isWorkingDay(d)) d = addDays(d, 1);
@@ -209,6 +238,30 @@ export function longDate(date: string): string {
   })
     .format(at(date))
     .replace(",", "");
+}
+
+/** "21 Dec". */
+const dayMonth = (date: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+  }).format(at(date));
+
+/**
+ * One line on days off for the top of the brief: "Day off, back 6 Jan" on
+ * a day off, else the next block, as "Off 21 Dec to 5 Jan, back 6 Jan".
+ * Null when no day off lies ahead.
+ */
+export function daysOffLine(date: string): string | null {
+  if (isDayOff(date)) return `Day off, back ${dayMonth(nextWorkingDay(date))}.`;
+  const block = nextDaysOff(date);
+  if (!block) return null;
+  const span =
+    block.from === block.until
+      ? dayMonth(block.from)
+      : `${dayMonth(block.from)} to ${dayMonth(block.until)}`;
+  return `Off ${span}, back ${dayMonth(block.back)}.`;
 }
 
 /** "Fri 4 Dec". */

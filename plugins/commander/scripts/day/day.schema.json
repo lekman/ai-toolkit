@@ -39,7 +39,9 @@
       "description": "Private. The share link of each page, by page name. The pages show the money."
     }
   },
-  "required": ["date"],
+  "required": [
+    "date"
+  ],
   "definitions": {
     "BriefData": {
       "type": "object",
@@ -109,10 +111,19 @@
                 "type": "number"
               },
               "hours": {
-                "type": ["number", "null"]
+                "type": [
+                  "number",
+                  "null"
+                ]
               }
             },
-            "required": ["clientId", "name", "items", "effort", "hours"]
+            "required": [
+              "clientId",
+              "name",
+              "items",
+              "effort",
+              "hours"
+            ]
           }
         },
         "meetings": {
@@ -155,6 +166,10 @@
             "type": "string"
           },
           "description": "Past working days a catch-up wrap closed before this brief."
+        },
+        "daysOff": {
+          "type": "string",
+          "description": "\"Day off, back 6 Jan\" on a day off, else the next block, as \"Off 21 Dec to 5 Jan, back 6 Jan\"."
         },
         "warnings": {
           "type": "array",
@@ -288,7 +303,13 @@
     },
     "AskStatus": {
       "type": "string",
-      "enum": ["open", "done", "dropped", "moved", "unblocked"],
+      "enum": [
+        "open",
+        "done",
+        "dropped",
+        "moved",
+        "unblocked"
+      ],
       "description": "Where an ask stands: still open, or decided in one of four ways."
     },
     "Decided": {
@@ -296,7 +317,12 @@
       "properties": {
         "status": {
           "type": "string",
-          "enum": ["done", "dropped", "moved", "unblocked"],
+          "enum": [
+            "done",
+            "dropped",
+            "moved",
+            "unblocked"
+          ],
           "description": "Where an ask stands: still open, or decided in one of four ways."
         },
         "movedTo": {
@@ -306,7 +332,9 @@
           "type": "string"
         }
       },
-      "required": ["status"],
+      "required": [
+        "status"
+      ],
       "description": "Where a task of the day's order stands once it is done, dropped or moved."
     },
     "Load": {
@@ -320,29 +348,49 @@
           "description": "Effort points planned for the day."
         },
         "capacity": {
-          "type": ["number", "null"],
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "Effort points a usual day of this weekday closes, scaled for meetings."
         },
         "ratio": {
-          "type": ["number", "null"],
+          "type": [
+            "number",
+            "null"
+          ],
           "description": "planned / capacity."
         },
         "reason": {
           "type": "string"
         }
       },
-      "required": ["verdict", "planned", "capacity", "ratio", "reason"]
+      "required": [
+        "verdict",
+        "planned",
+        "capacity",
+        "ratio",
+        "reason"
+      ]
     },
     "Verdict": {
       "type": "string",
-      "enum": ["overloaded", "full", "room", "unknown"]
+      "enum": [
+        "overloaded",
+        "full",
+        "room",
+        "unknown"
+      ]
     },
     "Usual": {
       "type": "object",
       "properties": {
         "basis": {
           "type": "string",
-          "enum": ["weekday", "all days"]
+          "enum": [
+            "weekday",
+            "all days"
+          ]
         },
         "days": {
           "type": "number"
@@ -416,24 +464,52 @@
           ]
         },
         "urgency": {
-          "type": ["string", "null"],
-          "enum": ["now", "soon", "none", null]
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "now",
+            "soon",
+            "none",
+            null
+          ]
         },
         "scheduledFor": {
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "claimedBy": {
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "blocked": {
-          "type": ["boolean", "null"]
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "trackerKey": {
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "kind": {
-          "type": ["string", "null"],
-          "enum": ["work", "admin", "research", null],
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "work",
+            "admin",
+            "research",
+            null
+          ],
           "description": "No kind means work. Research keeps the day the owner gave it."
         },
         "value": {
@@ -457,7 +533,10 @@
           "type": "number"
         },
         "moveTo": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "The day it should move to, or null to keep it today."
         },
         "why": {
@@ -482,26 +561,49 @@
     },
     "BusinessValue": {
       "type": "string",
-      "enum": ["negative", "none", "low", "medium", "high", "veryHigh"],
+      "enum": [
+        "negative",
+        "none",
+        "low",
+        "medium",
+        "high",
+        "veryHigh"
+      ],
       "description": "The rules behind /commander:brief and /commander:wrap, with no file or network access: how work is scored and ordered, what a usual day holds, whether a day is overloaded, what moves to which day, and how the stand-up is drafted and checked. The scripts beside this file collect the data and render the page; the model only writes notes and decides the cases these rules mark as unclear."
     },
     "Effort": {
       "type": "string",
-      "enum": ["XS", "S", "M", "L", "XL"]
+      "enum": [
+        "XS",
+        "S",
+        "M",
+        "L",
+        "XL"
+      ]
     },
     "Priority": {
       "type": "string",
-      "enum": ["high", "normal", "low"]
+      "enum": [
+        "high",
+        "normal",
+        "low"
+      ]
     },
     "Meeting": {
       "type": "object",
       "properties": {
         "start": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "\"13:00\", or null for an all-day event."
         },
         "end": {
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "title": {
           "type": "string"
@@ -513,7 +615,13 @@
           "type": "number"
         }
       },
-      "required": ["start", "end", "title", "calendar", "hours"]
+      "required": [
+        "start",
+        "end",
+        "title",
+        "calendar",
+        "hours"
+      ]
     },
     "PrData": {
       "type": "object",
@@ -544,7 +652,12 @@
           "description": "Client names in the order their cards are shown. A name left out comes after these."
         }
       },
-      "required": ["open", "asked", "merged", "clientOrder"],
+      "required": [
+        "open",
+        "asked",
+        "merged",
+        "clientOrder"
+      ],
       "description": "What a day's file keeps about pull requests."
     },
     "Pr": {
@@ -646,7 +759,14 @@
           "type": "string"
         }
       },
-      "required": ["repo", "number", "title", "url", "client", "author"],
+      "required": [
+        "repo",
+        "number",
+        "title",
+        "url",
+        "client",
+        "author"
+      ],
       "description": "A pull request by someone else that asks the operator for a review."
     },
     "Merged": {
@@ -668,7 +788,13 @@
           "type": "string"
         }
       },
-      "required": ["repo", "number", "title", "url", "client"],
+      "required": [
+        "repo",
+        "number",
+        "title",
+        "url",
+        "client"
+      ],
       "description": "A pull request of the operator's that merged on the day."
     },
     "TripWeather": {
@@ -702,16 +828,27 @@
                 "type": "string"
               }
             },
-            "required": ["label", "text"]
+            "required": [
+              "label",
+              "text"
+            ]
           },
           "description": "Rows such as { label: \"Out\", text: \"Mon 28 Dec, 12:25 from Luton\" }."
         },
         "weather": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "One sentence on the weather, or null when it could not be read."
         }
       },
-      "required": ["from", "name", "to", "weather"]
+      "required": [
+        "from",
+        "name",
+        "to",
+        "weather"
+      ]
     },
     "AdminAction": {
       "type": "object",
@@ -723,7 +860,10 @@
           "type": "string"
         }
       },
-      "required": ["what", "action"],
+      "required": [
+        "what",
+        "action"
+      ],
       "description": "One thing to act on in the accounts, such as an overdue invoice to chase."
     },
     "WrapData": {
@@ -751,7 +891,10 @@
                 "type": "string"
               }
             },
-            "required": ["title", "clientId"]
+            "required": [
+              "title",
+              "clientId"
+            ]
           },
           "description": "Asks that waited on the operator and were done today."
         },
@@ -767,7 +910,10 @@
             "type": "object",
             "properties": {
               "from": {
-                "type": ["string", "null"]
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "to": {
                 "type": "string"
@@ -864,7 +1010,10 @@
               }
             }
           },
-          "required": ["date", "meetings"],
+          "required": [
+            "date",
+            "meetings"
+          ],
           "description": "The next working day's meetings, shown beside today's."
         },
         "calendarColours": {
@@ -898,7 +1047,10 @@
                   "type": "string"
                 }
               },
-              "required": ["answer", "evidence"]
+              "required": [
+                "answer",
+                "evidence"
+              ]
             },
             {
               "type": "null"
@@ -1037,7 +1189,12 @@
     },
     "Kept": {
       "type": "string",
-      "enum": ["Yes", "No", "Partial", "Unclear"]
+      "enum": [
+        "Yes",
+        "No",
+        "Partial",
+        "Unclear"
+      ]
     },
     "Standup": {
       "type": "object",
@@ -1069,7 +1226,10 @@
               "type": "string"
             }
           },
-          "required": ["answer", "evidence"]
+          "required": [
+            "answer",
+            "evidence"
+          ]
         },
         "impediment": {
           "type": "string"
@@ -1102,7 +1262,12 @@
     },
     "Virtue": {
       "type": "string",
-      "enum": ["wisdom", "justice", "courage", "temperance"]
+      "enum": [
+        "wisdom",
+        "justice",
+        "courage",
+        "temperance"
+      ]
     },
     "StandupPromise": {
       "type": "object",
@@ -1114,7 +1279,9 @@
           "type": "string"
         }
       },
-      "required": ["text"],
+      "required": [
+        "text"
+      ],
       "description": "One commitment, tied to a task when it was drafted from one."
     }
   }

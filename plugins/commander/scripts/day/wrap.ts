@@ -57,6 +57,7 @@ import {
   type CapacityRow,
   contractedHours,
   effortPoints,
+  isDayOff,
   meetingHours,
   nextWorkingDay,
   parseMeetings,
@@ -247,12 +248,13 @@ export function wrapDay(
     notes: day.wrap?.notes ?? [],
     tomorrow: day.wrap?.tomorrow ?? [],
   };
-  if (!options.dryRun) appendCapacity(row);
+  // A day off adds no capacity row, so it never reads as a day of low capacity.
+  if (!options.dryRun && !isDayOff(date)) appendCapacity(row);
   writeDay({ ...day, date, wrap }, options.root);
   return wrap;
 }
 
-/** The days from `from` to the day before `until` that have no row in the log. */
+/** The days from `from` to the day before `until` that have no row in the log, days off left out. */
 export function missingDays(
   from: string,
   until: string,
@@ -260,7 +262,7 @@ export function missingDays(
 ): string[] {
   const out: string[] = [];
   for (let d = from; d < until; d = addDays(d, 1))
-    if (!logged.has(d)) out.push(d);
+    if (!logged.has(d) && !isDayOff(d)) out.push(d);
   return out;
 }
 

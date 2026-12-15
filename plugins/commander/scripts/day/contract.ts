@@ -77,6 +77,8 @@ export interface BriefData {
   adminActions?: AdminAction[];
   /** Past working days a catch-up wrap closed before this brief. */
   caughtUp: string[];
+  /** "Day off, back 6 Jan" on a day off, else the next block, as "Off 21 Dec to 5 Jan, back 6 Jan". */
+  daysOff?: string;
   /** What the scripts could not read, each in one line. */
   warnings: string[];
   /** Private. Written by the model: one paragraph that sums up the day, with the money in short. */

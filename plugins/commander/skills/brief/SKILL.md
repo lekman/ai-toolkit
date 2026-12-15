@@ -49,6 +49,16 @@ bun "$DAY/brief.ts" --open
 temporary folder and is not archived. Add `--share` to a dry run to get a
 link that lasts a week.
 
+A working day is Monday to Friday and not a day off. The days off are the
+`holidays` list in the file `holidaysFile` in `day.json` names, by default
+the FreeAgent plugin's `~/.config/freeagent/finance.json`. Each entry is a
+date or a `{"from", "until"}` range. Without the file there are no days off.
+A day off gets no plan, no move is proposed onto it, and the wrap adds no
+capacity row for it, so it never reads as a day of low capacity. Run on a
+day off, the brief orders nothing and its top line says "Day off, back 6
+Jan." On other days the top line names the next block of days off, as "Off
+21 Dec to 5 Jan, back 6 Jan.", with weekends inside the block joined to it.
+
 The script does these in order:
 
 1. **Catch up.** For each past working day with no row in the capacity log,

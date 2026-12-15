@@ -32,6 +32,7 @@ import type { CapacityRow, DayConfig, Item } from "./model.ts";
 import type { Trip } from "./weather.ts";
 
 import { atVersion } from "./contract.ts";
+import { setDaysOff } from "./model.ts";
 
 export type {
   AdminAction,
@@ -74,6 +75,13 @@ export interface Config extends DayConfig {
   archivePort?: number;
   /** How long a dry run's shared page stays, such as "7d". */
   shareTtl?: string;
+  /**
+   * A JSON file whose "holidays" list holds the operator's days off: dates,
+   * YYYY-MM-DD, or {"from", "until"} ranges with both days included. Default:
+   * the FreeAgent plugin's ~/.config/freeagent/finance.json. A missing file
+   * means no days off.
+   */
+  holidaysFile?: string;
 }
 
 const DEFAULTS: Config = {
@@ -83,10 +91,65 @@ const DEFAULTS: Config = {
   by: "Commander",
 };
 
-/** The config file over the defaults, or the defaults when there is none. */
+export const DEFAULT_HOLIDAYS_FILE = "~/.config/freeagent/finance.json";
+
+/**
+ * The config file over the defaults, or the defaults when there is none. It
+ * also sets the days off from the holidays file, so every working-day rule
+ * of the brief and the wrap skips them.
+ */
 export function readConfig(path = join(home(), "day.json")): Config {
-  if (!existsSync(path)) return DEFAULTS;
-  return { ...DEFAULTS, ...JSON.parse(readFileSync(path, "utf8")) };
+  const config: Config = existsSync(path)
+    ? { ...DEFAULTS, ...JSON.parse(readFileSync(path, "utf8")) }
+    : DEFAULTS;
+  setDaysOff(readDaysOff(config.holidaysFile ?? DEFAULT_HOLIDAYS_FILE));
+  return config;
+}
+
+/**
+ * The days off in a holidays file, as dates. Entries that are neither a date
+ * nor a range of dates are left out. A missing or unreadable file gives none,
+ * so the brief and the wrap still run.
+ */
+export function readDaysOff(file: string): string[] {
+  const path = file.startsWith("~/") ? join(homedir(), file.slice(2)) : file;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return [];
+  }
+  const list = (raw as { holidays?: unknown } | null)?.holidays;
+  return Array.isArray(list) ? expandDays(list) : [];
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const isDate = (value: unknown): value is string => {
+  if (typeof value !== "string" || !DATE.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  // A day past the month's end, such as 31 Feb, rolls over and is refused.
+  return (
+    Number.isFinite(time) && new Date(time).toISOString().startsWith(value)
+  );
+};
+
+/** Dates and {from, until} ranges as sorted unique dates; a range is at most 366 days. */
+export function expandDays(entries: readonly unknown[]): string[] {
+  const days = new Set<string>();
+  for (const entry of entries) {
+    if (isDate(entry)) {
+      days.add(entry);
+      continue;
+    }
+    const range = entry as { from?: unknown; until?: unknown } | null;
+    if (!range || !isDate(range.from) || !isDate(range.until)) continue;
+    const from = Date.parse(`${range.from}T00:00:00Z`);
+    const until = Date.parse(`${range.until}T00:00:00Z`);
+    if (until < from || (until - from) / 86_400_000 >= 366) continue;
+    for (let t = from; t <= until; t += 86_400_000)
+      days.add(new Date(t).toISOString().slice(0, 10));
+  }
+  return [...days].sort();
 }
 
 /** A script of another ai-toolkit plugin: beside this one in the repo, or the newest in the plugin cache. */

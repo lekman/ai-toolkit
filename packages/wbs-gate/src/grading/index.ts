@@ -2,7 +2,9 @@ export {
   AGREEMENT_TARGET,
   Calibration,
   PRACTICE_URL,
+  QUESTIONS,
   RUBRIC_URL,
+  SCALE,
 } from "./calibration";
 export type { Agreement, Reading, SheetOptions } from "./calibration";
 export { GROUP_CRITERIA, PassRules, TREE_CRITERIA } from "./pass-rule";

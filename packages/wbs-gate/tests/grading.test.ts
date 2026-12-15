@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import type { IssueSnapshot } from "../src/drift";
 import type { Agreement } from "../src/grading";
@@ -7,9 +9,11 @@ import { Drift, GhIssueReader } from "../src/drift";
 import {
   Calibration,
   PassRules,
+  QUESTIONS,
   Records,
   Reports,
   RUBRIC_URL,
+  SCALE,
   ShapeView,
 } from "../src/grading";
 import { Seeder } from "../src/seeding";
@@ -263,20 +267,32 @@ describe("Reports", () => {
 });
 
 describe("Calibration", () => {
-  test("the sheet has empty cells and reads back the operator's scores", () => {
-    const sheet = Calibration.sheet(Trees.groups(lendingTree()), {
-      count: 2,
+  /** Fill the first group's row for a criterion with a score and a note. */
+  const fill = (sheet: string, id: string, score: string, note = "") =>
+    sheet.replace(
+      new RegExp(`^\\| ${id} \\| ([^|]*)\\| *\\| *\\|$`, "m"),
+      `| ${id} | $1| ${score} | ${note} |`,
+    );
+  const sheetOf = (count = 2) =>
+    Calibration.sheet(Trees.groups(lendingTree()), {
+      count,
       random: Seeder.random(1),
       seed: 1,
+      sources: lendingSources(),
+      tree: lendingTree(),
     });
-    expect(Calibration.parse(sheet)).toEqual([]);
+
+  test("the sheet has empty cells and reads back the operator's scores", () => {
+    const sheet = sheetOf();
+    expect(Calibration.parse(sheet).filter((s) => s.score !== null)).toEqual(
+      [],
+    );
     expect(sheet).toContain("with seed 1");
-    expect(() =>
-      Calibration.parse(sheet.replace("| B1 | | |", "| B1 | 2 | |")),
-    ).toThrow("no quote");
-    const filled = sheet.replace("| B1 | | |", '| B1 | 2 | "a quote" |');
-    const scores = Calibration.parse(filled);
+    expect(() => Calibration.parse(fill(sheet, "B1", "2"))).toThrow("no quote");
+    const filled = fill(sheet, "B1", "2", '"a quote"');
+    const scores = Calibration.parse(filled).filter((s) => s.score !== null);
     expect(scores).toHaveLength(1);
+    expect(scores[0]?.note).toBe('"a quote"');
     const agreement = Calibration.agreement(
       scores,
       allScores(scores[0]?.group as string, 3),
@@ -289,6 +305,48 @@ describe("Calibration", () => {
       pairs: 3,
       withinOne: 3,
     });
+  });
+
+  test("an N/A score needs a reason and is left out of agreement", () => {
+    const sheet = sheetOf();
+    expect(() => Calibration.parse(fill(sheet, "B8", "N/A"))).toThrow(
+      "N/A with no reason",
+    );
+    const scores = Calibration.parse(
+      fill(sheet, "B8", "N/A", "No dependencies in this group"),
+    ).filter((s) => s.criterion === "B8");
+    expect(scores).toHaveLength(1);
+    expect(scores[0]?.score).toBeNull();
+    const b8 = Calibration.agreement(
+      scores,
+      allScores(scores[0]?.group as string, 3),
+    ).find((a) => a.criterion === "B8");
+    expect(b8?.pairs).toBe(0);
+  });
+
+  test("negative: a score that is not 0 to 3 or N/A is refused", () => {
+    expect(() => Calibration.parse(fill(sheetOf(), "B1", "4", "x"))).toThrow(
+      "is not 0, 1, 2, 3 or N/A",
+    );
+  });
+
+  test("a group's confidence is read onto its scores, and a wrong one is refused", () => {
+    const sheet = fill(sheetOf(), "B1", "1").replace(
+      "**Confidence (high, medium or low):** ",
+      "**Confidence (high, medium or low):** Medium",
+    );
+    const [score] = Calibration.parse(sheet).filter((s) => s.score !== null);
+    expect(score?.confidence).toBe("medium");
+    expect(() =>
+      Calibration.parse(sheet.replace("low):** Medium", "low):** sure")),
+    ).toThrow("use high, medium or low");
+  });
+
+  test("an older sheet without the question column still reads", () => {
+    const older = ["## E-1 Old", "", "| B1 | 1 | |", "| B2 | 3 | quote |"].join(
+      "\n",
+    );
+    expect(Calibration.parse(older).map((s) => s.score)).toEqual([1, 3]);
   });
 
   test("keeps each grader's latest round after a partial regrade", () => {
@@ -346,11 +404,125 @@ describe("Calibration.sheet", () => {
       seed: 1,
       shown,
     });
-    const headings = sheet.split("\n").filter((l) => l.startsWith("## "));
+    const headings = sheet.split("\n").filter((l) => /^## [EFST]-/.test(l));
     expect(headings).toHaveLength(1);
     expect(headings[0]).toContain(groups[0]?.parent.id as string);
     expect(sheet).toContain(RUBRIC_URL);
-    expect(sheet).toContain(`id: ${groups[0]?.parent.id as string}`);
+    expect(sheet).toContain(`## ${groups[0]?.parent.id as string} `);
+  });
+
+  test("starts with the scale and the eight questions, worded as the rubric words them", () => {
+    const sheet = Calibration.sheet(Trees.groups(lendingTree()), {
+      count: 1,
+      random: Seeder.random(1),
+      seed: 1,
+    });
+    const rubric = readFileSync(
+      join(import.meta.dir, "../../../practices/factory/wbs/shape-rubric.md"),
+      "utf8",
+    );
+    for (const [id, q] of Object.entries(QUESTIONS)) {
+      expect(rubric).toContain(`| ${q.question}`);
+      expect(sheet).toContain(`| ${id} | ${q.name} | ${q.question} |`);
+      // And again beside the score row.
+      expect(sheet).toContain(`| ${id} | ${q.name}. ${q.question} |`);
+    }
+    for (const [score, meaning] of SCALE.slice(0, 4))
+      expect(rubric).toContain(`| ${score}     | ${meaning}`);
+    expect(sheet.indexOf("## Scale")).toBeLessThan(sheet.indexOf("---"));
+  });
+
+  test("each group holds the parent's sources, each child's dependencies by title and its leaves with sizes", () => {
+    const tree = lendingTree();
+    const e1 = Trees.groups(tree).filter((g) => g.parent.id === "E-1");
+    const sheet = Calibration.sheet(e1, {
+      count: 1,
+      random: Seeder.random(1),
+      seed: 1,
+      sources: lendingSources(),
+      tree,
+    });
+    expect(sheet).toContain(
+      "### Parent: E-1 · epic · Members borrow books without staff help",
+    );
+    expect(sheet).toContain("  - Buying new books");
+    expect(sheet).toContain(
+      "  - SRC-1 (Proposal, section 2.1): Members can borrow a book without staff help.",
+    );
+    expect(sheet).toContain("#### F-1 · feature · Self-service loan");
+    expect(sheet).toContain(
+      "  - M · S-1 · story · Scan a member card and a book to start a loan: A member sees the loan confirmed with its return date.",
+    );
+    expect(sheet).toContain("  - S · S-2 · story · Print a loan receipt");
+  });
+
+  test("a story's dependency is shown with the other node's title", () => {
+    const tree = lendingTree();
+    const f1 = Trees.groups(tree).filter((g) => g.parent.id === "F-1");
+    const sheet = Calibration.sheet(f1, {
+      count: 1,
+      random: Seeder.random(1),
+      seed: 1,
+      tree,
+    });
+    expect(sheet).toContain(
+      "  - S-1 Scan a member card and a book to start a loan",
+    );
+    expect(sheet).toContain("- **Size:** S");
+  });
+
+  test("a question that cannot apply is filled N/A with the reason", () => {
+    const tree = lendingTree();
+    for (const n of tree.nodes) delete n.size;
+    const sheet = Calibration.sheet(Trees.groups(tree), {
+      count: 1,
+      random: Seeder.random(1),
+      seed: 1,
+      tree,
+    });
+    expect(sheet).toMatch(
+      /^\| B7 \| [^|]+\| N\/A \| No leaf in this group has a size/m,
+    );
+    const parsed = Calibration.parse(sheet);
+    expect(parsed.every((s) => s.score === null)).toBe(true);
+  });
+
+  test("the same seed picks the same groups, and the HTML page holds them one per screen", () => {
+    const tree = lendingTree();
+    const options = () => ({
+      count: 2,
+      random: Seeder.random(3),
+      seed: 3,
+      sources: lendingSources(),
+      tree,
+    });
+    const headings = (sheet: string) =>
+      sheet.split("\n").filter((l) => /^## [EFST]-/.test(l));
+    const groups = Trees.groups(tree);
+    const before = headings(
+      Calibration.sheet(groups, {
+        count: 2,
+        random: Seeder.random(3),
+        seed: 3,
+      }),
+    );
+    expect(headings(Calibration.sheet(groups, options()))).toEqual(before);
+    const html = Calibration.html(groups, options());
+    expect(html.match(/<section>/g)).toHaveLength(3);
+    expect(html).toContain('name="viewport"');
+    for (const h of before)
+      expect(html).toContain(`<span class="id">${h.split(" ")[1]}</span>`);
+  });
+
+  test("the HTML page escapes node text", () => {
+    const tree = lendingTree();
+    const f1 = tree.nodes.find((n) => n.id === "F-1");
+    if (f1) f1.outcome = "A <b>member</b> & staff";
+    const html = Calibration.html(
+      Trees.groups(tree).filter((g) => g.parent.id === "E-1"),
+      { count: 1, random: Seeder.random(1), seed: 1, tree },
+    );
+    expect(html).toContain("A &lt;b&gt;member&lt;/b&gt; &amp; staff");
   });
 });
 

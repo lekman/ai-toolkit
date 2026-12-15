@@ -51,11 +51,19 @@ export interface GroupResult {
   route: "operator" | "pass" | "writer";
 }
 
+/** How sure the operator is of one group's scores. */
+export type Confidence = "high" | "low" | "medium";
+
 /** One operator score from a filled calibration sheet. */
 export interface CalibrationScore {
+  /** The confidence the operator gave the whole group, when given. */
+  confidence?: Confidence;
   criterion: Criterion;
   group: string;
-  score: number;
+  /** The operator's note: the quote, or the reason for N/A. */
+  note?: string;
+  /** 0 to 3, or null for N/A: the question does not apply, so it is left out of agreement. */
+  score: null | number;
 }
 
 /** One planted defect, as the seeding step records it. */

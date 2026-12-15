@@ -31,8 +31,16 @@ the rubric says.
   whose scores already appear in a report or a view the operator reads.
 - **The sheet is written before anyone looks at the scores.** The sample does
   not change after the grader scores are known.
+- **Everything needed to score is on the page.** Show each item with the
+  context the graders read elsewhere, such as the text of its sources, the
+  titles of its dependencies and the sizes of its leaves, so the operator
+  never looks it up. The scale and the questions sit at the top and beside
+  each score.
 - **A quote for every positive answer.** When the operator gives an item a
   passing score, they quote the text that shows it, as the graders must.
+- **N/A when a question does not apply.** The operator writes N/A with the
+  reason, and the item is left out of agreement for that question. A guessed
+  score would count as a disagreement that is not one.
 - **A scored sheet is never overwritten.** Write a new sheet for a new round.
 
 ## How to Read the Result

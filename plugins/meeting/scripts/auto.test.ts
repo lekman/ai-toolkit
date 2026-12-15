@@ -445,8 +445,13 @@ test("the pending line names the meeting, the reason and what to run", () => {
 
 test("install writes the job and uninstall removes it, with launchctl left alone", () => {
   const { dir } = setup();
+  // install looks up hc on the PATH; CI has none, so a stub stands in.
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "hc"), "#!/bin/sh\n", { mode: 0o755 });
   const env = {
     ...process.env,
+    PATH: `${bin}:${process.env.PATH}`,
     LAUNCH_AGENTS_DIR: join(dir, "agents"),
     MEETING_AUTO_HOME: join(dir, "home"),
     MEETING_AUTO_NO_LAUNCHCTL: "1",

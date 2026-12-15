@@ -64,7 +64,7 @@ I ask.
 
 ## Stop After Two Review Rounds
 
-**NEVER** let a reviewer and Auto-fix answer each other without a limit. A
+Do not let a reviewer and Auto-fix answer each other without a limit. A
 reviewer that reviews each push comments on every fix, and Auto-fix pushes a
 fix for every comment, so each one wakes the other.
 

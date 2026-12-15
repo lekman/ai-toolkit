@@ -31,7 +31,7 @@ The recurring ones:
 
 ## Verify External Behaviour Before Writing It Into a Comment or Doc
 
-**NEVER** state how an external system behaves from expectation. Check it, then
+Do not state how an external system behaves from expectation. Check it, then
 write what you observed and what showed it.
 
 This applies to cloud provider semantics, third-party API behaviour, and any

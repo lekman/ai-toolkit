@@ -109,7 +109,7 @@ export class Reports {
     grades: GradeRecord[],
   ): string[] {
     const lines = ["## Calibration", ""];
-    if (calibration.length === 0) {
+    if (!calibration.some((s) => s.score !== null)) {
       return [
         ...lines,
         "The operator has not scored the calibration sheet yet.",

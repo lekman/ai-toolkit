@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
 
-import type { PlantedDefect } from "../grading";
-import type { RawDelivery, Tree } from "../tree";
+import type { PlantedDefect, SheetOptions } from "../grading";
+import type { CheckResult, RawDelivery, Tree } from "../tree";
 import type { CommandIo } from "./interfaces";
 
 import { Drift } from "../drift";
@@ -108,14 +108,18 @@ export class Commands {
   }
 
   private static calibration(p: Parsed, io: CommandIo): number {
-    const tree = Commands.checked(p.dir, io);
-    if (!tree) return 1;
+    const result = Checks.run(Commands.load(p.dir, io));
+    if (result.failures.length > 0 || !result.tree)
+      return Commands.failed(result, io);
+    const tree = result.tree;
     const path = join(p.dir, "calibration-sheet.md");
     const existing = io.files.read(path);
+    // An N/A the sheet filled in is not a score; only a number from the operator is.
+    // --force replaces the sheet without reading it, so a sheet that does not parse can still be replaced.
     if (
       existing &&
-      Calibration.parse(existing).length > 0 &&
-      !p.flags.has("force")
+      !p.flags.has("force") &&
+      Calibration.parse(existing).some((s) => s.score !== null)
     ) {
       io.err(
         `${path} already holds operator scores; pass --force to replace it`,
@@ -134,16 +138,20 @@ export class Commands {
         .map((r) => r.group),
     );
     const seed = Commands.seed_(p, io);
-    io.files.write(
-      path,
-      Calibration.sheet(groups, {
-        count,
-        random: Seeder.random(seed),
-        seed,
-        shown,
-      }),
-    );
+    // Each page draws its own groups from a generator started at the same seed, so both hold the same groups.
+    const options = (): SheetOptions => ({
+      count,
+      random: Seeder.random(seed),
+      seed,
+      shown,
+      sources: result.sources,
+      tree,
+    });
+    io.files.write(path, Calibration.sheet(groups, options()));
     io.out(`wrote ${path}`);
+    const html = join(p.dir, "calibration-sheet.html");
+    io.files.write(html, Calibration.html(groups, options()));
+    io.out(`wrote ${html}`);
     return 0;
   }
 
@@ -169,9 +177,15 @@ export class Commands {
   private static checked(dir: string, io: CommandIo): Tree | undefined {
     const result = Checks.run(Commands.load(dir, io));
     if (result.failures.length === 0) return result.tree;
+    Commands.failed(result, io);
+    return undefined;
+  }
+
+  /** Print why the tree fails Part A, and give the exit code for it. */
+  private static failed(result: CheckResult, io: CommandIo): number {
     for (const f of result.failures) io.err(Checks.format(f));
     io.err("The tree fails Part A; run `wbs-gate check` and fix it first");
-    return undefined;
+    return 1;
   }
 
   private static async drift(p: Parsed, io: CommandIo): Promise<number> {

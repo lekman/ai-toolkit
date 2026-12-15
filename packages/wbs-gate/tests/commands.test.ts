@@ -132,12 +132,25 @@ describe("Commands", () => {
     expect(
       await Commands.run(["calibration", "--count", "2", "--seed", "1"], io),
     ).toBe(0);
-    const sheet = (files.read("wbs/calibration-sheet.md") as string).replace(
-      "| B1 | |",
-      "| B1 | 3 |",
+    const fresh = files.read("wbs/calibration-sheet.md") as string;
+    expect(files.read("wbs/calibration-sheet.html")).toContain("<section>");
+    // A fresh sheet, even with N/A filled in, can be written again.
+    expect(
+      await Commands.run(["calibration", "--count", "2", "--seed", "1"], io),
+    ).toBe(0);
+    expect(files.read("wbs/calibration-sheet.md")).toBe(fresh);
+    const sheet = fresh.replace(
+      /^\| B1 \| ([^|]*)\| *\| *\|$/m,
+      "| B1 | $1| 3 | a quote |",
     );
     files.write("wbs/calibration-sheet.md", sheet);
     expect(await Commands.run(["calibration"], io)).toBe(1);
+    // --force replaces even a sheet that does not parse.
+    files.write(
+      "wbs/calibration-sheet.md",
+      sheet.replace("low):** ", "low):** sure"),
+    );
+    expect(await Commands.run(["calibration", "--force"], io)).toBe(0);
   });
 
   test("drift needs a baseline and reports differences", async () => {

@@ -1,3 +1,5 @@
+import type { TreeNode } from "../tree";
+
 /** The judged criteria, Part B of the shape rubric. */
 export type Criterion =
   "B1" | "B10" | "B2" | "B3" | "B4" | "B5" | "B6" | "B7" | "B8" | "B9";
@@ -51,11 +53,19 @@ export interface GroupResult {
   route: "operator" | "pass" | "writer";
 }
 
+/** How sure the operator is of one group's scores. */
+export type Confidence = "high" | "low" | "medium";
+
 /** One operator score from a filled calibration sheet. */
 export interface CalibrationScore {
+  /** The confidence the operator gave the whole group, when given. */
+  confidence?: Confidence;
   criterion: Criterion;
   group: string;
-  score: number;
+  /** The operator's note: the quote, or the reason for N/A. */
+  note?: string;
+  /** 0 to 3, or null for N/A: the question does not apply, so it is left out of agreement. */
+  score: null | number;
 }
 
 /** One planted defect, as the seeding step records it. */
@@ -69,4 +79,19 @@ export interface PlantedDefect {
     | "removed-child"
     | "task-as-story";
   node: string;
+}
+
+/** One child of a picked group, with what the calibration sheet shows about it. */
+export interface ChildView {
+  dependsOn: { id: string; title: string }[];
+  leaves: TreeNode[];
+  node: TreeNode;
+}
+
+/** One picked group, with everything needed to score it on the calibration sheet. */
+export interface GroupView {
+  children: ChildView[];
+  covers: { from?: string; id: string; text?: string }[];
+  notApplicable: Partial<Record<Criterion, string>>;
+  parent: TreeNode;
 }

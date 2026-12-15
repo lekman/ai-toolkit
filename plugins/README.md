@@ -127,6 +127,7 @@ Then invoke a skill, for example `/git:commit`.
   recorded and transcribed on your Mac into a note in the client's vault folder, with
   summary, decisions, actions and open questions, each stamped with its
   transcript time. Works for meetings you cannot record in the meeting tool.
+  A launchd job can start the write-up once Yogurt has written its summary.
   Clients listed as local-only have their transcript read by a local model
   only. See [meeting/README.md](meeting/README.md).
 - **share**, [site](share/skills/site/SKILL.md) /

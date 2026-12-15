@@ -1,4 +1,4 @@
-import type { TreeNode } from "../tree";
+import type { ParentGroup, Sources, Tree, TreeNode } from "../tree";
 
 /** The judged criteria, Part B of the shape rubric. */
 export type Criterion =
@@ -13,6 +13,8 @@ export interface GradeRecord {
   fix?: string;
   grader: string;
   group: string;
+  /** The hash of the group's content when it was graded; see Eligibility.hash. */
+  hash?: string;
   model: string;
   node: string;
   quote: string;
@@ -94,4 +96,38 @@ export interface GroupView {
   covers: { from?: string; id: string; text?: string }[];
   notApplicable: Partial<Record<Criterion, string>>;
   parent: TreeNode;
+}
+
+/** The tree that grades of these rounds were given on. */
+export interface GradedTree {
+  /** The first round, inclusive. */
+  from: number;
+  /** The last round, inclusive. */
+  to: number;
+  tree: Tree;
+}
+
+/** What eligibility is decided from. */
+export interface EligibilityInput {
+  /** The trees older grades without a hash were given on, by round. */
+  graded?: GradedTree[];
+  grades: GradeRecord[];
+  /** The source items, whose text is part of a group's hash. */
+  sources?: Sources;
+  /** The tree now. */
+  tree: Tree;
+}
+
+/** A group the calibration sheet leaves out, and why. */
+export interface Skipped {
+  group: string;
+  reason: string;
+}
+
+/** Which groups the calibration sheet may draw from. */
+export interface Eligible {
+  groups: ParentGroup[];
+  /** Groups whose grades carry no hash, when no graded tree was given to check them against. */
+  unchecked: string[];
+  skipped: Skipped[];
 }

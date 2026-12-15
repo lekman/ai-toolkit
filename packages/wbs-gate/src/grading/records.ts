@@ -64,6 +64,8 @@ export class Records {
         throw new Error(`${where}: score must be 0 to 3`);
       if ((r.score as number) <= 1 && !(r.fix ?? "").trim())
         throw new Error(`${where}: a score of 0 or 1 needs a fix`);
+      if (r.hash !== undefined && typeof r.hash !== "string")
+        throw new Error(`${where}: hash must be text`);
       return r as GradeRecord;
     });
   }

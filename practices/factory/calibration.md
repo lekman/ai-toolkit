@@ -24,6 +24,10 @@ the rubric says.
 
 - **A random sample with a recorded seed.** Pick the items at random and
   write the seed on the sheet, so the same sample can be drawn again.
+- **Only items every grader scored, as they scored them.** Leave out an item
+  that a grader did not score, or that changed after the graders scored it,
+  because its scores cannot be compared with the operator's. Say which items
+  were left out and why.
 - **The operator sees exactly what the graders saw.** Give the same text, the
   same fields and the same source material. A shorter summary is a different
   test.

@@ -1,13 +1,14 @@
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
 
-import type { PlantedDefect, SheetOptions } from "../grading";
+import type { GradedTree, PlantedDefect, SheetOptions } from "../grading";
 import type { CheckResult, RawDelivery, Tree } from "../tree";
 import type { CommandIo } from "./interfaces";
 
 import { Drift } from "../drift";
 import {
   Calibration,
+  Eligibility,
   PassRules,
   Records,
   Reports,
@@ -19,12 +20,12 @@ import { Checks, Trees } from "../tree";
 
 export const USAGE = `Usage:
   wbs-gate check [dir] [--record] [--epics-only]
-  wbs-gate grades [dir] --from F --round N --grader G --model M [--run T]
+  wbs-gate grades [dir] --from F --round N --grader G --model M [--run T] [--graded-tree F]
   wbs-gate groups [dir]
   wbs-gate view [dir]
   wbs-gate report [dir] [--seeded-dir D --planted F] [--writer-model M]
   wbs-gate seed [dir] --out D --planted F [--seed N]
-  wbs-gate calibration [dir] [--count N] [--seed N] [--force]
+  wbs-gate calibration [dir] [--count N] [--seed N] [--force] [--graded-tree F]
   wbs-gate drift [dir] --repo owner/name
 
   dir            the folder with tree.yaml and sources.yaml (default wbs)
@@ -36,6 +37,11 @@ export const USAGE = `Usage:
   --grader       the grader's name, such as g1
   --model        the model the grader ran on
   --run          the time of the grading run (default now)
+  --graded-tree  grades: the tree.yaml the grader read, needed with --run.
+                 calibration: the tree.yaml older grades without a hash were
+                 given on, or one per range of rounds, such as
+                 1-4=a.yaml,5-10=b.yaml; a group that changed since is
+                 skipped
   --seeded-dir   the seeded copy's folder, with its own grades.jsonl
   --planted      the file that records the planted defects; keep it away
                  from writers and graders
@@ -47,6 +53,7 @@ Exit codes: 0 done; 1 a check failed, drift found or a file is wrong; 2 usage.`;
 const VALUE_FLAGS = new Set([
   "count",
   "from",
+  "graded-tree",
   "grader",
   "model",
   "out",
@@ -137,6 +144,25 @@ export class Commands {
         .filter((r) => !r.passed)
         .map((r) => r.group),
     );
+    const gradedPath = Commands.value(p, "graded-tree");
+    const allowed = Eligibility.of(groups, {
+      graded: gradedPath ? Commands.gradedTrees(gradedPath, io) : [],
+      grades,
+      sources: result.sources,
+      tree,
+    });
+    for (const s of allowed.skipped) io.err(`skipped ${s.group}: ${s.reason}`);
+    if (allowed.unchecked.length > 0)
+      io.err(
+        `not checked for changes: ${allowed.unchecked.join(", ")}; their grades carry no hash, so pass --graded-tree with the trees they were graded on`,
+      );
+    const drawable = allowed.groups.filter(
+      (g) => !shown.has(g.parent.id),
+    ).length;
+    if (drawable < count)
+      io.err(
+        `only ${drawable} groups can be drawn, fewer than --count ${count}`,
+      );
     const seed = Commands.seed_(p, io);
     // Each page draws its own groups from a generator started at the same seed, so both hold the same groups.
     const options = (): SheetOptions => ({
@@ -147,10 +173,10 @@ export class Commands {
       sources: result.sources,
       tree,
     });
-    io.files.write(path, Calibration.sheet(groups, options()));
+    io.files.write(path, Calibration.sheet(allowed.groups, options()));
     io.out(`wrote ${path}`);
     const html = join(p.dir, "calibration-sheet.html");
-    io.files.write(html, Calibration.html(groups, options()));
+    io.files.write(html, Calibration.html(allowed.groups, options()));
     io.out(`wrote ${html}`);
     return 0;
   }
@@ -222,10 +248,33 @@ export class Commands {
         "grades needs --from, --round, --grader and --model",
       );
     const round = Commands.integer(p, "round", 1, 1);
-    const run = Commands.value(p, "run") ?? io.now().toISOString();
+    const given = Commands.value(p, "run");
+    const run = given ?? io.now().toISOString();
     const text = io.files.read(from);
     if (text === null) throw new Error(`${from} does not exist`);
-    const records = Records.stamp(text, { grader, model, round, run });
+    // Each grade carries the hash of the group the grader read. Without --run the
+    // grading is now, so the tree now is the one read; with --run it is only known
+    // from --graded-tree. A hash the grader's output already has is kept.
+    const gradedPath = Commands.value(p, "graded-tree");
+    const checked = Checks.run(Commands.load(p.dir, io));
+    const read = gradedPath
+      ? Commands.tree(gradedPath, io)
+      : given
+        ? undefined
+        : checked.tree;
+    const hashes = read
+      ? Eligibility.hashes(read, checked.sources)
+      : new Map<string, string>();
+    if (!read)
+      io.err(
+        "these grades carry no hash, because --run names an earlier grading; pass --graded-tree with the tree the grader read",
+      );
+    const records = Records.stamp(text, { grader, model, round, run }).map(
+      (r) =>
+        r.hash === undefined && hashes.has(r.group)
+          ? { ...r, hash: hashes.get(r.group) }
+          : r,
+    );
     io.files.append(join(p.dir, "grades.jsonl"), Records.write(records));
     io.out(
       `added ${records.length} scores from ${grader} to ${join(p.dir, "grades.jsonl")}`,
@@ -270,6 +319,54 @@ export class Commands {
         `--${name} must be a whole number of ${min} or more, not ${given}`,
       );
     return n;
+  }
+
+  /**
+   * The trees the grades were given on: one file for every round, or
+   * rounds and files such as "1-4=a.yaml,5-10=b.yaml".
+   */
+  private static gradedTrees(value: string, io: CommandIo): GradedTree[] {
+    if (!value.includes("="))
+      return [{ from: 1, to: Infinity, tree: Commands.tree(value, io) }];
+    return value.split(",").map((part) => {
+      const m = /^\s*(\d+)(?:-(\d+))?=(.+)$/.exec(part);
+      if (!m)
+        throw new UsageError(
+          `--graded-tree takes a file, or rounds and files such as 1-4=a.yaml,5-10=b.yaml, not ${part}`,
+        );
+      const from = Number(m[1]);
+      const to = m[2] ? Number(m[2]) : from;
+      if (
+        !Number.isSafeInteger(from) ||
+        from < 1 ||
+        !Number.isSafeInteger(to) ||
+        to < from
+      )
+        throw new UsageError(
+          `--graded-tree rounds must run from 1 or more upwards, not ${part}`,
+        );
+      return { from, to, tree: Commands.tree((m[3] as string).trim(), io) };
+    });
+  }
+
+  /** A tree.yaml read from a path, such as the tree the grades were given on. */
+  private static tree(path: string, io: CommandIo): Tree {
+    const text = io.files.read(path);
+    if (text === null) throw new Error(`${path} does not exist`);
+    let raw: unknown;
+    try {
+      raw = parse(text);
+    } catch (error) {
+      throw new Error(
+        `${path} is not valid YAML: ${(error as Error).message}`,
+        {
+          cause: error,
+        },
+      );
+    }
+    if (!Array.isArray((raw as Partial<Tree> | null)?.nodes))
+      throw new Error(`${path} has no nodes list`);
+    return raw as Tree;
   }
 
   private static load(dir: string, io: CommandIo): RawDelivery {

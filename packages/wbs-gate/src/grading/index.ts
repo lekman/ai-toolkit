@@ -7,6 +7,7 @@ export {
   SCALE,
 } from "./calibration";
 export type { Agreement, Reading, SheetOptions } from "./calibration";
+export { Eligibility } from "./eligibility";
 export { GROUP_CRITERIA, PassRules, TREE_CRITERIA } from "./pass-rule";
 export { Records } from "./records";
 export { Reports } from "./reports";

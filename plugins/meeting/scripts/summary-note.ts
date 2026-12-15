@@ -35,7 +35,7 @@ export interface AudioFile {
 }
 
 const ACTIONS =
-  /^(next steps?|action items?|actions?|to-?dos?|follow[- ]?ups?|tasks?)\b/i;
+  /^(next steps?|action items?|actions?|to[- ]?dos?|follow[- ]?ups?|tasks?)\b/i;
 const DECISIONS = /^(key )?decisions?\b/i;
 
 /** The heading a line starts, as `## Next steps` or a line of bold text alone. */
@@ -305,6 +305,7 @@ export function renderNote(
     "source: yogurt",
     `yogurt_id: ${yamlString(m.id)}`,
     "written_from: yogurt-summary",
+    ...(parts.actions.length ? ["tasks: pending"] : []),
     "---",
     "",
     renderBody(m, parts, opts),
@@ -352,11 +353,33 @@ export function withTasks(
 /** Every heading one level deeper, so the body fits under a `##` heading. */
 const deeper = (body: string) => body.replace(/^(#{1,5}) /gm, "#$1 ");
 
-const idIn = (text: string) =>
-  text
-    .split("\n", 30)
-    .join("\n")
-    .match(/^yogurt_id:\s*"?([\w-]+)"?\s*$/m)?.[1];
+/** A note's whole frontmatter, without its `---` lines; empty when it has none. */
+export function frontmatter(text: string): string {
+  if (!text.startsWith("---\n")) return "";
+  const end = text.indexOf("\n---", 3);
+  return end < 0 ? "" : text.slice(4, end);
+}
+
+/** The meeting a note is for: the yogurt_id in its frontmatter. */
+export const noteId = (text: string) =>
+  frontmatter(text).match(/^yogurt_id:\s*"?([\w-]+)"?\s*$/m)?.[1];
+
+/** Whether the note's actions are still being added as tasks, or were cut off doing so. */
+export const tasksPending = (text: string) =>
+  /^tasks: pending\s*$/m.test(frontmatter(text));
+
+/** The frontmatter with `key: value` set, replacing the key's line when it has one. */
+export function setField(text: string, key: string, value: string): string {
+  const front = frontmatter(text);
+  if (!text.startsWith("---\n")) return text;
+  const line = new RegExp(`^${key}:.*$`, "m");
+  const next = line.test(front)
+    ? front.replace(line, () => `${key}: ${value}`)
+    : `${front}\n${key}: ${value}`;
+  return `---\n${next}${text.slice(4 + front.length)}`;
+}
+
+const idIn = noteId;
 
 /** Where a note was written, and whether into a note that was there already. */
 export interface Written {
@@ -372,7 +395,9 @@ export interface Written {
  * meeting with that name moves this one to `<… Title> <HHmm>.md`. A note
  * with no yogurt_id, such as prep notes, keeps everything it has and gets
  * the call's notes under `## Notes from the call`, with `stage:
- * post-meeting` and the meeting's yogurt_id added to its frontmatter.
+ * post-meeting`, the meeting's yogurt_id and `written_from` set in its
+ * frontmatter. A note with actions has `tasks: pending` until each action
+ * has its task.
  */
 export function writeNote(
   dir: string,
@@ -389,17 +414,19 @@ export function writeNote(
     const id = idIn(old);
     if (id === m.id) return { appended: false, existing: true, path };
     if (!id && old.startsWith("---\n")) {
-      const end = old.indexOf("\n---", 4);
-      if (end > 0) {
-        let front = old.slice(4, end);
-        front = /^stage:.*$/m.test(front)
-          ? front.replace(/^stage:.*$/m, "stage: post-meeting")
-          : `${front}\nstage: post-meeting`;
-        front += `\nsource: yogurt\nyogurt_id: ${yamlString(m.id)}`;
-        const rest = old.slice(end + 4).replace(/\s+$/, "");
+      if (frontmatter(old)) {
+        let text = old.replace(/\s+$/, "");
+        for (const [key, value] of [
+          ["stage", "post-meeting"],
+          ["source", "yogurt"],
+          ["yogurt_id", yamlString(m.id)],
+          ["written_from", "yogurt-summary"],
+          ...(parts.actions.length ? [["tasks", "pending"]] : []),
+        ])
+          text = setField(text, key!, value!);
         write(
           path,
-          `---\n${front}\n---${rest}\n\n## Notes from the call\n\n${deeper(renderBody(m, parts, opts, false))}\n`,
+          `${text}\n\n## Notes from the call\n\n${deeper(renderBody(m, parts, opts, false))}\n`,
         );
         return { appended: true, existing: false, path };
       }

@@ -388,6 +388,37 @@ test("negative: a local-only meeting without a summary waits an hour silently, t
   expect(readFileSync(files.pending, "utf8")).not.toContain("m2");
 });
 
+test("a run cut off while adding tasks is finished by the next run, with no task added twice", async () => {
+  const { config, files, globexNotes } = setup();
+  const m = meeting("m2", { folders: ["Globex"], title: "Standup" });
+  const first = fake([m], [], { summaryText: SUMMARY });
+  // The first task is added, then the second fails.
+  first.deps.addTask = async (task) => {
+    if (first.tasks.length) throw new Error("stopped");
+    first.tasks.push(task);
+    return "task-1";
+  };
+  await runOnce(first.deps, config, files);
+  // Turn that into a run stopped before the second task: still pending, no word on the second.
+  const path = join(globexNotes, "2026-12-15 Standup.md");
+  writeFileSync(
+    path,
+    readFileSync(path, "utf8")
+      .replace("tasks: added", "tasks: pending")
+      .replace(" No task: stopped.", ""),
+  );
+  writeState(files.state, { done: {}, pending: {} }, NOW);
+
+  const next = fake([m], [], { summaryText: SUMMARY });
+  await runOnce(next.deps, config, files);
+  expect(next.tasks.map((t) => t.title)).toEqual(["book the review."]);
+  const text = readFileSync(path, "utf8");
+  expect(text).toContain("- Dana: send the test report. Task task-1.");
+  expect(text).toContain("- Lee: book the review. Task task-1.");
+  expect(text).toContain("tasks: added");
+  expect(notedIds(config.vault).has("m2")).toBe(true);
+});
+
 test("negative: when the task database fails, the note is still written and says which actions have no task", async () => {
   const { config, files, globexNotes } = setup();
   const f = fake([meeting("m2", { folders: ["Globex"] })], [], {

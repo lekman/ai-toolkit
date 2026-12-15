@@ -7,10 +7,13 @@ import type { MeetingDetail } from "./yogurt";
 
 import {
   fileTitle,
+  noteId,
   type NoteOptions,
   parseSummary,
   plain,
   renderNote,
+  setField,
+  tasksPending,
   withTasks,
   writeNote,
 } from "./summary-note";
@@ -98,6 +101,23 @@ test("action lists under other headings, bold headings and owner groups are read
   ]);
 });
 
+test('a "To do" heading holds actions, in each spelling', () => {
+  for (const heading of ["To do", "To-do", "Todo", "To dos"])
+    expect(parseSummary(`## ${heading}\n- **Dana:** ship it`).actions).toEqual([
+      { owner: "Dana", text: "ship it" },
+    ]);
+});
+
+test("the meeting id is read from frontmatter of any length", () => {
+  const long = `---\n${Array.from({ length: 40 }, (_, i) => `k${i}: v`).join("\n")}\nyogurt_id: "m-9"\ntasks: pending\n---\nbody\nyogurt_id: "not-this"\n`;
+  expect(noteId(long)).toBe("m-9");
+  expect(tasksPending(long)).toBe(true);
+  expect(noteId('body\nyogurt_id: "m-9"\n')).toBeUndefined();
+  expect(setField(long, "tasks", "added")).toContain(
+    "\ntasks: added\n---\nbody",
+  );
+});
+
 test("negative: a summary with no action heading gives no actions, and an empty one nothing", () => {
   expect(parseSummary("## Topic\n- **Note:** a point").actions).toEqual([]);
   expect(parseSummary("")).toEqual({ actions: [], decisions: [], topics: [] });
@@ -123,6 +143,7 @@ test("the note follows the template: frontmatter, Shareable, then the Record wit
       "source: yogurt",
       'yogurt_id: "m-1"',
       "written_from: yogurt-summary",
+      "tasks: pending",
     ].join("\n"),
   );
   expect(note).toContain("# Weekly standup, 15 December 2026\n");
@@ -207,7 +228,7 @@ test("prep notes keep what they hold and get the call's notes at the end, one he
   expect(r).toEqual({ appended: true, existing: false, path });
   const text = readFileSync(path, "utf8");
   expect(text).toStartWith(
-    '---\ntype: meeting\nstage: post-meeting\nsource: yogurt\nyogurt_id: "m-1"\n---\n\n# Prep\n\nAsk about the release.\n\n## Notes from the call\n\n',
+    '---\ntype: meeting\nstage: post-meeting\nsource: yogurt\nyogurt_id: "m-1"\nwritten_from: yogurt-summary\ntasks: pending\n---\n\n# Prep\n\nAsk about the release.\n\n## Notes from the call\n\n',
   );
   expect(text).toContain("\n### Shareable\n");
   expect(text).toContain("\n##### Release plan\n");

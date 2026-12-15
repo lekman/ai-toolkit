@@ -54,9 +54,13 @@ import { parseArgs } from "node:util";
 import {
   type AudioFile,
   clientDir,
+  noteId,
   type NoteOptions,
   parseSummary,
   plain,
+  recordLine,
+  setField,
+  tasksPending,
   withTasks,
   writeNote,
 } from "./summary-note.ts";
@@ -276,8 +280,9 @@ export function route(found: Resolution, config: VaultConfig): Route {
 
 /**
  * The ids of the meetings that have a note in some client's Meetings folder.
- * A note names its meeting in its frontmatter as yogurt_id. Only the first
- * 30 lines of each note are read, and the Transcripts folder is not.
+ * A note names its meeting in its frontmatter as yogurt_id. A note whose
+ * actions are still waiting for their tasks (`tasks: pending`) does not
+ * count, so the next run finishes it. The Transcripts folder is not read.
  */
 export function notedIds(vault: string): Set<string> {
   const ids = new Set<string>();
@@ -292,16 +297,14 @@ export function notedIds(vault: string): Set<string> {
       continue;
     }
     for (const file of files) {
-      let head: string;
+      let text: string;
       try {
-        head = readFileSync(join(folder, file), "utf8")
-          .split("\n", 30)
-          .join("\n");
+        text = readFileSync(join(folder, file), "utf8");
       } catch {
         continue;
       }
-      const match = head.match(/^yogurt_id:\s*"?([\w-]+)"?\s*$/m);
-      if (match) ids.add(match[1]!);
+      const id = noteId(text);
+      if (id && !tasksPending(text)) ids.add(id);
     }
   }
   return ids;
@@ -566,39 +569,42 @@ export async function writeFromSummary(
   }
   mkdirSync(dir, { recursive: true });
   const written = writeNote(dir, detail, parts, opts);
-  if (written.existing)
-    return { existing: true, failed: 0, path: written.path, tasks: 0 };
-  const note = relative(config.vault, written.path);
+  const path = written.path;
+  if (written.existing && !tasksPending(readFileSync(path, "utf8")))
+    return { existing: true, failed: 0, path, tasks: 0 };
+  const note = relative(config.vault, path);
   const day = localDay(detail.start, options.timeZone);
-  const tasks: ({ error: string } | { id: string })[] = [];
+  // Each task id goes into the note as soon as the task exists, so a run
+  // that is cut off resumes with the actions whose Record line has none.
+  const record = (text: string) =>
+    text.slice(text.lastIndexOf("Actions with Evidence\n"));
+  let added = 0;
+  const failures: string[] = [];
   for (const a of parts.actions) {
+    if (!record(readFileSync(path, "utf8")).includes(`${recordLine(a)}\n`))
+      continue;
+    let task: { error: string } | { id: string };
     try {
-      const id = await deps.addTask({
-        client,
-        summary: `Owner: ${a.owner ?? "not named"}. From the meeting "${detail.title.trim()}" on ${day}; note ${note}.`,
-        title: plain(a.text).slice(0, 120),
-      });
-      tasks.push({ id });
+      task = {
+        id: await deps.addTask({
+          client,
+          summary: `Owner: ${a.owner ?? "not named"}. From the meeting "${detail.title.trim()}" on ${day}; note ${note}.`,
+          title: plain(a.text).slice(0, 120),
+        }),
+      };
+      added++;
     } catch (err) {
-      tasks.push({ error: (err as Error).message });
+      task = { error: (err as Error).message };
+      failures.push(task.error);
     }
+    writeFileSync(path, withTasks(readFileSync(path, "utf8"), [a], [task]));
   }
-  if (tasks.length)
-    writeFileSync(
-      written.path,
-      withTasks(readFileSync(written.path, "utf8"), parts.actions, tasks),
-    );
-  const failed = tasks.filter((t) => "error" in t);
-  if (failed.length)
+  writeFileSync(path, setField(readFileSync(path, "utf8"), "tasks", "added"));
+  if (failures.length)
     deps.log(
-      `${detail.id}: ${failed.length} of ${tasks.length} actions got no task (${(failed[0] as { error: string }).error})`,
+      `${detail.id}: ${failures.length} of ${failures.length + added} actions got no task (${failures[0]})`,
     );
-  return {
-    existing: false,
-    failed: failed.length,
-    path: written.path,
-    tasks: tasks.length - failed.length,
-  };
+  return { existing: false, failed: failures.length, path, tasks: added };
 }
 
 export interface RunOptions {
@@ -798,6 +804,14 @@ function tasksCli(): string {
   return existsSync(launcher) ? launcher : "tasks";
 }
 
+/** The tasks command's exit codes, as its README lists them. */
+const TASKS_EXIT: Record<number, string> = {
+  1: "the task database refused it",
+  2: "the tasks command was called wrongly",
+  3: "the tasks command has no address or token",
+  4: "the task database could not be reached",
+};
+
 /** Run the tasks command with --json; its answer, or the last line it printed on failure. */
 function tasksJson(args: string[]): unknown {
   const r = spawnSync(tasksCli(), ["--json", "--by", TASKS_BY, ...args], {
@@ -805,10 +819,11 @@ function tasksJson(args: string[]): unknown {
     timeout: 60_000,
   });
   if (r.status !== 0) {
+    // A fixed reason per exit code: the command's own output can repeat the task's text.
     const why =
-      (r.stderr ?? "").trim().split("\n").at(-1) ||
-      r.error?.message ||
-      `exit ${r.status}`;
+      r.error || r.status === null
+        ? "the tasks command did not run"
+        : (TASKS_EXIT[r.status] ?? `the tasks command exited ${r.status}`);
     throw new Error(`tasks ${args[0]}: ${why}`);
   }
   return JSON.parse(r.stdout);

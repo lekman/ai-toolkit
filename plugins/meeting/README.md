@@ -101,9 +101,10 @@ bun "$A" write <meeting id> [--client <Client>]
 It prints only the note's path and counts. The note has what Yogurt's
 summary has, and no transcript times, quotes or mood. For a full write-up
 from the transcript, run `/meeting:notes` from `claude-local`
-([practices/local-models](../../practices/local-models/README.md)); a hosted
-session exports the transcript and stops without reading it. The scripts need
-no MCP server, so `claude-local` needs no extra setup.
+([practices/local-models](../../practices/local-models/README.md)). A hosted
+session runs `write` for a Yogurt meeting and stops. For a Meetily meeting it
+exports the transcript and stops without reading it. The scripts need no MCP
+server, so `claude-local` needs no extra setup.
 
 - **Yogurt:** the hosted session runs [scripts/yogurt.ts](scripts/yogurt.ts),
   which asks Yogurt's MCP server for the meeting, writes the transcript, your

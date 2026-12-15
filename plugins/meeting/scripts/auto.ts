@@ -255,6 +255,8 @@ export interface Deps {
   isLocal(t: Terminal): boolean;
   listMeetings(): Promise<Meeting[]>;
   log(line: string): void;
+  /** One meeting by id, for a waiting meeting older than the listed ones. */
+  meeting(id: string): Promise<Meeting>;
   now(): Date;
   /** Wait between checks while a new session starts. */
   pause(ms: number): Promise<void>;
@@ -287,18 +289,22 @@ export function readState(path: string): State {
   }
 }
 
-/** Done entries older than this are dropped, because a meeting that old is no longer listed. */
+/** Done entries older than this are dropped, because a meeting that old is no longer looked at. */
 const KEEP_DAYS = 30;
 
-/** Save the state, dropping entries older than KEEP_DAYS. */
+/**
+ * Save the state. Done entries older than KEEP_DAYS are dropped. Waiting
+ * entries stay until the meeting is sent, gets a note, or leaves Yogurt.
+ */
 export function writeState(path: string, state: State, now: Date): void {
   const cutoff = new Date(now.getTime() - KEEP_DAYS * 86_400_000).toISOString();
-  const keep = <T extends { at: string }>(r: Record<string, T>) =>
-    Object.fromEntries(Object.entries(r).filter(([, v]) => v.at >= cutoff));
+  const done = Object.fromEntries(
+    Object.entries(state.done).filter(([, v]) => v.at >= cutoff),
+  );
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(
     path,
-    `${JSON.stringify({ done: keep(state.done), pending: keep(state.pending) }, null, 2)}\n`,
+    `${JSON.stringify({ done, pending: state.pending }, null, 2)}\n`,
   );
 }
 
@@ -377,13 +383,33 @@ export async function runOnce(
   const state = readState(files.state);
   const noted = notedIds(config.vault);
   const counts = { done: 0, sent: 0, waiting: 0 };
+  // Each change is saved at once, so a later failure in the run cannot send a meeting twice.
+  const save = () => {
+    if (!options.dryRun) writeState(files.state, state, now);
+  };
 
-  for (const m of await deps.listMeetings()) {
+  const listed = await deps.listMeetings();
+  const seen = new Set(listed.map((m) => m.id));
+  // A waiting meeting older than the listed ones is read by id, so it is never lost.
+  for (const id of Object.keys(state.pending).filter((id) => !seen.has(id))) {
+    try {
+      listed.push(await deps.meeting(id));
+    } catch (err) {
+      deps.log(
+        `${id} could not be read (${(err as Error).message}); it keeps waiting`,
+      );
+    }
+  }
+
+  for (const m of listed) {
     if (m.recording || !m.end) continue;
     if (m.end < since && !state.pending[m.id]) continue;
     if (state.done[m.id]) continue;
     if (noted.has(m.id)) {
-      delete state.pending[m.id];
+      if (state.pending[m.id]) {
+        delete state.pending[m.id];
+        save();
+      }
       counts.done++;
       continue;
     }
@@ -417,6 +443,7 @@ export async function runOnce(
           `${pendingLine(at, m, client, reason)}\n`,
         );
         state.pending[m.id] = { at, reason };
+        save();
       }
       continue;
     }
@@ -437,9 +464,10 @@ export async function runOnce(
     deps.log(`${m.id} (${client}) sent to ${target.address}`);
     state.done[m.id] = { at, client: client!, to: target.address };
     delete state.pending[m.id];
+    save();
     counts.sent++;
   }
-  if (!options.dryRun) writeState(files.state, state, now);
+  save();
   return counts;
 }
 
@@ -509,6 +537,9 @@ function liveDeps(logFile: string): { close(): void; deps: Deps } {
       },
       hc: hcCommand,
       isLocal: terminalIsLocal,
+      async meeting(id) {
+        return (await client()).call<MeetingDetail>("get_meeting", { id });
+      },
       async listMeetings() {
         return (await client()).call<Meeting[]>("list_meetings", {
           limit: 50,
@@ -570,6 +601,9 @@ export function plist(options: {
 `;
 }
 
+/** A value in single quotes for sh, with any single quote in it kept. */
+export const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+
 /**
  * The shell command the job runs. Installed from the plugin cache, it runs
  * the newest installed version, so a plugin update needs no new install.
@@ -577,8 +611,8 @@ export function plist(options: {
  */
 export function jobCommand(script: string, pin: boolean): string {
   const cache = script.match(/^(.*\/plugins\/cache\/[^/]+\/meeting)\/[^/]+\//);
-  if (pin || !cache) return `exec bun '${script}' run`;
-  return `exec bun "$(ls -d '${cache[1]}'/*/ | sort -V | tail -1)scripts/auto.ts" run`;
+  if (pin || !cache) return `exec bun ${shellQuote(script)} run`;
+  return `exec bun "$(ls -d ${shellQuote(cache[1]!)}/*/ | sort -V | tail -1)scripts/auto.ts" run`;
 }
 
 /** The folders of the programs the job needs, for launchd's bare PATH. */
@@ -611,6 +645,8 @@ function install(interval: number, pin: boolean, dryRun: boolean) {
     return;
   }
   mkdirSync(dirname(file), { recursive: true });
+  // launchd does not make the log's folder, and fails the job when it is missing.
+  mkdirSync(paths().home, { recursive: true });
   writeFileSync(file, body);
   if (process.env.MEETING_AUTO_NO_LAUNCHCTL) {
     console.log(

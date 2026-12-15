@@ -24,8 +24,10 @@ import {
   resolveClient,
   route,
   runOnce,
+  shellQuote,
   type Terminal,
   type VaultConfig,
+  writeState,
 } from "./auto";
 
 const NOW = new Date("2026-12-15T12:00:00Z");
@@ -65,14 +67,23 @@ function setup() {
 function fake(
   meetings: Meeting[],
   terminals: Terminal[],
-  options: { local?: string[]; sendFails?: boolean; summaries?: string[] } = {},
+  options: {
+    byId?: Meeting[];
+    local?: string[];
+    sendFails?: boolean;
+    summaries?: string[];
+    summaryFails?: string[];
+  } = {},
 ) {
   const calls: string[][] = [];
   const logs: string[] = [];
   const summarised = new Set(options.summaries ?? meetings.map((m) => m.id));
   const live = [...terminals];
   const deps: Deps = {
-    hasSummary: async (id) => summarised.has(id),
+    async hasSummary(id) {
+      if (options.summaryFails?.includes(id)) throw new Error("Yogurt failed");
+      return summarised.has(id);
+    },
     hc(args) {
       calls.push(args);
       if (args[0] === "ls")
@@ -93,6 +104,11 @@ function fake(
     isLocal: (t) => (options.local ?? []).includes(t.address),
     listMeetings: async () => meetings,
     log: (line) => logs.push(line),
+    async meeting(id) {
+      const m = options.byId?.find((x) => x.id === id);
+      if (!m) throw new Error(`no meeting ${id}`);
+      return m;
+    },
     now: () => NOW,
     pause: async () => {},
   };
@@ -466,7 +482,99 @@ test("install writes the job and uninstall removes it, with launchctl left alone
   const body = readFileSync(file, "utf8");
   expect(body).toContain("<integer>300</integer>");
   expect(body).toContain(join(dir, "home", "auto.log"));
+  expect(existsSync(join(dir, "home"))).toBe(true);
   const removed = Bun.spawnSync(["bun", script, "uninstall"], { env });
   expect(removed.exitCode).toBe(0);
   expect(existsSync(file)).toBe(false);
+});
+
+test("a successful send is saved before a later meeting can fail the run", async () => {
+  const { config, files } = setup();
+  const ts: Terminal[] = [
+    {
+      address: "t7",
+      agent: "claude-code",
+      name: "meetings",
+      state: "live",
+      status: "idle",
+    },
+  ];
+  const f = fake(
+    [meeting("a", { folders: ["Acme"] }), meeting("b", { folders: ["Acme"] })],
+    ts,
+    { summaryFails: ["b"] },
+  );
+  await expect(runOnce(f.deps, config, files)).rejects.toThrow("Yogurt failed");
+  expect(readState(files.state).done.a?.to).toBe("t7");
+});
+
+test("a waiting meeting older than the listed ones is read by id and sent", async () => {
+  const { config, files } = setup();
+  const old = meeting("old", {
+    end: "2026-10-01T10:30:00Z",
+    folders: ["Globex"],
+    start: "2026-10-01T10:00:00Z",
+  });
+  writeState(
+    files.state,
+    { done: {}, pending: { old: { at: "2026-10-01T11:00Z", reason: "x" } } },
+    NOW,
+  );
+  const f = fake(
+    [],
+    [{ address: "t8", agent: "claude-code", state: "live", status: "idle" }],
+    {
+      byId: [old],
+      local: ["t8"],
+      summaries: ["old"],
+    },
+  );
+  await runOnce(f.deps, config, files);
+  expect(f.sends()).toEqual([["send", "t8", "/meeting:notes old Globex"]]);
+});
+
+test("negative: a waiting meeting Yogurt cannot read keeps waiting", async () => {
+  const { config, files } = setup();
+  writeState(
+    files.state,
+    { done: {}, pending: { gone: { at: "2026-10-01T11:00Z", reason: "x" } } },
+    NOW,
+  );
+  const f = fake([], []);
+  await runOnce(f.deps, config, files);
+  expect(readState(files.state).pending.gone).toBeDefined();
+  expect(f.logs.join("\n")).toContain("keeps waiting");
+});
+
+test("waiting entries never expire, done entries do after 30 days", () => {
+  const { files } = setup();
+  writeState(
+    files.state,
+    {
+      done: {
+        new: { at: "2026-12-10T00:00Z", client: "Acme", to: "t7" },
+        old: { at: "2026-10-01T00:00Z", client: "Acme", to: "t7" },
+      },
+      pending: { long: { at: "2026-09-01T00:00Z", reason: "x" } },
+    },
+    NOW,
+  );
+  const state = readState(files.state);
+  expect(Object.keys(state.done)).toEqual(["new"]);
+  expect(Object.keys(state.pending)).toEqual(["long"]);
+});
+
+test("a path with a single quote stays one word in the job command", () => {
+  expect(shellQuote("/u/Bob's tools/auto.ts")).toBe(
+    `'/u/Bob'\\''s tools/auto.ts'`,
+  );
+  const run = Bun.spawnSync([
+    "/bin/sh",
+    "-c",
+    `printf %s ${shellQuote("a'b c")}`,
+  ]);
+  expect(run.stdout.toString()).toBe("a'b c");
+  expect(jobCommand("/u/Bob's/auto.ts", true)).toBe(
+    `exec bun '/u/Bob'\\''s/auto.ts' run`,
+  );
 });

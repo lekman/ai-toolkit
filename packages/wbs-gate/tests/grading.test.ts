@@ -342,6 +342,13 @@ describe("Calibration", () => {
     ).toThrow("use high, medium or low");
   });
 
+  test("a note with an escaped pipe stays one cell", () => {
+    const [score] = Calibration.parse(
+      fill(sheetOf(), "B1", "2", '"a \\| b" in F-1'),
+    ).filter((s) => s.score !== null);
+    expect(score?.note).toBe('"a \\| b" in F-1');
+  });
+
   test("an older sheet without the question column still reads", () => {
     const older = ["## E-1 Old", "", "| B1 | 1 | |", "| B2 | 3 | quote |"].join(
       "\n",

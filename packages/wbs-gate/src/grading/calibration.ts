@@ -296,7 +296,8 @@ ${screens.join("\n")}
       }
       if (!group || !/^\|\s*B[1-8]\s*\|/.test(line)) continue;
       const cells = line
-        .split("|")
+        // An escaped pipe, written \|, is part of a cell and does not end it.
+        .split(/(?<!\\)\|/)
         .slice(1, -1)
         .map((c) => c.trim());
       const criterion = cells[0] as Criterion;
@@ -357,7 +358,9 @@ ${screens.join("\n")}
     const views = Calibration.pick(groups, options).map((g) =>
       Calibration.view(g, options),
     );
-    const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+    // A backslash is escaped first, so one before a pipe cannot undo the pipe's escape.
+    const cell = (s: string) =>
+      s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\n/g, " ");
     const lines = [
       "# Calibration Sheet",
       "",

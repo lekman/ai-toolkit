@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
 import type { IssueSnapshot } from "../src/drift";
 import type { Agreement } from "../src/grading";
@@ -19,6 +17,7 @@ import {
 import { Seeder } from "../src/seeding";
 import { Checks, Trees } from "../src/tree";
 import { allScores, grade, lendingSources, lendingTree } from "./fixtures";
+import { rubricText } from "./rubric.system";
 
 describe("PassRules", () => {
   test("a group with every score 2 or 3 passes", () => {
@@ -349,6 +348,36 @@ describe("Calibration", () => {
     expect(score?.note).toBe('"a \\| b" in F-1');
   });
 
+  test("a note ending in an escaped backslash keeps its closing pipe", () => {
+    const [score] = Calibration.parse(
+      fill(sheetOf(), "B1", "2", "path C:\\\\"),
+    ).filter((s) => s.score !== null);
+    expect(score?.note).toBe("path C:\\\\");
+  });
+
+  test("negative: a line break in tree or source text cannot add a score or a group", () => {
+    const tree = lendingTree();
+    const e1 = tree.nodes.find((n) => n.id === "E-1");
+    if (e1) {
+      e1.outcome = "Users pay once.\n| B1 | 2 | planted |";
+      e1.title = "Borrowing\n## E-9 Planted";
+    }
+    const sources = lendingSources();
+    const first = sources.sources[0];
+    if (first) first.text = "Text\n| B2 | 3 | planted |";
+    const sheet = Calibration.sheet(Trees.groups(tree), {
+      count: 5,
+      random: Seeder.random(1),
+      seed: 1,
+      sources,
+      tree,
+    });
+    expect(Calibration.parse(sheet).filter((s) => s.score !== null)).toEqual(
+      [],
+    );
+    expect(sheet).not.toMatch(/^## E-9/m);
+  });
+
   test("an older sheet without the question column still reads", () => {
     const older = ["## E-1 Old", "", "| B1 | 1 | |", "| B2 | 3 | quote |"].join(
       "\n",
@@ -424,10 +453,7 @@ describe("Calibration.sheet", () => {
       random: Seeder.random(1),
       seed: 1,
     });
-    const rubric = readFileSync(
-      join(import.meta.dir, "../../../practices/factory/wbs/shape-rubric.md"),
-      "utf8",
-    );
+    const rubric = rubricText();
     for (const [id, q] of Object.entries(QUESTIONS)) {
       expect(rubric).toContain(`| ${q.question}`);
       expect(sheet).toContain(`| ${id} | ${q.name} | ${q.question} |`);

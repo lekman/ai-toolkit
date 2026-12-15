@@ -115,10 +115,11 @@ export class Commands {
     const path = join(p.dir, "calibration-sheet.md");
     const existing = io.files.read(path);
     // An N/A the sheet filled in is not a score; only a number from the operator is.
+    // --force replaces the sheet without reading it, so a sheet that does not parse can still be replaced.
     if (
       existing &&
-      Calibration.parse(existing).some((s) => s.score !== null) &&
-      !p.flags.has("force")
+      !p.flags.has("force") &&
+      Calibration.parse(existing).some((s) => s.score !== null)
     ) {
       io.err(
         `${path} already holds operator scores; pass --force to replace it`,

@@ -4,6 +4,7 @@ import type {
   Confidence,
   Criterion,
   GradeRecord,
+  GroupView,
 } from "./types";
 
 import { Trees } from "../tree";
@@ -109,21 +110,6 @@ export type Reading = "habit" | "none" | "operator";
 
 /** The share of pairs within one point that counts as agreement. */
 export const AGREEMENT_TARGET = 0.8;
-
-/** One child of a picked group, with what the sheet shows about it. */
-interface ChildView {
-  dependsOn: { id: string; title: string }[];
-  leaves: TreeNode[];
-  node: TreeNode;
-}
-
-/** One picked group, with everything needed to score it on the page. */
-interface GroupView {
-  children: ChildView[];
-  covers: { from?: string; id: string; text?: string }[];
-  notApplicable: Partial<Record<Criterion, string>>;
-  parent: TreeNode;
-}
 
 /** The calibration sheet: groups for the operator to score by hand. */
 export class Calibration {
@@ -295,11 +281,7 @@ ${screens.join("\n")}
         continue;
       }
       if (!group || !/^\|\s*B[1-8]\s*\|/.test(line)) continue;
-      const cells = line
-        // An escaped pipe, written \|, is part of a cell and does not end it.
-        .split(/(?<!\\)\|/)
-        .slice(1, -1)
-        .map((c) => c.trim());
+      const cells = Calibration.cells(line);
       const criterion = cells[0] as Criterion;
       // A sheet with a question column has four cells; an older one has three.
       const [scoreCell, note] =
@@ -385,20 +367,23 @@ ${screens.join("\n")}
       ),
       "",
     ];
-    const nodeLine = (n: TreeNode) => `${n.id} · ${n.type} · ${n.title}`;
+    // A line break in tree or source text would start a new sheet line, which could
+    // read as a score row or a group heading, so every value stays on one line.
+    const flat = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ");
+    const nodeLine = (n: TreeNode) => flat(`${n.id} · ${n.type} · ${n.title}`);
     const bullets = (items: string[]) =>
-      items.length ? items.map((i) => `  - ${i}`) : ["  - None"];
+      items.length ? items.map((i) => `  - ${flat(i)}`) : ["  - None"];
     for (const v of views) {
       lines.push(
         "---",
         "",
-        `## ${v.parent.id} ${v.parent.title}`,
+        `## ${v.parent.id} ${flat(v.parent.title)}`,
         "",
         "**Confidence (high, medium or low):** ",
         "",
         `### Parent: ${nodeLine(v.parent)}`,
         "",
-        `- **Outcome:** ${v.parent.outcome}`,
+        `- **Outcome:** ${flat(v.parent.outcome)}`,
         "- **Non-goals:**",
         ...bullets(v.parent.non_goals ?? []),
         "- **Covers:**",
@@ -416,7 +401,7 @@ ${screens.join("\n")}
         lines.push(
           `#### ${nodeLine(c.node)}`,
           "",
-          `- **Outcome:** ${c.node.outcome}`,
+          `- **Outcome:** ${flat(c.node.outcome)}`,
           "- **Non-goals:**",
           ...bullets(c.node.non_goals ?? []),
           "- **Depends on:**",
@@ -448,6 +433,25 @@ ${screens.join("\n")}
       );
     }
     return lines.join("\n");
+  }
+
+  /**
+   * The cells of a table row. A pipe ends a cell unless an odd number of
+   * backslashes comes before it: \| is part of the cell, \\| ends it.
+   */
+  private static cells(line: string): string[] {
+    const out: string[] = [];
+    let cell = "";
+    let slashes = 0;
+    for (const ch of line) {
+      if (ch === "|" && slashes % 2 === 0) {
+        out.push(cell.trim());
+        cell = "";
+      } else cell += ch;
+      slashes = ch === "\\" ? slashes + 1 : 0;
+    }
+    out.push(cell.trim());
+    return out.slice(1, -1);
   }
 
   private static escape(s: string): string {

@@ -145,6 +145,12 @@ describe("Commands", () => {
     );
     files.write("wbs/calibration-sheet.md", sheet);
     expect(await Commands.run(["calibration"], io)).toBe(1);
+    // --force replaces even a sheet that does not parse.
+    files.write(
+      "wbs/calibration-sheet.md",
+      sheet.replace("low):** ", "low):** sure"),
+    );
+    expect(await Commands.run(["calibration", "--force"], io)).toBe(0);
   });
 
   test("drift needs a baseline and reports differences", async () => {

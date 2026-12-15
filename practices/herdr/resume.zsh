@@ -61,8 +61,8 @@ resume() {
   local id name key age mins
   for f in $files; do
     id=${f:t:r}
-    name=$(LC_ALL=C grep -a -o '"type":"custom-title","customTitle":"[^"]*"' $f \
-      | tail -1 | sed 's/.*"customTitle":"//; s/"$//')
+    name=$(LC_ALL=C grep -a '"type":"custom-title"' $f | tail -1 \
+      | jq -r '.customTitle // empty' 2>/dev/null)
     key=${name:-$id}
     # Newest transcript first, so an older copy of a name is never offered.
     [[ -n ${seen[$key]} ]] && continue
@@ -109,7 +109,7 @@ resume() {
     cmd=(claude)
     [[ -n ${names[$i]} ]] && cmd+=(--name "${names[$i]}" --remote-control "${names[$i]}")
     cmd+=(--resume ${ids[$i]})
-    print -u2 "resume: ${(q-)cmd}"
+    print -ru2 -- "resume: ${(j: :)${(q-)cmd[@]}}"
   fi
   (( dry )) && return 0
   $cmd

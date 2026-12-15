@@ -1,4 +1,4 @@
-import type { ParentGroup, Tree, TreeNode } from "../tree";
+import type { ParentGroup, Sources, Tree, TreeNode } from "../tree";
 
 /** The judged criteria, Part B of the shape rubric. */
 export type Criterion =
@@ -104,6 +104,17 @@ export interface GradedTree {
   from: number;
   /** The last round, inclusive. */
   to: number;
+  tree: Tree;
+}
+
+/** What eligibility is decided from. */
+export interface EligibilityInput {
+  /** The trees older grades without a hash were given on, by round. */
+  graded?: GradedTree[];
+  grades: GradeRecord[];
+  /** The source items, whose text is part of a group's hash. */
+  sources?: Sources;
+  /** The tree now. */
   tree: Tree;
 }
 

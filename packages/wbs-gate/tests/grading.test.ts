@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import type { IssueSnapshot } from "../src/drift";
-import type { Agreement } from "../src/grading";
+import type { Agreement, GradedTree, GradeRecord } from "../src/grading";
+import type { Sources, Tree, TreeNode } from "../src/tree";
 
 import { Drift, GhIssueReader } from "../src/drift";
 import {
@@ -709,35 +710,91 @@ describe("Drift", () => {
 
 describe("Eligibility", () => {
   const groups = () => Trees.groups(lendingTree());
+  const of = (grades: GradeRecord[], graded?: GradedTree[]) =>
+    Eligibility.of(groups(), {
+      graded,
+      grades,
+      sources: lendingSources(),
+      tree: lendingTree(),
+    });
+  const now = (id: string) =>
+    Eligibility.hashes(lendingTree(), lendingSources()).get(id);
 
   test("with no grades yet, every group may be drawn", () => {
-    expect(Eligibility.of(groups(), []).groups).toHaveLength(groups().length);
+    expect(of([]).groups).toHaveLength(groups().length);
   });
 
-  test("a grader's latest run decides, so a regraded group counts as it is now", () => {
-    const now = Eligibility.hashes(lendingTree()).get("F-1");
-    const result = Eligibility.of(groups(), [
+  test("a grader's latest round decides, as in the agreement", () => {
+    const result = of([
       grade({ grader: "g1", hash: "0000000000000000", round: 1 }),
-      grade({ grader: "g1", hash: now, round: 2, run: "2026-12-13T10:00:00Z" }),
+      // The run time does not order grades; the round does.
+      grade({ grader: "g1", hash: now("F-1"), round: 2, run: "2026-12-11" }),
     ]);
     expect(result.groups.map((g) => g.parent.id)).toEqual(["F-1"]);
   });
 
-  test("an issue number is not content, so adding one changes no hash", () => {
+  test("the hash covers leaves, sizes and source text, and not issue numbers", () => {
+    const hash = (edit: (t: Tree, s: Sources) => void) => {
+      const tree = lendingTree();
+      const sources = lendingSources();
+      edit(tree, sources);
+      return Eligibility.hashes(tree, sources).get("E-1");
+    };
+    const base = hash(() => {});
+    const node = (t: Tree, id: string) =>
+      t.nodes.find((n) => n.id === id) as TreeNode;
+    expect(hash((t) => (node(t, "F-1").issue = 42))).toBe(base);
+    expect(hash((t) => (node(t, "S-1").size = "L"))).not.toBe(base);
+    const covered = lendingTree().nodes.find((n) => n.id === "E-1")
+      ?.covers?.[0];
+    expect(
+      hash((_t, s) => {
+        const item = s.sources.find((x) => x.id === covered);
+        if (item) item.text = "Something else.";
+      }),
+    ).not.toBe(base);
+  });
+
+  test("a group whose children are all tasks needs two graders, others three", () => {
     const tree = lendingTree();
-    const before = Eligibility.hashes(tree).get("F-1");
-    const f1 = tree.nodes.find((n) => n.id === "F-1");
-    if (f1) f1.issue = 42;
-    expect(Eligibility.hashes(tree).get("F-1")).toBe(before);
-    if (f1) f1.outcome = "Something else.";
-    expect(Eligibility.hashes(tree).get("F-1")).not.toBe(before);
+    tree.nodes.push(
+      {
+        id: "F-9",
+        outcome: "Ops run.",
+        parent: "E-2",
+        title: "Ops",
+        type: "feature",
+      },
+      {
+        id: "T-8",
+        outcome: "Set up.",
+        parent: "F-9",
+        size: "S",
+        title: "Set up",
+        type: "task",
+      },
+    );
+    const grades = ["g1", "g2", "g3"].flatMap((grader) =>
+      grader === "g3"
+        ? [grade({ grader, group: "F-1" })]
+        : [
+            grade({ grader, group: "F-1" }),
+            grade({ grader, group: "F-9" }),
+            grade({ grader, group: "F-2" }),
+          ],
+    );
+    const result = Eligibility.of(Trees.groups(tree), { grades, tree });
+    expect(result.groups.map((g) => g.parent.id)).toEqual(["F-1", "F-9"]);
+    expect(result.skipped).toContainEqual({
+      group: "F-2",
+      reason: "has grades from g1, g2 only, and needs 3 graders",
+    });
   });
 
   test("negative: a group missing from the tree graded in its round is skipped", () => {
     const graded = lendingTree();
     graded.nodes = graded.nodes.filter((n) => n.parent !== "F-1");
-    const result = Eligibility.of(
-      groups(),
+    const result = of(
       [grade({ grader: "g1", round: 2 })],
       [{ from: 2, to: 2, tree: graded }],
     );

@@ -156,7 +156,7 @@ describe("Commands", () => {
   test("calibration draws only groups every grader graded, as they graded them, and says why it skipped the rest", async () => {
     const tree = lendingTree();
     const { err, files, io } = setup(tree);
-    const hashes = Eligibility.hashes(tree);
+    const hashes = Eligibility.hashes(tree, lendingSources());
     // Every criterion passes, so no group is held back for failing the pass rule.
     const graded = (group: string, graders: string[], hash?: string) =>
       allScores(group, 3)
@@ -175,7 +175,9 @@ describe("Commands", () => {
       await Commands.run(["calibration", "--count", "5", "--seed", "1"], io),
     ).toBe(0);
     expect(err).toContain("skipped E-2: has no grades");
-    expect(err).toContain("skipped F-2: has no grades from g2");
+    expect(err).toContain(
+      "skipped F-2: has grades from g1 only, and needs 2 graders",
+    );
     expect(err.join("\n")).toContain(
       "skipped F-1: changed since g1 graded it in round 1",
     );
@@ -199,9 +201,10 @@ describe("Commands", () => {
     expect(err.join("\n")).toContain(
       "skipped F-3: changed since g1 graded it in round 1",
     );
-    expect(
-      await Commands.run(["calibration", "--graded-tree", "x=graded.yaml"], io),
-    ).toBe(2);
+    for (const bad of ["x=graded.yaml", "5-1=graded.yaml", "0=graded.yaml"])
+      expect(
+        await Commands.run(["calibration", "--graded-tree", bad], io),
+      ).toBe(2);
   });
 
   test("drift needs a baseline and reports differences", async () => {
@@ -285,7 +288,9 @@ describe("Commands", () => {
     });
     expect(records[1]?.fix).toBeUndefined();
     // Each grade carries its group's hash, so a later change to the group shows.
-    expect(records[0]?.hash).toBe(Eligibility.hashes(lendingTree()).get("F-1"));
+    expect(records[0]?.hash).toBe(
+      Eligibility.hashes(lendingTree(), lendingSources()).get("F-1"),
+    );
     files.write("bad.jsonl", '{"group": "F-1", "criterion": "B3", "score": 1}');
     expect(
       await Commands.run(

@@ -20,7 +20,7 @@ import { Checks, Trees } from "../tree";
 
 export const USAGE = `Usage:
   wbs-gate check [dir] [--record] [--epics-only]
-  wbs-gate grades [dir] --from F --round N --grader G --model M [--run T]
+  wbs-gate grades [dir] --from F --round N --grader G --model M [--run T] [--graded-tree F]
   wbs-gate groups [dir]
   wbs-gate view [dir]
   wbs-gate report [dir] [--seeded-dir D --planted F] [--writer-model M]
@@ -37,10 +37,11 @@ export const USAGE = `Usage:
   --grader       the grader's name, such as g1
   --model        the model the grader ran on
   --run          the time of the grading run (default now)
-  --graded-tree  the tree.yaml the grades in grades.jsonl were given on, or
-                 one per range of rounds, such as 1-4=a.yaml,5-10=b.yaml; a
-                 group that changed since is skipped. Needed only for
-                 grades written before grades carried a hash
+  --graded-tree  grades: the tree.yaml the grader read, needed with --run.
+                 calibration: the tree.yaml older grades without a hash were
+                 given on, or one per range of rounds, such as
+                 1-4=a.yaml,5-10=b.yaml; a group that changed since is
+                 skipped
   --seeded-dir   the seeded copy's folder, with its own grades.jsonl
   --planted      the file that records the planted defects; keep it away
                  from writers and graders
@@ -144,11 +145,12 @@ export class Commands {
         .map((r) => r.group),
     );
     const gradedPath = Commands.value(p, "graded-tree");
-    const allowed = Eligibility.of(
-      groups,
+    const allowed = Eligibility.of(groups, {
+      graded: gradedPath ? Commands.gradedTrees(gradedPath, io) : [],
       grades,
-      gradedPath ? Commands.gradedTrees(gradedPath, io) : [],
-    );
+      sources: result.sources,
+      tree,
+    });
     for (const s of allowed.skipped) io.err(`skipped ${s.group}: ${s.reason}`);
     if (allowed.unchecked.length > 0)
       io.err(
@@ -246,14 +248,32 @@ export class Commands {
         "grades needs --from, --round, --grader and --model",
       );
     const round = Commands.integer(p, "round", 1, 1);
-    const run = Commands.value(p, "run") ?? io.now().toISOString();
+    const given = Commands.value(p, "run");
+    const run = given ?? io.now().toISOString();
     const text = io.files.read(from);
     if (text === null) throw new Error(`${from} does not exist`);
-    // Each grade carries its group's hash, so a later change to the group shows.
-    const tree = Checks.run(Commands.load(p.dir, io)).tree;
-    const hashes = tree ? Eligibility.hashes(tree) : new Map<string, string>();
+    // Each grade carries the hash of the group the grader read. Without --run the
+    // grading is now, so the tree now is the one read; with --run it is only known
+    // from --graded-tree. A hash the grader's output already has is kept.
+    const gradedPath = Commands.value(p, "graded-tree");
+    const checked = Checks.run(Commands.load(p.dir, io));
+    const read = gradedPath
+      ? Commands.tree(gradedPath, io)
+      : given
+        ? undefined
+        : checked.tree;
+    const hashes = read
+      ? Eligibility.hashes(read, checked.sources)
+      : new Map<string, string>();
+    if (!read)
+      io.err(
+        "these grades carry no hash, because --run names an earlier grading; pass --graded-tree with the tree the grader read",
+      );
     const records = Records.stamp(text, { grader, model, round, run }).map(
-      (r) => (hashes.has(r.group) ? { ...r, hash: hashes.get(r.group) } : r),
+      (r) =>
+        r.hash === undefined && hashes.has(r.group)
+          ? { ...r, hash: hashes.get(r.group) }
+          : r,
     );
     io.files.append(join(p.dir, "grades.jsonl"), Records.write(records));
     io.out(
@@ -315,11 +335,17 @@ export class Commands {
           `--graded-tree takes a file, or rounds and files such as 1-4=a.yaml,5-10=b.yaml, not ${part}`,
         );
       const from = Number(m[1]);
-      return {
-        from,
-        to: m[2] ? Number(m[2]) : from,
-        tree: Commands.tree((m[3] as string).trim(), io),
-      };
+      const to = m[2] ? Number(m[2]) : from;
+      if (
+        !Number.isSafeInteger(from) ||
+        from < 1 ||
+        !Number.isSafeInteger(to) ||
+        to < from
+      )
+        throw new UsageError(
+          `--graded-tree rounds must run from 1 or more upwards, not ${part}`,
+        );
+      return { from, to, tree: Commands.tree((m[3] as string).trim(), io) };
     });
   }
 

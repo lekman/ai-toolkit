@@ -1,15 +1,17 @@
-# resume: start a Claude Code session again from the folder it ran in.
+# resume: get back to a Claude Code session that ran in this folder.
 #
 #   resume          choose from the sessions recorded for this folder
 #   resume xo       only sessions whose name contains "xo"
 #   resume -a       also list sessions that were never named
 #   resume -n       print the command and do not run it
 #
-# The name comes from the session's transcript (--name or /rename), and the
-# session gets the same --name and --remote-control back. A session that is
-# running now is left out, because resuming it would open a second copy of
-# the same conversation. Sessions older than 30 days are left out, and one
-# older than a day is marked, because resuming an old transcript rolls it back.
+# A session that has ended starts again with its --name and --remote-control,
+# which come from its transcript (--name or /rename). A session that is still
+# running in a Herdr terminal is not started twice: resume attaches to that
+# terminal instead (ctrl+\ detaches). One running outside Herdr is named in a
+# note and left alone. One match goes straight ahead; several open a list.
+# Sessions older than 30 days are left out, and one older than a day is
+# marked, because resuming an old transcript rolls it back.
 
 resume() {
   emulate -L zsh
@@ -33,7 +35,7 @@ resume() {
 
   # Sessions running now, by session id.
   local -A live
-  local f pid sid
+  local f pid sid t
   for f in ~/.claude/sessions/*.json(N); do
     pid=${f:t:r}
     kill -0 $pid 2>/dev/null || continue
@@ -41,8 +43,20 @@ resume() {
     [[ -n $sid ]] && live[$sid]=$pid
   done
 
+  # Herdr terminals on this machine that run Claude Code in this folder,
+  # by the pid of the program in front.
+  local -A term_of
+  if (( $#live )) && (( $+commands[hc] )); then
+    for t in ${(f)"$(hc ls 2>/dev/null | jq -r --arg cwd $PWD \
+      '.terminals[]? | select(.agent == "claude-code" and .cwd == $cwd
+        and (.address | contains("/") | not)) | .address' 2>/dev/null)"}; do
+      pid=$(hc get $t 2>/dev/null | jq -r '.foreground.pid // empty' 2>/dev/null)
+      [[ -n $pid ]] && term_of[$pid]=$t
+    done
+  fi
+
   local -A seen
-  local -a ids names labels running
+  local -a ids names terms labels elsewhere
   local unnamed=0
   local id name key age mins
   for f in $files; do
@@ -56,20 +70,25 @@ resume() {
     [[ -n $filter && ${(L)name} != *$filter* ]] && continue
     if [[ -z $name ]] && (( ! all )); then (( unnamed++ )); continue; fi
     if [[ -n ${live[$id]} ]]; then
-      running+=("${name:-${id[1,8]}} (pid ${live[$id]})")
+      t=${term_of[${live[$id]}]}
+      if [[ -z $t ]]; then
+        elsewhere+=("${name:-${id[1,8]}} (pid ${live[$id]})")
+        continue
+      fi
+      ids+=$id; names+=("$name"); terms+=$t
+      labels+=("${name:-(unnamed ${id[1,8]})}  ·  running in Herdr terminal $t: attach")
       continue
     fi
     mins=$(( (EPOCHSECONDS - $(zstat +mtime $f)) / 60 ))
     if (( mins < 60 )); then age="${mins} min ago"
     elif (( mins < 2880 )); then age="$(( mins / 60 )) h ago"
     else age="$(( mins / 1440 )) days ago"; fi
-    ids+=$id
-    names+=("$name")
     (( mins >= 1440 )) && age+="  (over a day old: consider a fresh start)"
+    ids+=$id; names+=("$name"); terms+=("")
     labels+=("${name:-(unnamed ${id[1,8]})}  ·  last used $age")
   done
 
-  (( $#running )) && print -u2 "resume: already running, left out: ${(j:, :)running}"
+  (( $#elsewhere )) && print -u2 "resume: running outside Herdr, left out: ${(j:, :)elsewhere}"
   if (( ! $#ids )); then
     print -u2 "No session found under ${PWD/#$HOME/~}${filter:+ matching \"$1\"}"
     (( unnamed )) && print -u2 "($unnamed unnamed sessions hidden; resume -a lists them)"
@@ -78,14 +97,20 @@ resume() {
 
   local i=1
   if (( $#ids > 1 )); then
-    _resume_pick "Resume which session in ${PWD/#$HOME/~}?" $labels || return 1
+    _resume_pick "Which session in ${PWD/#$HOME/~}?" $labels || return 1
     i=$REPLY
   fi
 
-  local -a cmd=(claude)
-  [[ -n ${names[$i]} ]] && cmd+=(--name "${names[$i]}" --remote-control "${names[$i]}")
-  cmd+=(--resume ${ids[$i]})
-  print -u2 "resume: ${(q-)cmd}"
+  local -a cmd
+  if [[ -n ${terms[$i]} ]]; then
+    cmd=(hc attach ${terms[$i]})
+    print -ru2 -- "resume: ${names[$i]:-${ids[$i][1,8]}} is running in ${terms[$i]}, attaching (ctrl+\\ detaches)"
+  else
+    cmd=(claude)
+    [[ -n ${names[$i]} ]] && cmd+=(--name "${names[$i]}" --remote-control "${names[$i]}")
+    cmd+=(--resume ${ids[$i]})
+    print -u2 "resume: ${(q-)cmd}"
+  fi
   (( dry )) && return 0
   $cmd
 }

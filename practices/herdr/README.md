@@ -179,24 +179,27 @@ I checked this on 29 November 2026.
 
 ## Resume a Session From Its Folder
 
-When a session has ended and its terminal is back at the shell, type `resume`
-in the folder it ran in. [resume.zsh](resume.zsh) finds the sessions recorded
-for that folder and starts one again with its name and Remote Control, the same
-way the restart scripts do.
+When a session's terminal is back at the shell, or you cannot find the
+session in the Herdr app, type `resume` in the folder it ran in.
+[resume.zsh](resume.zsh) finds the sessions recorded for that folder:
 
-- **One session found.** It starts at once.
+- **One session found.** `resume` goes straight to it.
 - **Several found.** A list opens. Move with the arrow keys or `j` and `k`,
   choose with Enter, and cancel with `q` or Esc.
 - **None found.** It prints `No session found under <folder>`.
 
-The name comes from the session's transcript, so a session named with
-`--name` or `/rename` comes back with the same name. A session that is running
-now is left out and named in a note, because resuming it would open a second
-copy of the same conversation. Sessions that were never named are hidden;
-`resume -a` lists them too. `resume <text>` lists only sessions whose name
-contains the text, and `resume -n` prints the command without running it. A
-session older than a day is marked in the list, for the reason in the section
-above.
+A session that has ended starts again with its name and Remote Control, the
+same way the restart scripts do. The name comes from the session's
+transcript, so a session named with `--name` or `/rename` comes back with the
+same name. A session that is still running in a Herdr terminal is not started
+twice: `resume` attaches to that terminal with `hc attach`, and `ctrl+\`
+detaches. A session running outside Herdr, such as in Claude Desktop, is named
+in a note and left alone.
+
+Sessions that were never named are hidden; `resume -a` lists them too.
+`resume <text>` lists only sessions whose name contains the text, and
+`resume -n` prints the command without running it. A session older than a day
+is marked in the list, for the reason in the section above.
 
 To install it, add one line to `~/.zshrc`, with the path of your checkout:
 
@@ -275,18 +278,18 @@ when a new entry is marked open.
 
 ## Commands
 
-| Command                  | Does                                         |
-| ------------------------ | -------------------------------------------- |
-| `hc ls`                  | live terminals on this machine               |
-| `hc attach t3`           | take over a terminal here; `ctrl+\` detaches |
-| `hc read t3 --lines 100` | print its screen and history                 |
-| `hc send t3 "text"`      | type into it and press Enter                 |
-| `hc interrupt t3`        | stop its current turn                        |
-| `hc wait t3`             | wait until it stops working                  |
-| `hc machine ls`          | the machines added on this herdr-core        |
-| `hc server status`       | whether herdr-core is running here           |
-| `hc --skill`             | the full manual, written for agents          |
-| `resume`                 | start a session again from its folder        |
+| Command                  | Does                                          |
+| ------------------------ | --------------------------------------------- |
+| `hc ls`                  | live terminals on this machine                |
+| `hc attach t3`           | take over a terminal here; `ctrl+\` detaches  |
+| `hc read t3 --lines 100` | print its screen and history                  |
+| `hc send t3 "text"`      | type into it and press Enter                  |
+| `hc interrupt t3`        | stop its current turn                         |
+| `hc wait t3`             | wait until it stops working                   |
+| `hc machine ls`          | the machines added on this herdr-core         |
+| `hc server status`       | whether herdr-core is running here            |
+| `hc --skill`             | the full manual, written for agents           |
+| `resume`                 | get back to a session that ran in this folder |
 
 ## Settings
 

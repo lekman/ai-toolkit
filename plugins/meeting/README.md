@@ -142,6 +142,58 @@ same decisions and actions with transcript times and quotes, the evidence for
 the mood, open questions and observations. For Meetily, the audio stays on the
 Mac and the note links to it with a delete-by date.
 
+## Write-ups on Their Own
+
+On a Mac with Yogurt and [Herdr](../../practices/herdr/README.md), a launchd
+job can start the write-up for you. Every 10 minutes it runs
+[scripts/auto.ts](scripts/auto.ts), which looks at the meetings that ended in
+the last 48 hours. It skips a meeting that is still recording, has no summary
+from Yogurt yet, already has a note in a client's `Meetings` folder (a note
+whose frontmatter holds its `yogurt_id`), or was handed over before. Each
+other meeting goes to a Claude session as `/meeting:notes <id> <Client>`:
+
+- **A client not in `meetings.local_only`** goes to the Herdr terminal named
+  `meetings` on this Mac, a Claude session named Meetings. The job starts it
+  in the vault folder when it is missing.
+- **A client in `meetings.local_only`** goes only to a running `claude-local`
+  session, one whose Claude Code has `ANTHROPIC_BASE_URL` on `localhost`. It
+  never goes to a hosted session. With no `claude-local` session running, the
+  meeting gets one line in the pending file, and the next run sends it once
+  one runs.
+- **A meeting whose client cannot be found** waits in the pending file too,
+  because it could belong to a local-only client. The job finds the client as
+  the skill does without asking: from a Yogurt folder named after the client,
+  then from `meetings.domains`. File the meeting in a Yogurt folder named
+  after the client, or add the attendees' domain to `meetings.domains`.
+
+The job reads no transcript, and from Yogurt it takes only the meetings'
+details and whether a summary exists. It holds no secret. Its files are in
+`~/.claude/meeting`:
+
+| File              | What it holds                                                 |
+| ----------------- | ------------------------------------------------------------- |
+| `auto.log`        | One line per meeting handed over or held back, and any errors |
+| `auto-state.json` | The meetings handed over, and the ones waiting                |
+| `pending.md`      | One line per waiting meeting, with the command to run         |
+
+Yogurt has no hook or event for a finished summary: its MCP server has no such
+tool and the app registers no URL scheme. So the job polls. A summary set to
+manual in Yogurt's Settings is never written by itself, so no write-up starts.
+
+Install it once, from the installed plugin. The job then runs the newest
+installed version of the plugin, so an update needs no new install:
+
+```bash
+A=$(ls -d ~/.claude/plugins/cache/ai-toolkit/meeting/*/ | sort -V | tail -1)scripts/auto.ts
+bun "$A" run --dry-run          # what it would send now, changing nothing
+bun "$A" install                # every 600 seconds; --interval to change it
+bun "$A" uninstall              # unloads the job; keeps ~/.claude/meeting
+```
+
+`install` needs `bun` and `hc` on the path, and writes
+`~/Library/LaunchAgents/com.lekman.meeting-auto.plist`. `--pin` runs the file
+you installed from instead of the newest version.
+
 ## Known Gaps
 
 ### Yogurt gaps
@@ -153,6 +205,10 @@ Mac and the note links to it with a delete-by date.
   exported transcript and the audio files instead.
 - Where Yogurt keeps its data, and whether trashing a meeting removes the
   audio, has not been checked.
+- The job's session handling has run only against fakes in
+  [scripts/auto.test.ts](scripts/auto.test.ts). Against Yogurt 0.3.79 a dry
+  run listed the meetings, found the note of one and held back the other for
+  want of a client.
 
 ### Meetily gaps
 

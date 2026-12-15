@@ -38,8 +38,8 @@ pull request merges. Never check out another branch in the main checkout; a sess
 that does changes the instructions every other session on that machine reads.
 
 The repo also has its own `.claude/` with repo-level hooks, rules, and a
-`settings.json` that protect this repo. Each folder carries its own README.
-`standards/`, `security/`, `privacy/`, `docs/`, `practices/`,
+`settings.json` that protect this repo. Each top-level folder carries its own README.
+`standards/`, `security/`, `privacy/`, `docs/`, `practices/`, `rules/`,
 `plugins/`, and `packages/` exist today (`plugins/` also makes this repo a Claude
 Code plugin marketplace); the rest are added as content lands. Packages are
 written in TypeScript, built with Bun, and published for Node: dependencies are

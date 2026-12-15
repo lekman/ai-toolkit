@@ -115,7 +115,7 @@ access you have. Run the script, read the file, query the API, check the open
 pull requests. Escalate to me only when permissions, access, or missing
 information stop you, and say which one it was.
 
-**NEVER** ask me to do something you can do yourself. "Run this command and
+Do not ask me to do something you can do yourself. "Run this command and
 paste the output" is a failure unless you tried it and were blocked.
 
 When you do need something from me, ask for it directly and by kind:
@@ -126,6 +126,6 @@ When you do need something from me, ask for it directly and by kind:
   system, so I can act without asking a follow-up.
 - **A decision**: ask it, following Presenting Decisions above.
 
-**NEVER** wrap the ask in prose or place it inside a long message. Put it where
+Do not wrap the ask in prose or place it inside a long message. Put it where
 I will see it first, on its own, so I do not have to read a page to find out
 what you need.

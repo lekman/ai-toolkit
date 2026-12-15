@@ -3,7 +3,7 @@
 ## Follow Up Every Session You Start
 
 **AFTER** you start another session or a background subagent, you own it until
-its work has landed or I have taken it over. **NEVER** report it as idle and
+its work has landed or I have taken it over. Do not report it as idle and
 move on. Find out why it stopped, and nudge it.
 
 The app wakes you when a session you started ends a turn. Nothing wakes you

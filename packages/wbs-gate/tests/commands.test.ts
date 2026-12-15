@@ -5,7 +5,7 @@ import type { CommandIo, IFiles } from "../src/commands";
 import type { IIssueReader, IssueSnapshot } from "../src/drift";
 
 import { Commands } from "../src/commands";
-import { Records } from "../src/grading";
+import { Eligibility, Records } from "../src/grading";
 import { allScores, lendingSources, lendingTree } from "./fixtures";
 
 class MemoryFiles implements IFiles {
@@ -153,6 +153,57 @@ describe("Commands", () => {
     expect(await Commands.run(["calibration", "--force"], io)).toBe(0);
   });
 
+  test("calibration draws only groups every grader graded, as they graded them, and says why it skipped the rest", async () => {
+    const tree = lendingTree();
+    const { err, files, io } = setup(tree);
+    const hashes = Eligibility.hashes(tree);
+    // Every criterion passes, so no group is held back for failing the pass rule.
+    const graded = (group: string, graders: string[], hash?: string) =>
+      allScores(group, 3)
+        .filter((r) => graders.includes(r.grader))
+        .map((r) => ({ ...r, hash }));
+    files.write(
+      "wbs/grades.jsonl",
+      Records.write([
+        ...graded("E-1", ["g1", "g2"], hashes.get("E-1")),
+        ...graded("F-1", ["g1", "g2"], "0000000000000000"),
+        ...graded("F-2", ["g1"], hashes.get("F-2")),
+        ...graded("F-3", ["g1", "g2"]),
+      ]),
+    );
+    expect(
+      await Commands.run(["calibration", "--count", "5", "--seed", "1"], io),
+    ).toBe(0);
+    expect(err).toContain("skipped E-2: has no grades");
+    expect(err).toContain("skipped F-2: has no grades from g2");
+    expect(err.join("\n")).toContain(
+      "skipped F-1: changed since g1 graded it in round 1",
+    );
+    expect(err.join("\n")).toContain("not checked for changes: F-3");
+    expect(err.join("\n")).toContain("only 2 groups can be drawn");
+    const sheet = files.read("wbs/calibration-sheet.md") as string;
+    expect(sheet.match(/^## [EF]-\d+/gm)).toEqual(["## E-1", "## F-3"]);
+
+    // The tree they were graded on settles F-3: it changed since, so it is skipped.
+    const before = lendingTree();
+    const f3 = before.nodes.find((n) => n.id === "F-3");
+    if (f3) f3.title = "An older title";
+    files.write("graded.yaml", stringify(before));
+    err.length = 0;
+    expect(
+      await Commands.run(
+        ["calibration", "--force", "--graded-tree", "1-3=graded.yaml"],
+        io,
+      ),
+    ).toBe(0);
+    expect(err.join("\n")).toContain(
+      "skipped F-3: changed since g1 graded it in round 1",
+    );
+    expect(
+      await Commands.run(["calibration", "--graded-tree", "x=graded.yaml"], io),
+    ).toBe(2);
+  });
+
   test("drift needs a baseline and reports differences", async () => {
     const tree = lendingTree();
     expect(
@@ -233,6 +284,8 @@ describe("Commands", () => {
       run: "2026-12-12T10:00:00.000Z",
     });
     expect(records[1]?.fix).toBeUndefined();
+    // Each grade carries its group's hash, so a later change to the group shows.
+    expect(records[0]?.hash).toBe(Eligibility.hashes(lendingTree()).get("F-1"));
     files.write("bad.jsonl", '{"group": "F-1", "criterion": "B3", "score": 1}');
     expect(
       await Commands.run(

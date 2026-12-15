@@ -6,6 +6,7 @@ import type { Agreement } from "../src/grading";
 import { Drift, GhIssueReader } from "../src/drift";
 import {
   Calibration,
+  Eligibility,
   PassRules,
   QUESTIONS,
   Records,
@@ -703,5 +704,47 @@ describe("Drift", () => {
       GhIssueReader.repoOf("https://api.github.com/repos/acme/lending"),
     ).toBe("acme/lending");
     expect(GhIssueReader.repoOf(undefined)).toBeUndefined();
+  });
+});
+
+describe("Eligibility", () => {
+  const groups = () => Trees.groups(lendingTree());
+
+  test("with no grades yet, every group may be drawn", () => {
+    expect(Eligibility.of(groups(), []).groups).toHaveLength(groups().length);
+  });
+
+  test("a grader's latest run decides, so a regraded group counts as it is now", () => {
+    const now = Eligibility.hashes(lendingTree()).get("F-1");
+    const result = Eligibility.of(groups(), [
+      grade({ grader: "g1", hash: "0000000000000000", round: 1 }),
+      grade({ grader: "g1", hash: now, round: 2, run: "2026-12-13T10:00:00Z" }),
+    ]);
+    expect(result.groups.map((g) => g.parent.id)).toEqual(["F-1"]);
+  });
+
+  test("an issue number is not content, so adding one changes no hash", () => {
+    const tree = lendingTree();
+    const before = Eligibility.hashes(tree).get("F-1");
+    const f1 = tree.nodes.find((n) => n.id === "F-1");
+    if (f1) f1.issue = 42;
+    expect(Eligibility.hashes(tree).get("F-1")).toBe(before);
+    if (f1) f1.outcome = "Something else.";
+    expect(Eligibility.hashes(tree).get("F-1")).not.toBe(before);
+  });
+
+  test("negative: a group missing from the tree graded in its round is skipped", () => {
+    const graded = lendingTree();
+    graded.nodes = graded.nodes.filter((n) => n.parent !== "F-1");
+    const result = Eligibility.of(
+      groups(),
+      [grade({ grader: "g1", round: 2 })],
+      [{ from: 2, to: 2, tree: graded }],
+    );
+    expect(result.groups).toEqual([]);
+    expect(result.skipped).toContainEqual({
+      group: "F-1",
+      reason: "is not in the tree graded in round 2",
+    });
   });
 });

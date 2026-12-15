@@ -346,9 +346,14 @@ function run(dryRun: boolean, force: boolean) {
   const body = renderNote(reason, collect(state, models, now), now);
   if (dryRun) {
     console.log(`Would write ${note}:\n${body}`);
-  } else if (!existsSync(note)) {
+  } else {
     mkdirSync(dirname(note), { recursive: true });
-    writeFileSync(note, body);
+    // "wx" fails when the note exists, so a note someone has started is kept.
+    try {
+      writeFileSync(note, body, { flag: "wx" });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
   }
   const title =
     reason.kind === "model"

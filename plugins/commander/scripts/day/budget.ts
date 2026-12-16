@@ -188,6 +188,7 @@ export function budgetLoad(input: {
       part,
       room: { ...room, [OTHER]: other },
       why: "Beyond the client's hours left this week.",
+      oversized: "first of part",
     },
   };
 }

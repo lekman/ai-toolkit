@@ -120,8 +120,21 @@ describe("asks the evidence answers", () => {
     for (const title of [
       "Merge acme/app#41, then tell the team",
       "Merge acme/app#41 and deploy it",
+      "Merge acme/app#41; deploy it to production",
+      "Merge acme/app#41, deploy it to production",
+      "Merge acme/app#41. Please tell the team",
     ])
       expect(answered([ask("a", title)], "Sam", now)).toEqual([]);
+  });
+
+  it("does not take another repository's name for a short one", () => {
+    const task = ask("a", "Merge app#41 and acme/otherapp#41");
+    expect(githubRefs(task).sort()).toEqual(["acme/otherapp#41", "app#41"]);
+    expect(
+      answered([task], "Sam", (ref) =>
+        ref === "acme/otherapp#41" ? merged("2026-03-11T10:00:00Z") : null,
+      ),
+    ).toEqual([]);
   });
 
   it("finds the owner of a repository that only one known name fits", () => {

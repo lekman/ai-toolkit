@@ -56,6 +56,7 @@ import {
   readDay,
   report,
   show,
+  withWorkMeetings,
   writeDay,
   writePage,
 } from "./io.ts";
@@ -247,7 +248,7 @@ export function brief(
   const dayOff = isDayOff(date);
   const ordered = dayOff ? [] : order(todays, config);
   const usualDay = usual(
-    rows.filter((r) => r.date < date),
+    withWorkMeetings(rows.filter((r) => r.date < date)),
     weekday(date),
   );
   // Yesterday is the working day before, and its promise is judged on everything done since.

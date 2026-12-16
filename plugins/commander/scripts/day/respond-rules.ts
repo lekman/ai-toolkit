@@ -61,11 +61,12 @@ const LATER_STEP =
   "deploy|release|roll (?:back|out)|revert|publish|verify|confirm|decide|choose|pick|rotate|pay|sign|tell|send|switch|turn|grant";
 
 /**
- * An ask for a step that a merge does not settle: it opens with that step, or
- * it names one after the merge, such as "merge #41, then deploy it".
+ * An ask for a step that a merge does not settle: a sentence or a clause
+ * opens with that step, such as "merge #41; deploy it", or a word such as
+ * "then" says that more follows.
  */
 const AFTER_MERGE = new RegExp(
-  `^\\W*(?:please )?(?:${LATER_STEP})\\b|\\b(?:after|once|then)\\b|\\band (?:${LATER_STEP})\\b`,
+  `(?:^\\W*|[;,.:!?(–—\\n]\\s*)(?:please )?(?:${LATER_STEP})\\b|\\b(?:after|once|then)\\b|\\band (?:${LATER_STEP})\\b`,
   "i",
 );
 
@@ -91,7 +92,9 @@ export function githubRefs(
   const full = all.filter((r) => /^[^/#]+\/[^/#]+#/.test(r));
   // "#41" beside "acme/app#41" is the same one. A short name on its own stays, and nothing can look it up.
   return all.filter(
-    (r) => full.includes(r) || !full.some((f) => f.endsWith(r)),
+    (r) =>
+      full.includes(r) ||
+      !full.some((f) => f.endsWith(r.startsWith("#") ? r : `/${r}`)),
   );
 }
 

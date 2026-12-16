@@ -66,6 +66,8 @@ import {
   today,
   valuePoints,
   weekday,
+  WORK_FROM,
+  WORK_TO,
 } from "./model.ts";
 import { readPrs } from "./prs-io.ts";
 import { publishPage } from "./publish.ts";
@@ -217,6 +219,7 @@ export function wrapDay(
     effortSum: done.reduce((sum, d) => sum + d.effortSize, 0),
     hours: Number.isFinite(logged) ? logged : contractedHours(config, date),
     meetingHours: meetingHours(meetings),
+    workMeetingHours: meetingHours(meetings, WORK_FROM, WORK_TO),
     ...(options.catchUp ? { catchUp: true } : {}),
   };
 

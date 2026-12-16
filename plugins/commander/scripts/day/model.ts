@@ -75,6 +75,8 @@ export interface CapacityRow {
   effortSum: number;
   hours: number;
   meetingHours: number;
+  /** The part of meetingHours between WORK_FROM and WORK_TO. Rows from before it was kept have none. */
+  workMeetingHours?: number;
   /** True for a row written later by a catch-up wrap. */
   catchUp?: boolean;
 }
@@ -312,6 +314,8 @@ export interface Usual {
   valuePoints: number;
   effortSum: number;
   meetingHours: number;
+  /** Hours of meetings in working hours, which is what load() compares today with. */
+  workMeetingHours?: number;
 }
 
 /** The fewest past days of one weekday that make a usual day. */
@@ -342,6 +346,9 @@ export function usual(rows: readonly CapacityRow[], day: number): Usual | null {
     valuePoints: median(from.rows.map((r) => r.valuePoints)),
     effortSum: median(from.rows.map((r) => r.effortSum)),
     meetingHours: median(from.rows.map((r) => r.meetingHours)),
+    workMeetingHours: median(
+      from.rows.map((r) => r.workMeetingHours ?? r.meetingHours),
+    ),
   };
 }
 
@@ -425,7 +432,10 @@ export function load(
       reason: "The capacity log is too thin to say what a usual day holds.",
     };
   const freeToday = Math.max(0, workdayHours - meetingHours);
-  const freeUsually = Math.max(1, workdayHours - usualDay.meetingHours);
+  const freeUsually = Math.max(
+    1,
+    workdayHours - (usualDay.workMeetingHours ?? usualDay.meetingHours),
+  );
   const capacity =
     Math.round(usualDay.effortSum * (freeToday / freeUsually) * 10) / 10;
   const ratio =
@@ -473,6 +483,12 @@ export interface Fit {
   room: Readonly<Record<string, number>>;
   /** Why an item that does not fit should move. */
   why: string;
+  /**
+   * Which item stays although it is larger than what is left: the first of
+   * the day, or the first of each part that has any room. Without it, work
+   * larger than one day's share would move on every day.
+   */
+  oversized: "first of day" | "first of part";
 }
 
 /**
@@ -495,6 +511,7 @@ export function plan(
     part: () => "",
     room: { "": capacity ?? 0 },
     why: "Beyond the day's usual capacity.",
+    oversized: "first of day",
   },
 ): Planned[] {
   const targets: string[] = [];
@@ -531,7 +548,11 @@ export function plan(
       };
     }
     const part = fit.part(item);
-    if ((used[part] ?? 0) + fit.size(item) <= (fit.room[part] ?? 0) || !kept) {
+    const room = fit.room[part] ?? 0;
+    const filled = used[part] ?? 0;
+    const first =
+      fit.oversized === "first of day" ? !kept : filled === 0 && room > 0;
+    if (filled + fit.size(item) <= room || first) {
       take(item);
       return { ...base, moveTo: null, why: "Fits in the day." };
     }

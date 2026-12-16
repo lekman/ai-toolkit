@@ -32,7 +32,7 @@ import type { CapacityRow, DayConfig, Item } from "./model.ts";
 import type { Trip } from "./weather.ts";
 
 import { atVersion } from "./contract.ts";
-import { setDaysOff } from "./model.ts";
+import { meetingHours, setDaysOff, WORK_FROM, WORK_TO } from "./model.ts";
 
 export type {
   AdminAction,
@@ -410,6 +410,25 @@ export function readCapacity(path = capacityPath()): CapacityRow[] {
   }
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/**
+ * The rows with the meeting hours inside the working day. A row from before
+ * they were kept gets them from the meetings in that day's file, and stays as
+ * it is when there is none.
+ */
+export const withWorkMeetings = (
+  rows: readonly CapacityRow[],
+  root = home(),
+): CapacityRow[] =>
+  rows.map((row) => {
+    const meetings =
+      row.workMeetingHours === undefined
+        ? readDay(row.date, root).wrap?.meetings
+        : undefined;
+    return meetings
+      ? { ...row, workMeetingHours: meetingHours(meetings, WORK_FROM, WORK_TO) }
+      : row;
+  });
 
 /** Add one day's row to the log. */
 export function appendCapacity(row: CapacityRow, path = capacityPath()): void {

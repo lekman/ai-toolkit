@@ -1,13 +1,20 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { budgetLoad, hasBudget, loggedThisWeek, weekStart } from "./budget.ts";
+import { withWorkMeetings, writeDay } from "./io.ts";
 import {
+  type CapacityRow,
   type DayConfig,
   type Item,
   meetingHours,
   order,
   plan,
   setDaysOff,
+  usual,
+  load as usualLoad,
   WORK_FROM,
   WORK_TO,
 } from "./model.ts";
@@ -158,8 +165,19 @@ describe("the load against weekly hours", () => {
     expect(load.budget!.clients[0]).toMatchObject({ left: 0, today: 0 });
     const planned = plan(ordered, load.capacity, DAY, {}, fit);
     const moved = planned.filter((p) => p.moveTo);
-    expect(moved.map((p) => p.clientId)).toContain("acme");
+    expect(moved.map((p) => p.id).sort()).toEqual(["a", "c"]);
     expect(moved[0]!.why).toBe("Beyond the client's hours left this week.");
+  });
+
+  it("starts one task that is larger than the client's share", () => {
+    const small = { ...config, clients: { acme: { weeklyHours: 5 } } };
+    const { load, fit, ordered } = loadOf(
+      [item("a", "acme"), item("b", "acme")],
+      { config: small },
+    );
+    expect(load.budget!.capacity).toBe(1.67);
+    const planned = plan(ordered, load.capacity, DAY, {}, fit);
+    expect(planned.map((p) => p.moveTo !== null)).toEqual([false, true]);
   });
 
   it("fills each client's share on its own", () => {
@@ -259,6 +277,34 @@ describe("meetings in working hours", () => {
     title: "x",
     calendar: "Acme",
     hours: 0,
+  });
+
+  it("compares today with past days over the same hours", () => {
+    const root = mkdtempSync(join(tmpdir(), "commander-rows-"));
+    const evening = [meeting("18:00", "22:00")];
+    const row = (date: string): CapacityRow => ({
+      date,
+      weekday: 3,
+      done: 3,
+      valuePoints: 6,
+      effortSum: 8,
+      hours: 8,
+      meetingHours: 4,
+    });
+    const dates = ["2026-02-18", "2026-02-25", "2026-03-04"];
+    for (const date of dates)
+      writeDay({ date, wrap: { meetings: evening } } as never, root);
+    const rows = withWorkMeetings(dates.map(row), root);
+    expect(rows.map((r) => r.workMeetingHours)).toEqual([0, 0, 0]);
+    expect(usualLoad(12, usual(rows, 3), 0, 8)).toMatchObject({
+      capacity: 8,
+      verdict: "overloaded",
+    });
+    // A row with neither keeps the hours it has.
+    expect(withWorkMeetings([row("2026-01-07")], root)[0]).toEqual(
+      row("2026-01-07"),
+    );
+    rmSync(root, { recursive: true });
   });
 
   it("leaves an evening event out, and cuts one that runs past the end", () => {

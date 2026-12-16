@@ -498,6 +498,10 @@
         },
         "meetingHours": {
           "type": "number"
+        },
+        "workMeetingHours": {
+          "type": "number",
+          "description": "Hours of meetings in working hours, which is what load() compares today with."
         }
       },
       "required": [
@@ -1262,6 +1266,10 @@
         },
         "meetingHours": {
           "type": "number"
+        },
+        "workMeetingHours": {
+          "type": "number",
+          "description": "The part of meetingHours between WORK_FROM and WORK_TO. Rows from before it was kept have none."
         },
         "catchUp": {
           "type": "boolean",

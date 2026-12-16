@@ -285,6 +285,9 @@ less its standing meetings from today on. Today gets an equal share for each
 working day left. Days off and the days after `until` take their part of the
 week away. The shares together never exceed `workdayHours` less today's
 meetings, and what they leave is for clients with no hours set.
+A client with hours left keeps one task today even when it is larger than the
+share, so large work still starts. A client with none keeps only what is due
+or research.
 
 The logged hours come from Admin's JSON, as `hoursByClientWeek`:
 `[{ "weekStart": "<Monday>", "client": "<id or name>", "hours": 12 }]`.

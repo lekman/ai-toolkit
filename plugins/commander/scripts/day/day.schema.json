@@ -31,6 +31,18 @@
     "standup": {
       "$ref": "#/definitions/Standup"
     },
+    "respond": {
+      "type": "object",
+      "properties": {
+        "lastRun": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "lastRun"
+      ],
+      "description": "When /commander:brief respond last went through the asks, as \"YYYY-MM-DD HH:MM UTC\"."
+    },
     "links": {
       "type": "object",
       "additionalProperties": {
@@ -352,7 +364,7 @@
             "number",
             "null"
           ],
-          "description": "Effort points a usual day of this weekday closes, scaled for meetings."
+          "description": "Effort points the day has room for: what a usual day closes, or what the budget's hours hold."
         },
         "ratio": {
           "type": [
@@ -363,6 +375,10 @@
         },
         "reason": {
           "type": "string"
+        },
+        "budget": {
+          "$ref": "#/definitions/Budget",
+          "description": "The hours behind the numbers, when they come from the clients' weekly hours."
         }
       },
       "required": [
@@ -381,6 +397,82 @@
         "room",
         "unknown"
       ]
+    },
+    "Budget": {
+      "type": "object",
+      "properties": {
+        "clients": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ClientBudget"
+          }
+        },
+        "other": {
+          "type": "number",
+          "description": "Hours of today left for clients with no weekly hours."
+        },
+        "planned": {
+          "type": "number",
+          "description": "Hours of work planned for today, over every client."
+        },
+        "capacity": {
+          "type": "number",
+          "description": "Hours of work today has room for."
+        }
+      },
+      "required": [
+        "clients",
+        "other",
+        "planned",
+        "capacity"
+      ],
+      "description": "The day against the clients' weekly hours."
+    },
+    "ClientBudget": {
+      "type": "object",
+      "properties": {
+        "clientId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "weekly": {
+          "type": "number",
+          "description": "Agreed for this week, less the days off and the days after the contract ends."
+        },
+        "logged": {
+          "type": "number",
+          "description": "Logged this week, as the finance pack has it."
+        },
+        "meetings": {
+          "type": "number",
+          "description": "Standing meetings still to come this week, today's included."
+        },
+        "left": {
+          "type": "number",
+          "description": "weekly less logged and meetings, and never below 0."
+        },
+        "today": {
+          "type": "number",
+          "description": "The share of what is left that falls on today."
+        },
+        "planned": {
+          "type": "number",
+          "description": "Hours of work planned for today."
+        }
+      },
+      "required": [
+        "clientId",
+        "name",
+        "weekly",
+        "logged",
+        "meetings",
+        "left",
+        "today",
+        "planned"
+      ],
+      "description": "One client's week, in hours."
     },
     "Usual": {
       "type": "object",

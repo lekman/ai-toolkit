@@ -139,6 +139,8 @@ export interface DayFile {
   brief?: BriefData;
   wrap?: WrapData;
   standup?: Standup;
+  /** When /commander:brief respond last went through the asks, as "YYYY-MM-DD HH:MM UTC". */
+  respond?: { lastRun: string };
   /** Private. The share link of each page, by page name. The pages show the money. */
   links?: Record<string, string>;
 }

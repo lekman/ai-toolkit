@@ -58,7 +58,12 @@ act in without you.
   order the work with quick, valuable tasks first, propose what to move to
   which day, and draft a stand-up that stays a draft until the operator
   confirms it. It moves no task, shows no financial figure, and runs from
-  launchd without a model. Every brief and wrap page is kept in an archive
+  launchd without a model. With `weeklyHours` set on a client, the load is
+  the hours agreed for the week less what is logged and the standing
+  meetings. `/commander:brief respond` then clears the open asks: a script
+  closes those that a merge, a logged decision or an older copy answers,
+  asks each agent once which of its own are answered, and gives the rest in
+  order as questions. Every brief and wrap page is kept in an archive
   that does not expire, with an index page on the tailnet.
 - [wrap](skills/wrap/SKILL.md): end the day for every client in one run.
   It completes tasks in the task database from evidence, moves open items

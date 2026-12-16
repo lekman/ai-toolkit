@@ -14,11 +14,17 @@
   "adminPack": "~/Vault/Admin/Finance/{date}.json",
   "repoClients": { "acme-labs": "acme", "example/globex-site": "globex" },
   "ticketClients": { "ACME": "acme", "GLX": "globex" },
+  "effortHours": { "XS": 0.5, "S": 1, "M": 3, "L": 6, "XL": 12, "unsized": 3 },
   "clients": {
     "acme": {
       "colour": "#5b9cff",
       "name": "Acme",
       "hoursPerDay": 4,
+      "weeklyHours": 20,
+      "standingMeetings": [
+        { "name": "Stand-up", "weekdays": [1, 2, 3, 4, 5], "hours": 0.25 },
+        { "name": "Planning", "weekdays": [2], "hours": 1 }
+      ],
       "rank": 1
     },
     "globex": {

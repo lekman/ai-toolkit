@@ -36,6 +36,44 @@ import { STYLES } from "./styles.ts";
 import { BRIEF_TABS, EVENING_TABS, tabBar, tabScript } from "./tabs.ts";
 import { tokens } from "./tokens.ts";
 
+describe("a load from weekly hours", () => {
+  const day = structuredClone(days.brief.day);
+  const brief = day.brief!;
+  brief.load.budget = {
+    clients: [
+      {
+        clientId: "acme",
+        name: "Acme",
+        weekly: 20,
+        logged: 6,
+        meetings: 1,
+        left: 13,
+        today: 6.5,
+        planned: 9,
+      },
+    ],
+    other: 0,
+    planned: 9,
+    capacity: 6.5,
+  };
+
+  it("shows hours at the top and each client's week", () => {
+    const tiles = briefHeader(day).tiles[0]!;
+    expect(tiles[0]!.s).toBe("153% of the hours left");
+    expect(tiles[1]).toEqual({
+      k: "Planned work",
+      v: "9 h",
+      s: "6.5 h left for today",
+    });
+    expect(effortSection(day)).toContain("13 of 20 h left this week");
+  });
+
+  it("says so when no hours are left", () => {
+    brief.load.ratio = null;
+    expect(briefHeader(day).tiles[0]![0]!.s).toBe("no hours left today");
+  });
+});
+
 describe("the parts of a day page", () => {
   it("the morning brief is put together from its parts", () => {
     for (const { day } of [days.brief, days.briefLight, days.briefMorning]) {

@@ -167,7 +167,8 @@ export function pluginScript(plugin: string, relative: string): string | null {
   return found.at(-1) ?? null;
 }
 
-function run(
+/** Run a program with its arguments as a list, with no shell, and give what it printed. */
+export function run(
   command: string,
   args: string[],
   timeoutMs = 60_000,

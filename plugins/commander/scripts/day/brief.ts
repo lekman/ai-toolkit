@@ -37,6 +37,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { calendarColours } from "./agenda.ts";
+import { budgetLoad, hasBudget, loggedThisWeek } from "./budget.ts";
 import {
   type BriefData,
   calendarText,
@@ -79,6 +80,8 @@ import {
   valuePoints,
   type Virtue,
   weekday,
+  WORK_FROM,
+  WORK_TO,
   workingDaysBetween,
 } from "./model.ts";
 import { readPrs } from "./prs-io.ts";
@@ -237,6 +240,8 @@ export function brief(
   warnings.push(...calendarWarnings(calendar));
   const meetings = parseMeetings(calendar ?? "");
   const hours = meetingHours(meetings);
+  // An evening event takes nothing from the working day.
+  const workHours = meetingHours(meetings, WORK_FROM, WORK_TO);
 
   // A day off gets no plan: nothing ordered, kept or moved.
   const dayOff = isDayOff(date);
@@ -245,6 +250,29 @@ export function brief(
     rows.filter((r) => r.date < date),
     weekday(date),
   );
+  // Yesterday is the working day before, and its promise is judged on everything done since.
+  const before = previousWorkingDay(date);
+  const pack = readAdminPack(config, date) ?? readAdminPack(config, before);
+
+  let budget: ReturnType<typeof budgetLoad> | undefined;
+  if (hasBudget(config) && !dayOff) {
+    const logged = loggedThisWeek(pack, config, date);
+    if (!logged)
+      warnings.push(
+        "The finance pack gives no hours per client for this week, so the load counts none as logged.",
+      );
+    if (logged?.unknown.length)
+      warnings.push(
+        `Hours are logged this week for clients that day.json does not name, and are left out of the load: ${logged.unknown.join(", ")}.`,
+      );
+    budget = budgetLoad({
+      ordered,
+      config,
+      date,
+      meetingHours: workHours,
+      logged: logged?.byClient ?? {},
+    });
+  }
   const dayLoad: ReturnType<typeof load> = dayOff
     ? {
         verdict: "room",
@@ -253,21 +281,26 @@ export function brief(
         ratio: null,
         reason: "No plan on a day off.",
       }
-    : load(
+    : (budget?.load ??
+      load(
         ordered.reduce((sum, i) => sum + effortOn(i, date), 0),
         usualDay,
-        hours,
+        workHours,
         config.workdayHours,
-      );
-  const planned = plan(ordered, dayLoad.capacity, date, plannedByDay);
+      ));
+  const planned = plan(
+    ordered,
+    dayLoad.capacity,
+    date,
+    plannedByDay,
+    budget?.fit,
+  );
   const unsized = ordered.filter((i) => !i.sized).length;
   if (unsized)
     warnings.push(
       `${unsized} items have no value or effort set; each counts as a medium effort.`,
     );
 
-  // Yesterday is the working day before, and its promise is judged on everything done since.
-  const before = previousWorkingDay(date);
   const yesterday = readDay(before);
   let since: ReturnType<typeof doneIn> = [];
   try {
@@ -316,7 +349,6 @@ export function brief(
   };
 
   // From the accounts the brief takes only what needs an act, never a balance or a forecast.
-  const pack = readAdminPack(config, date) ?? readAdminPack(config, before);
   const actions = (Array.isArray(pack?.actions) ? pack.actions : []) as {
     kind?: unknown;
     text?: unknown;
@@ -354,6 +386,44 @@ export function brief(
     data.notes.push(...day.brief.notes.filter((n) => !data.notes.includes(n)));
   writeDay({ ...day, date, brief: data, standup }, options.root);
   return { data, standup };
+}
+
+/**
+ * Read again where each ask and each task of the order stands, and write it
+ * to the day's file. Throws when the day has no brief or the database cannot
+ * be read.
+ */
+export function refreshDay(date: string, operator: string) {
+  const day = readDay(date);
+  if (!day.brief)
+    throw new Error(`No brief is stored for ${date}. Run the brief first.`);
+  const warnings: string[] = [];
+  const planned = day.brief.planned.map((p) => p.id);
+  const asks = trackedAsks(
+    operator,
+    date,
+    day.brief.waiting ?? [],
+    day.brief.asks ?? [],
+    warnings,
+    undefined,
+    undefined,
+    new Set(planned),
+  );
+  if (!asks) throw new Error(warnings.join("\n"));
+  const order = orderState(planned, date, day.brief.order, warnings);
+  // The day's file is read again, so a stand-up confirmed meanwhile is kept.
+  const now = readDay(date);
+  const stored = now.brief ?? day.brief;
+  const brief: BriefData = {
+    ...stored,
+    waiting: stored.waiting ?? [],
+    asks,
+    order,
+    asksAt: clock(),
+    warnings: [...new Set([...stored.warnings, ...warnings])],
+  };
+  writeDay({ ...now, brief });
+  return { brief, asks, order, warnings };
 }
 
 /** Render a day's brief page, share it and open it, and give where it went. */
@@ -429,37 +499,7 @@ if (import.meta.main) {
         );
         process.exit(2);
       }
-      const warnings: string[] = [];
-      const planned = day.brief.planned.map((p) => p.id);
-      const asks = trackedAsks(
-        operator,
-        date,
-        day.brief.waiting ?? [],
-        day.brief.asks ?? [],
-        warnings,
-        undefined,
-        undefined,
-        new Set(planned),
-      );
-      if (!asks) {
-        console.error(warnings.join("\n"));
-        process.exit(1);
-      }
-      const order = orderState(planned, date, day.brief.order, warnings);
-      // The day's file is read again, so a stand-up confirmed meanwhile is kept.
-      const now = readDay(date);
-      const stored = now.brief ?? day.brief;
-      writeDay({
-        ...now,
-        brief: {
-          ...stored,
-          waiting: stored.waiting ?? [],
-          asks,
-          order,
-          asksAt: clock(),
-          warnings: [...new Set([...stored.warnings, ...warnings])],
-        },
-      });
+      const { asks, order, warnings } = refreshDay(date, operator);
       const stillOpen = asks.filter((a) => a.status === "open").length;
       console.log(
         JSON.stringify(

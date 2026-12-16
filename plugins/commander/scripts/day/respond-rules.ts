@@ -20,7 +20,6 @@ import {
   refs,
   statusOf,
   type Waiting,
-  words,
 } from "./waiting.ts";
 
 /** The longest note the task database takes. */
@@ -53,9 +52,19 @@ export interface Closed {
 export const closingOf = (task: Full, operator: string): Closing =>
   isToDo(task, operator) ? "done" : "unblock";
 
-/** A decision that only puts the ask off. It does not answer it. */
-const PUT_OFF =
-  /\b(?:mov(?:e|ed)|postponed?|defer(?:red)?|later|wait(?:s|ing)?|on hold|hold|park(?:ed)?|keep|kept|not yet|tomorrow|next week|ask again)\b/i;
+/** A day as a decision names it: a date, a weekday, or a word such as "tomorrow". */
+const A_DAY =
+  "(?:\\d{4}-\\d{2}-\\d{2}|\\d{1,2} [a-z]{3}|(?:next |on )?(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*|next \\w+|today|tomorrow|later)\\b";
+
+/** A decision that only puts the ask off, such as "moved to Thursday". It does not answer it. */
+const PUT_OFF = new RegExp(
+  `\\b(?:moved?|push(?:ed)?|reschedul\\w+)(?: it| this)? (?:back )?(?:to|until) ${A_DAY}|\\b(?:postpone[sd]?|defer(?:s|red)?|on hold|parked?|not yet|ask (?:me )?again|later|tomorrow|next week|wait(?:s|ing)? (?:for|until))\\b`,
+  "i",
+);
+
+/** The note for an ask that is put off to a day. It reads as a move, so it does not close the ask when that day comes. */
+export const putOffNote = (day: string, text: string, from?: string) =>
+  decisionNote(`moved to ${day}: ${text}`, from);
 
 const LATER_STEP =
   "deploy|release|roll (?:back|out)|revert|publish|verify|confirm|decide|choose|pick|rotate|pay|sign|tell|send|switch|turn|grant";
@@ -115,31 +124,39 @@ function decided(task: Full, since: string): string | null {
   return (last.at ?? "").slice(0, 10) >= since ? last.note : null;
 }
 
-const plain = (text: string) =>
-  text
+/** The words of an ask in their order, without case or the punctuation around them. Signs such as "$" stay. */
+const inWords = (ask: Waiting) =>
+  askOf(ask)
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}#/]+/gu, " ")
-    .trim();
+    .split(/\s+/)
+    .map((w) => w.replace(/^["'“”‘’(]+|["'“”‘’),.;:!?]+$/gu, ""))
+    .filter(Boolean);
 
 /** The fewest words that make a text so specific that two clients do not both have it. */
 const SPECIFIC = 8;
 
+/** One word more that changes what is asked: a "not", or anything with a number or an amount. */
+const CHANGES = /^(?:not|no|never|without|except|don['’]t)$|[\d$£€%]/;
+
 /**
- * Whether two asks have the same text. A short text must be the same to the
- * letter and for one client. A long one may be filed under two clients and
- * may have one word more than the other. A word that differs, such as the
- * environment or the month, makes two asks.
+ * Whether two asks have the same text. A short text must have the same words
+ * in the same order and be for one client. A long one may be filed under two
+ * clients, and one may have a word that the other leaves out. A word that
+ * differs, such as the environment or the month, makes two asks.
  */
 function sameText(a: Waiting, b: Waiting): boolean {
-  if (a.clientId === b.clientId && plain(askOf(a)) === plain(askOf(b)))
-    return true;
-  const [few, many] = [words(askOf(a)), words(askOf(b))].sort(
-    (x, y) => x.size - y.size,
-  ) as [Set<string>, Set<string>];
+  const [few, many] = [inWords(a), inWords(b)].sort(
+    (x, y) => x.length - y.length,
+  ) as [string[], string[]];
+  const same = (x: readonly string[]) => x.join(" ") === few.join(" ");
+  if (a.clientId === b.clientId && same(many)) return true;
+  if (few.length < SPECIFIC) return false;
   return (
-    few.size >= SPECIFIC &&
-    many.size - few.size <= 1 &&
-    [...few].every((w) => many.has(w))
+    same(many) ||
+    (many.length === few.length + 1 &&
+      many.some(
+        (word, at) => !CHANGES.test(word) && same(many.toSpliced(at, 1)),
+      ))
   );
 }
 

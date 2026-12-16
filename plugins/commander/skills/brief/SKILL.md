@@ -12,9 +12,9 @@ tailnet. The model's part is small: add notes the numbers do not show, keep
 the trips current, and take the operator's answer on the stand-up.
 
 The brief moves no task. Its moves are proposals; `/planner:triage`, the
-operator or [Respond](#respond) applies them.
+operator or [Respond](SKILL.md#respond) applies them.
 
-With the argument `respond`, do Step 1 and then go to [Respond](#respond).
+With the argument `respond`, do Step 1 and then go to [Respond](SKILL.md#respond).
 Steps 2 to 5 are for the brief itself.
 
 ## Step 1: Hand the Run to the Commander
@@ -74,7 +74,7 @@ The script does these in order:
    M 3, L 5, XL 8). The priority is the task database's own, which comes
    from the same value and effort matrix.
 4. **Judge the load.** When a client in `day.json` has `weeklyHours`, the
-   load is judged in hours, as [Weekly Hours](#weekly-hours) describes.
+   load is judged in hours, as [Weekly Hours](SKILL.md#weekly-hours) describes.
    Otherwise it is planned effort against the median effort closed on past
    days of the same weekday, scaled by today's meeting hours. With fewer
    than three past days of that weekday it uses all days, and with fewer
@@ -210,7 +210,8 @@ The script does this, in order:
 
 1. **Check for an earlier run.** It stores `respond.lastRun` in the day's
    file. When that is later than `brief.generatedAt`, it skips to the last
-   part and `ranBefore` holds the time.
+   part and `ranBefore` holds the time. It only tries again what it could
+   not close. A new brief starts over.
 2. **Close what the evidence answers**, each with a `Decision:` note on the
    task. There are three cases. A `Decision:` note was logged since the ask
    began and does not put it off. Every pull request the ask links or names

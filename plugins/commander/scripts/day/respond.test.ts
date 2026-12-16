@@ -19,6 +19,7 @@ import {
   NOTE_MAX,
   type OpenAsk,
   openAsk,
+  putOffNote,
   ranSince,
   rollCallText,
   split,
@@ -179,10 +180,33 @@ describe("asks the evidence answers", () => {
       entry("Decision: use the west region", "2026-03-01T09:00:00Z"),
       entry("Decision: moved to Thursday", "2026-03-11T09:00:00Z"),
       entry("Decision: wait for the audit", "2026-03-11T09:00:00Z"),
+      entry("Decision: move it to 16 Mar", "2026-03-11T09:00:00Z"),
+      entry(
+        putOffNote("2026-03-12", "the west region"),
+        "2026-03-11T09:00:00Z",
+      ),
     ])
       expect(
         answered([ask("a", "Which region?", { log })], "Sam", nothing),
       ).toEqual([]);
+  });
+
+  it("takes a choice to keep or move something as an answer", () => {
+    for (const note of [
+      "Decision: keep the west region",
+      "Decision: move the data to the west region",
+    ])
+      expect(
+        answered(
+          [
+            ask("a", "Which region?", {
+              log: [{ note, at: "2026-03-11T09:00:00Z" }],
+            }),
+          ],
+          "Sam",
+          nothing,
+        ),
+      ).toHaveLength(1);
   });
 
   it("drops a later copy of the same text and names its agent on the first", () => {
@@ -215,10 +239,30 @@ describe("asks the evidence answers", () => {
     expect(answered([first, copy(`${text} today`)], "Sam", nothing)).toEqual([
       expect.objectContaining({ id: "b", action: "dropped" }),
     ]);
-    // One word that differs makes another ask.
+    // One word that differs makes another ask, and so does a word that turns it round.
+    for (const other of [
+      text.replace("read", "write"),
+      text.replace("Grant", "Do not grant"),
+      `Never ${text}`,
+      `${text} 2027`,
+    ])
+      expect(answered([first, copy(other)], "Sam", nothing)).toEqual([]);
+  });
+
+  it("keeps asks apart by their amounts and by the order of their words", () => {
+    const pair = (a: string, b: string) =>
+      answered(
+        [ask("a", a), ask("b", b, { createdAt: "2026-03-11T09:00:00Z" })],
+        "Sam",
+        nothing,
+      );
+    expect(pair("Approve payment of $500", "Approve payment of €500")).toEqual(
+      [],
+    );
+    expect(pair("Move west to east", "Move east to west")).toEqual([]);
     expect(
-      answered([first, copy(text.replace("read", "write"))], "Sam", nothing),
-    ).toEqual([]);
+      pair("Approve payment of $500", "approve payment of $500."),
+    ).toHaveLength(1);
   });
 
   it("never drops alike words, another client's ask or a task in progress", () => {
@@ -436,6 +480,7 @@ let argv = process.argv.slice(2).filter((a) => a !== "--json");
 if (argv[0] === "--by") argv = argv.slice(2);
 const [command, ...rest] = argv;
 const value = (name) => { const i = rest.indexOf(name); return i < 0 ? undefined : rest[i + 1]; };
+if (process.env.STUB_FAIL && command !== "show" && rest.includes(process.env.STUB_FAIL)) process.exit(1);
 const save = () => { writeFileSync(file, JSON.stringify(all)); appendFileSync(file + ".log", argv.join(" ") + "\\n"); };
 const note = (task, text) => { if (text) (task.log ??= []).push({ note: text, by: "x", at: new Date().toISOString() }); };
 let out = {};
@@ -517,7 +562,7 @@ function setUp(tasks: Full[], config: object = {}) {
       },
     }),
   );
-  const run = (...args: string[]) => {
+  const start = (env: Record<string, string>, args: string[]) => {
     const done = Bun.spawnSync(
       [
         process.execPath,
@@ -537,6 +582,7 @@ function setUp(tasks: Full[], config: object = {}) {
           COMMANDER_ROSTER: join(root, "no-roster.json"),
           STUB_TASKS: store,
           TASKS_BIN: stub,
+          ...env,
         },
       },
     );
@@ -546,6 +592,9 @@ function setUp(tasks: Full[], config: object = {}) {
       out: done.exitCode === 0 ? JSON.parse(done.stdout.toString()) : null,
     };
   };
+  const run = Object.assign((...args: string[]) => start({}, args), {
+    with: (env: Record<string, string>) => start(env, []),
+  });
   const read = () => JSON.parse(readFileSync(store, "utf8")) as Full[];
   return {
     run,
@@ -602,6 +651,27 @@ describe("the script", () => {
     expect(second.out.closed).toEqual([]);
     expect(second.out.rollCall).toEqual([]);
     expect(second.out.questions.flat()).toHaveLength(1);
+  });
+
+  it("tries a close that failed again, and calls the roll once", () => {
+    const { run, task, day } = setUp(morning());
+    const first = run.with({ STUB_FAIL: "c" });
+    expect(first.out.closed.map((c: { id: string }) => c.id)).toEqual(["b"]);
+    expect(first.out.warnings[0]).toContain("Task c could not be closed");
+    expect(day().respond.failed).toEqual(["c"]);
+    const second = run();
+    expect(second.out.closed.map((c: { id: string }) => c.id)).toEqual(["c"]);
+    expect(second.out.rollCall).toEqual([]);
+    expect(task("c").state).toBe("done");
+    expect(day().respond.failed).toBeUndefined();
+  });
+
+  it("keeps a copy open when its agent could not be noted on the first", () => {
+    const { run, task } = setUp(morning());
+    run.with({ STUB_FAIL: "a" });
+    expect(task("b").state).toBe("todo");
+    expect(run().out.closed.map((c: { id: string }) => c.id)).toEqual(["b"]);
+    expect(task("b").state).toBe("dropped");
   });
 
   it("changes nothing on a dry run", () => {

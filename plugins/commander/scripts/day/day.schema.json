@@ -36,12 +36,19 @@
       "properties": {
         "lastRun": {
           "type": "string"
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tasks that the evidence answered and that could not be closed. The next run tries them again."
         }
       },
       "required": [
         "lastRun"
       ],
-      "description": "When /commander:brief respond last went through the asks, as \"YYYY-MM-DD HH:MM UTC\"."
+      "description": "When /commander:brief respond last went through the asks, as \"YYYY-MM-DD HH:MM UTC\". A new brief removes it."
     },
     "links": {
       "type": "object",

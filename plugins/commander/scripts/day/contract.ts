@@ -139,8 +139,12 @@ export interface DayFile {
   brief?: BriefData;
   wrap?: WrapData;
   standup?: Standup;
-  /** When /commander:brief respond last went through the asks, as "YYYY-MM-DD HH:MM UTC". */
-  respond?: { lastRun: string };
+  /** When /commander:brief respond last went through the asks, as "YYYY-MM-DD HH:MM UTC". A new brief removes it. */
+  respond?: {
+    lastRun: string;
+    /** Tasks that the evidence answered and that could not be closed. The next run tries them again. */
+    failed?: string[];
+  };
   /** Private. The share link of each page, by page name. The pages show the money. */
   links?: Record<string, string>;
 }

@@ -15,7 +15,7 @@
  * agent that raised an open ask one message without waiting for the reply,
  * reads the asks again, renders the page and stores respond.lastRun in the
  * day's file. When it has run since the brief did, it only reads the asks
- * again and renders.
+ * again and renders, and tries once more what it could not close.
  *
  * `close` writes one answer. A to-do is done, and work that waited goes on
  * with its block taken off, unless --as says otherwise. --to puts the ask
@@ -65,6 +65,7 @@ import {
   decisionNote,
   isOpenAsk,
   openAsk,
+  putOffNote,
   ranSince,
   rollCallText,
   split,
@@ -189,19 +190,24 @@ export function respond(
   let open = readOpen(operator, date, skipped, warnings);
   const openAtStart = open.length;
   let closed: Closed[] = [];
-  if (!again) {
+  const before = new Set(day.respond?.failed ?? []);
+  const failed: string[] = [];
+  if (!again || before.size) {
     const { open: mine = [], asked = [], merged = [] } = brief.prs ?? {};
     const repos = [...mine, ...asked, ...merged].map((pr) => pr.repo);
     const landed = landedReader(warnings);
     for (const item of answered(open, operator, landed, repos)) {
+      if (again && !before.has(item.id)) continue;
       try {
         if (!options.dryRun) {
-          write(item.id, item.action, item.note, config.by);
+          // First the names, so a copy is never dropped with its agent forgotten.
           for (const note of item.keep?.notes ?? [])
             database.log(item.keep!.id, note, config.by);
+          write(item.id, item.action, item.note, config.by);
         }
         closed = [...closed, item];
       } catch (error) {
+        failed.push(item.id);
         warnings.push(
           `Task ${item.id} could not be closed: ${(error as Error).message}`,
         );
@@ -261,7 +267,10 @@ export function respond(
   }
 
   if (!options.dryRun)
-    writeDay({ ...readDay(date), respond: { lastRun: stamp() } });
+    writeDay({
+      ...readDay(date),
+      respond: { lastRun: stamp(), ...(failed.length ? { failed } : {}) },
+    });
   return {
     date,
     dryRun: options.dryRun,
@@ -331,12 +340,16 @@ export function close(
       return { id, result: "not waiting" };
     if (name && !raisedBy(task).some((by) => by.trim().toLowerCase() === name))
       return { id, result: `refused: ${input.from} did not raise it` };
-    const note = decisionNote(input.decision, input.from);
     if (input.to) {
       move(id, input.to, config.by);
-      database.log(id, note, config.by);
+      database.log(
+        id,
+        putOffNote(input.to, input.decision, input.from),
+        config.by,
+      );
       return { id, result: `moved to ${input.to}` };
     }
+    const note = decisionNote(input.decision, input.from);
     const action = input.as ?? closingOf(task, operator);
     write(id, action, note, config.by);
     return { id, result: action };

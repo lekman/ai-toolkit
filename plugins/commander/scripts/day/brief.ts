@@ -385,7 +385,11 @@ export function brief(
   // Notes the model wrote earlier today stay when the brief runs again.
   if (day.brief?.notes.length)
     data.notes.push(...day.brief.notes.filter((n) => !data.notes.includes(n)));
-  writeDay({ ...day, date, brief: data, standup }, options.root);
+  // The asks are gone through once for each brief, so a new one starts with no run.
+  writeDay(
+    { ...day, date, brief: data, standup, respond: undefined },
+    options.root,
+  );
   return { data, standup };
 }
 

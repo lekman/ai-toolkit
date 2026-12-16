@@ -35,9 +35,13 @@ export interface Full {
   blockedOn?: { since?: string; waitingFor?: string } | null;
   createdAt?: string;
   scheduledFor?: string | null;
+  due?: string | null;
+  claimedBy?: string | null;
+  /** Linked pull requests, as "owner/repo#12". */
+  pullRequests?: string[] | null;
   history?: { by?: string; at?: string }[];
   /** Notes on the task, oldest first. */
-  log?: { by?: string; note?: string }[];
+  log?: { by?: string; note?: string; at?: string }[];
 }
 
 const IN_FULL = / In full: ([\s\S]+)$/;
@@ -57,6 +61,12 @@ export function raisedBy(task: Full): string[] {
 
 const sameName = (a: string | undefined | null, b: string) =>
   (a ?? "").trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Whether a task is a to-do that a session's reply left for the operator, and not work that waits on them. */
+export const isToDo = (task: Pick<Full, "summary">, operator: string) =>
+  (task.summary ?? "")
+    .toLowerCase()
+    .startsWith(`a to-do for ${operator.trim().toLowerCase()},`);
 
 /** A full task as a waiting item, or null when it does not wait on the operator. */
 export function asWaiting(task: Full, operator: string): Waiting | null {
@@ -218,18 +228,13 @@ export function readTracked(
     for (const item of found.items)
       if (item.blocked) read(item.id, () => false);
   }
-  const toDo = `a to-do for ${operator.trim().toLowerCase()},`;
   try {
     for (const task of db.active?.(day) ?? []) {
       if (order.has(task.id)) continue;
       const decided = task.notes.some(isDecision);
       if (!decided && task.state !== "done" && task.state !== "dropped")
         continue;
-      read(
-        task.id,
-        (full) =>
-          decided || (full.summary ?? "").toLowerCase().startsWith(toDo),
-      );
+      read(task.id, (full) => decided || isToDo(full, operator));
     }
   } catch (error) {
     warnings.push(

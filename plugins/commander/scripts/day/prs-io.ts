@@ -61,6 +61,79 @@ export function logins(ghEvents: unknown): string[] {
     .filter((l): l is string => typeof l === "string" && LOGIN.test(l));
 }
 
+/**
+ * The GitHub accounts to read with: those the gh-events config names, or the
+ * one `gh` is logged in to. Each has its own token, which stays in this
+ * process.
+ */
+function accountsOf(
+  run: Gh,
+  ghEvents: unknown,
+  warnings: string[],
+): { token?: string; login?: string }[] {
+  const accounts: { token?: string; login?: string }[] = [];
+  for (const login of logins(ghEvents)) {
+    const token = run(["auth", "token", "--user", login])?.trim();
+    if (token) accounts.push({ token, login });
+    else warnings.push("gh has no login for one of the accounts in gh-events.");
+  }
+  return accounts.length ? accounts : [{}];
+}
+
+/** When a pull request was merged or an issue was closed, or null while it is open or cannot be read. */
+export type Landed = { kind: "pull request" | "issue"; at: string } | null;
+
+/**
+ * A reader of whether a pull request or an issue, named as "owner/repo#12",
+ * has landed. Each one is read once. A pull request that was closed without
+ * a merge has not landed.
+ */
+export function landedReader(
+  warnings: string[],
+  run: Gh = gh,
+  ghEvents: unknown = ghEventsConfig(),
+): (ref: string) => Landed {
+  if (run === gh && (process.env.COMMANDER_PRS === "off" || !onPath("gh")))
+    return () => null;
+  let accounts: ReturnType<typeof accountsOf> | undefined;
+  const read = (ref: string): Landed => {
+    const [, owner, name, number] =
+      /^([\w.-]+)\/([\w.-]+)#(\d+)$/.exec(ref) ?? [];
+    if (!owner || !name || !number) return null;
+    accounts ??= accountsOf(run, ghEvents, warnings);
+    for (const { token } of accounts) {
+      const text = run(
+        ["api", `repos/${owner}/${name}/issues/${number}`],
+        token,
+      );
+      if (!text) continue;
+      try {
+        const found = JSON.parse(text) as {
+          number?: number;
+          closed_at?: string | null;
+          pull_request?: { merged_at?: string | null };
+        };
+        // An account with no access gets an answer with no number in it.
+        if (!found.number) continue;
+        const at = found.pull_request
+          ? found.pull_request.merged_at
+          : found.closed_at;
+        return at
+          ? { kind: found.pull_request ? "pull request" : "issue", at }
+          : null;
+      } catch {
+        continue;
+      }
+    }
+    return null;
+  };
+  const known = new Map<string, Landed>();
+  return (ref) => {
+    if (!known.has(ref)) known.set(ref, read(ref));
+    return known.get(ref)!;
+  };
+}
+
 interface Found {
   number: number;
   title: string;
@@ -181,14 +254,7 @@ export function readPrs(
     return id ? (config.clients[id]?.name ?? id) : owner;
   };
 
-  // Each account is read with its own token, which stays in this process.
-  const accounts: { token?: string; login?: string }[] = [];
-  for (const login of logins(ghEvents)) {
-    const token = run(["auth", "token", "--user", login])?.trim();
-    if (token) accounts.push({ token, login });
-    else warnings.push("gh has no login for one of the accounts in gh-events.");
-  }
-  if (!accounts.length) accounts.push({});
+  const accounts = accountsOf(run, ghEvents, warnings);
 
   const open = new Map<string, Pr>();
   const asked = new Map<string, Asked>();

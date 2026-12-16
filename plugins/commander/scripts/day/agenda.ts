@@ -5,6 +5,8 @@
  */
 import type { ClientRule, Meeting } from "./model.ts";
 
+import { WORK_FROM, WORK_TO } from "./model.ts";
+
 /** The grid runs from 07:00 to 18:00. */
 export const GRID_FROM = 7 * 60;
 export const GRID_TO = 18 * 60;
@@ -124,8 +126,8 @@ export interface Free {
 /** Stretches of `least` minutes or more with no meeting, between two times of the day. */
 export function freeBlocks(
   meetings: readonly Meeting[],
-  from = 8 * 60,
-  to = 17 * 60,
+  from = WORK_FROM,
+  to = WORK_TO,
   least = 60,
 ): Free[] {
   const out: Free[] = [];

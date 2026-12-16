@@ -78,6 +78,15 @@ export function proposedSection(day: DayFile): string {
 export function effortSection(day: DayFile): string {
   const brief = day.brief!;
   const maxEffort = Math.max(1, ...brief.clients.map((c) => c.effort));
+  const weeks = new Map(
+    (brief.load.budget?.clients ?? []).map((c) => [c.clientId, c]),
+  );
+  const weekOf = (c: (typeof brief.clients)[number]) => {
+    const week = weeks.get(c.clientId);
+    return week
+      ? `<br><span class="muted">${week.left} of ${week.weekly} h left this week</span>`
+      : "";
+  };
   return section(
     "decide",
     "Clients",
@@ -86,7 +95,7 @@ export function effortSection(day: DayFile): string {
     brief.clients
       .map(
         (c) =>
-          `<div class="bar"><span>${esc(c.name)}</span><div class="track"><div class="fill" style="width:${Math.round((c.effort / maxEffort) * 100)}%"></div></div><span class="num">${c.effort}${c.hours === null ? "" : ` · ${c.hours} h`}</span></div>`,
+          `<div class="bar"><span>${esc(c.name)}${weekOf(c)}</span><div class="track"><div class="fill" style="width:${Math.round((c.effort / maxEffort) * 100)}%"></div></div><span class="num">${c.effort}${c.hours === null ? "" : ` · ${c.hours} h`}</span></div>`,
       )
       .join("") || `<p class="muted">No client has work today.</p>`,
   );

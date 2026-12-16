@@ -65,6 +65,7 @@ export function briefHeader(day: DayFile): Header {
   const keep = brief.planned.filter((p) => !p.moveTo);
   const moves = brief.planned.filter((p) => p.moveTo);
   const keyDates = brief.planned.filter((p) => p.urgency === "now");
+  const budget = brief.load.budget;
   return {
     title: `Morning brief, ${shortDate(day.date)}`,
     eyebrow: "Morning brief",
@@ -79,14 +80,17 @@ export function briefHeader(day: DayFile): Header {
           v: verdict.word,
           s:
             brief.load.ratio === null
-              ? "no usual day yet"
-              : `${Math.round(brief.load.ratio * 100)}% of a usual day`,
+              ? budget
+                ? "no hours left today"
+                : "no usual day yet"
+              : `${Math.round(brief.load.ratio * 100)}% of ${budget ? "the hours left" : "a usual day"}`,
         },
         {
-          k: "Planned effort",
-          v: String(brief.load.planned),
-          s:
-            brief.load.capacity === null
+          k: budget ? "Planned work" : "Planned effort",
+          v: budget ? `${budget.planned} h` : String(brief.load.planned),
+          s: budget
+            ? `${budget.capacity} h left for today`
+            : brief.load.capacity === null
               ? "capacity unknown"
               : `usual capacity ${brief.load.capacity}`,
         },

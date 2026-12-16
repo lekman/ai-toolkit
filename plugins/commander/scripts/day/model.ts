@@ -30,11 +30,25 @@ export interface Item {
   kind?: "work" | "admin" | "research" | null;
 }
 
+/** A meeting that comes back every week. */
+export interface StandingMeeting {
+  /** What it is, for the person who reads the config. */
+  name?: string;
+  /** The days it is held, 1 for Monday to 7 for Sunday. */
+  weekdays: number[];
+  /** How long it takes on each of those days. */
+  hours: number;
+}
+
 /** One client's place in the day, from the config file and never from code. */
 export interface ClientRule {
   name?: string;
   /** Contracted hours on a working day. Leave out for ad hoc work. */
   hoursPerDay?: number;
+  /** Hours agreed for a full week. One client with this set turns the budget load on: see budget.ts. */
+  weeklyHours?: number;
+  /** Meetings that come back every week and take hours from weeklyHours. */
+  standingMeetings?: StandingMeeting[];
   /** The last day the contracted hours apply, YYYY-MM-DD. */
   until?: string;
   /** Lower comes first when two items score the same. */
@@ -47,6 +61,8 @@ export interface DayConfig {
   timezone: string;
   workdayHours: number;
   clients: Record<string, ClientRule>;
+  /** Hours one task of each effort takes, over DEFAULT_EFFORT_HOURS. Only the budget load reads it. */
+  effortHours?: Partial<Record<Effort | "unsized", number>>;
 }
 
 /** One day's totals in the capacity log. */
@@ -59,6 +75,8 @@ export interface CapacityRow {
   effortSum: number;
   hours: number;
   meetingHours: number;
+  /** The part of meetingHours between WORK_FROM and WORK_TO. Rows from before it was kept have none. */
+  workMeetingHours?: number;
   /** True for a row written later by a catch-up wrap. */
   catchUp?: boolean;
 }
@@ -296,6 +314,8 @@ export interface Usual {
   valuePoints: number;
   effortSum: number;
   meetingHours: number;
+  /** Hours of meetings in working hours, which is what load() compares today with. */
+  workMeetingHours?: number;
 }
 
 /** The fewest past days of one weekday that make a usual day. */
@@ -326,6 +346,9 @@ export function usual(rows: readonly CapacityRow[], day: number): Usual | null {
     valuePoints: median(from.rows.map((r) => r.valuePoints)),
     effortSum: median(from.rows.map((r) => r.effortSum)),
     meetingHours: median(from.rows.map((r) => r.meetingHours)),
+    workMeetingHours: median(
+      from.rows.map((r) => r.workMeetingHours ?? r.meetingHours),
+    ),
   };
 }
 
@@ -340,12 +363,53 @@ export interface Load {
   verdict: Verdict;
   /** Effort points planned for the day. */
   planned: number;
-  /** Effort points a usual day of this weekday closes, scaled for meetings. */
+  /** Effort points the day has room for: what a usual day closes, or what the budget's hours hold. */
   capacity: number | null;
   /** planned / capacity. */
   ratio: number | null;
   reason: string;
+  /** The hours behind the numbers, when they come from the clients' weekly hours. */
+  budget?: Budget;
 }
+
+/** One client's week, in hours. */
+export interface ClientBudget {
+  clientId: string;
+  name: string;
+  /** Agreed for this week, less the days off and the days after the contract ends. */
+  weekly: number;
+  /** Logged this week, as the finance pack has it. */
+  logged: number;
+  /** Standing meetings still to come this week, today's included. */
+  meetings: number;
+  /** weekly less logged and meetings, and never below 0. */
+  left: number;
+  /** The share of what is left that falls on today. */
+  today: number;
+  /** Hours of work planned for today. */
+  planned: number;
+}
+
+/** The day against the clients' weekly hours. */
+export interface Budget {
+  clients: ClientBudget[];
+  /** Hours of today left for clients with no weekly hours. */
+  other: number;
+  /** Hours of work planned for today, over every client. */
+  planned: number;
+  /** Hours of work today has room for. */
+  capacity: number;
+}
+
+/** The verdict for a share of capacity. No capacity at all is overloaded. */
+export const verdictOf = (planned: number, ratio: number | null): Verdict =>
+  planned <= 0
+    ? "room"
+    : ratio === null || ratio > OVERLOADED_ABOVE
+      ? "overloaded"
+      : ratio < ROOM_BELOW
+        ? "room"
+        : "full";
 
 /**
  * Whether the day is overloaded. Capacity is the usual effort for the
@@ -368,19 +432,15 @@ export function load(
       reason: "The capacity log is too thin to say what a usual day holds.",
     };
   const freeToday = Math.max(0, workdayHours - meetingHours);
-  const freeUsually = Math.max(1, workdayHours - usualDay.meetingHours);
+  const freeUsually = Math.max(
+    1,
+    workdayHours - (usualDay.workMeetingHours ?? usualDay.meetingHours),
+  );
   const capacity =
     Math.round(usualDay.effortSum * (freeToday / freeUsually) * 10) / 10;
   const ratio =
     capacity > 0 ? Math.round((planned / capacity) * 100) / 100 : null;
-  const verdict: Verdict =
-    planned <= 0
-      ? "room"
-      : ratio === null || ratio > OVERLOADED_ABOVE
-        ? "overloaded"
-        : ratio < ROOM_BELOW
-          ? "room"
-          : "full";
+  const verdict = verdictOf(planned, ratio);
   const basis =
     usualDay.basis === "weekday"
       ? `${usualDay.days} past days of this weekday`
@@ -413,6 +473,24 @@ export interface Planned extends Scored {
   why: string;
 }
 
+/** How plan() measures what fits. Without one, effort points fill one day. */
+export interface Fit {
+  /** What an item takes, in the unit of `room`. */
+  size: (item: Scored) => number;
+  /** The part of the day an item fills, as a key of `room`. */
+  part: (item: Scored) => string;
+  /** What each part has room for. A part with no entry has none. */
+  room: Readonly<Record<string, number>>;
+  /** Why an item that does not fit should move. */
+  why: string;
+  /**
+   * Which item stays although it is larger than what is left: the first of
+   * the day, or the first of each part that has any room. Without it, work
+   * larger than one day's share would move on every day.
+   */
+  oversized: "first of day" | "first of part";
+}
+
 /**
  * Keep the day's order until its effort reaches capacity, and move the rest.
  * An item due within two working days stays whatever the load, and its
@@ -420,13 +498,21 @@ export interface Planned extends Scored {
  * item goes to the lightest of the next three working days, counting what
  * is already planned there and what this plan has just put there. A
  * research item is never moved, because only the owner gives research a
- * day. It keeps that day, and its effort counts.
+ * day. It keeps that day, and its effort counts. A `fit` splits the day into
+ * parts, such as one for each client, and each part fills on its own.
  */
 export function plan(
   ordered: readonly Scored[],
   capacity: number | null,
   day: string,
   plannedByDay: Readonly<Record<string, number>> = {},
+  fit: Fit = {
+    size: (item) => item.effortSize,
+    part: () => "",
+    room: { "": capacity ?? 0 },
+    why: "Beyond the day's usual capacity.",
+    oversized: "first of day",
+  },
 ): Planned[] {
   const targets: string[] = [];
   for (let d = nextWorkingDay(day); targets.length < 3; d = nextWorkingDay(d))
@@ -435,10 +521,18 @@ export function plan(
   for (const t of targets) later[t] = plannedByDay[t] ?? 0;
   // What is due, and research, stay whatever the load, so their effort is
   // taken first.
-  let used = ordered
-    .filter((item) => item.urgency === "now" || item.kind === "research")
-    .reduce((sum, item) => sum + effortOn(item, day), 0);
-  let kept = used > 0;
+  const used: Record<string, number> = {};
+  let kept = false;
+  const take = (item: Scored) => {
+    used[fit.part(item)] = (used[fit.part(item)] ?? 0) + fit.size(item);
+    kept = true;
+  };
+  for (const item of ordered)
+    if (
+      (item.urgency === "now" || item.kind === "research") &&
+      effortOn(item, day) > 0
+    )
+      take(item);
   return ordered.map((item, i) => {
     const base = { ...item, position: i + 1 };
     if (capacity === null)
@@ -453,9 +547,13 @@ export function plan(
         why: "Research keeps the day the owner gave it.",
       };
     }
-    if (used + item.effortSize <= capacity || !kept) {
-      used += item.effortSize;
-      kept = true;
+    const part = fit.part(item);
+    const room = fit.room[part] ?? 0;
+    const filled = used[part] ?? 0;
+    const first =
+      fit.oversized === "first of day" ? !kept : filled === 0 && room > 0;
+    if (filled + fit.size(item) <= room || first) {
+      take(item);
       return { ...base, moveTo: null, why: "Fits in the day." };
     }
     const target = targets.reduce((a, b) => (later[b]! < later[a]! ? b : a));
@@ -463,7 +561,7 @@ export function plan(
     return {
       ...base,
       moveTo: target,
-      why: "Beyond the day's usual capacity.",
+      why: fit.why,
     };
   });
 }
@@ -585,22 +683,38 @@ export function parseMeetings(text: string): Meeting[] {
   return out;
 }
 
-/** Hours in meetings, counting overlapping meetings once. */
-export function meetingHours(meetings: readonly Meeting[]): number {
+/** The start and end of working hours, in minutes from midnight. */
+export const WORK_FROM = 8 * 60;
+export const WORK_TO = 17 * 60;
+
+/**
+ * Hours in meetings, counting overlapping meetings once. Only the time
+ * between `from` and `to` counts, in minutes from midnight, so an evening
+ * event takes nothing from working hours when those are given.
+ */
+export function meetingHours(
+  meetings: readonly Meeting[],
+  from = 0,
+  to = 24 * 60,
+): number {
   const spans = meetings
     .filter((m) => m.start && m.end)
     .map((m) => {
       const minutes = (t: string) =>
         Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
-      return [minutes(m.start!), minutes(m.end!)] as [number, number];
+      return [
+        Math.max(from, minutes(m.start!)),
+        Math.min(to, minutes(m.end!)),
+      ] as [number, number];
     })
+    .filter(([start, stop]) => stop > start)
     .sort((a, b) => a[0] - b[0]);
   let total = 0;
   let end = -1;
-  for (const [from, to] of spans) {
-    if (to <= end) continue;
-    total += to - Math.max(from, end);
-    end = to;
+  for (const [start, stop] of spans) {
+    if (stop <= end) continue;
+    total += stop - Math.max(start, end);
+    end = stop;
   }
   return Math.round((total / 60) * 100) / 100;
 }
@@ -709,7 +823,7 @@ export function draftStandup(input: {
     ),
     impediment:
       input.verdict === "overloaded"
-        ? `The day holds more than a usual day; ${moved} items are proposed for later days.`
+        ? `The day holds more than it has room for; ${moved} items are proposed for later days.`
         : input.meetingHours >= 3
           ? `${input.meetingHours} hours of meetings leave short blocks; the first item goes before the first meeting.`
           : "No obstacle is foreseen from the plan or the calendar.",

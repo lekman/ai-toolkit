@@ -15,10 +15,10 @@ import { join } from "node:path";
  *   bun wrap.ts render --date YYYY-MM-DD         render the page again from the day's file
  *
  * A run moves each open item scheduled for the day or earlier to the next
- * working day, unless another session has claimed it. Those are listed as
- * held, and the skill messages their claimers. Research items stay where the
- * owner put them. --dry-run reads everything,
- * prints what it would move and write, and changes nothing: it writes the
+ * working day of its client, unless another session has claimed it. Those are
+ * listed as held, and the skill messages their claimers. Research items stay
+ * where the owner put them. --dry-run reads everything, prints what it would
+ * move and write, and changes nothing: it writes the
  * day's file and page under a temporary folder and prints where.
  *
  * It prints one JSON object: the day, the counts, the page's folder and its
@@ -68,6 +68,7 @@ import {
   weekday,
   WORK_FROM,
   WORK_TO,
+  wrapTarget,
 } from "./model.ts";
 import { readPrs } from "./prs-io.ts";
 import { publishPage } from "./publish.ts";
@@ -161,7 +162,6 @@ export function wrapDay(
       warnings.push(
         "More open items exist than one search returns; some were not looked at.",
       );
-    const to = nextWorkingDay(date);
     const skipped = outOfScope(config);
     for (const item of open.items.filter(rollsForward)) {
       const clientName =
@@ -171,6 +171,7 @@ export function wrapDay(
         skipped.has(clientName.toLowerCase())
       )
         continue;
+      const to = wrapTarget(item, date);
       const base: WrapItem = {
         id: item.id,
         title: item.title,
@@ -187,6 +188,12 @@ export function wrapDay(
         item.claimedBy.toLowerCase() !== config.by.toLowerCase()
       ) {
         held.push({ ...base, claimedBy: item.claimedBy });
+        continue;
+      }
+      if (!to) {
+        warnings.push(
+          `"${item.title}" is due ${item.due}, before the client's next working day, so it was not moved.`,
+        );
         continue;
       }
       if (!options.dryRun) {

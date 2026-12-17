@@ -7,6 +7,7 @@
  */
 import { budgetLoad, hasBudget, loggedThisWeek } from "./budget.ts";
 import {
+  badDaysOff,
   calendarText,
   calendarWarnings,
   type Config,
@@ -74,7 +75,11 @@ export function planDay(
   warnings: string[],
 ): DayPlan {
   // Up to the last day a move could go to as well, to know how full those days are.
-  const ahead = openItems(targetDays(date).at(-1)!);
+  const last = [undefined, ...Object.keys(config.clients)]
+    .map((id) => targetDays(date, id).at(-1)!)
+    .reduce((a, b) => (a > b ? a : b));
+  const ahead = openItems(last);
+  warnings.push(...badDaysOff(config));
   if (ahead.cut)
     warnings.push(
       "More open items exist than one search returns; the order may miss some.",

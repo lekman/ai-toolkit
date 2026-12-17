@@ -2,7 +2,7 @@
  * The rules of /planner:morning, with no file or network access: which tasks
  * the day's plan moves, which it leaves and why, and how a run is logged.
  */
-import { isHeld, type Item, type Planned } from "./model.ts";
+import { isHeld, isOffToday, type Item, type Planned } from "./model.ts";
 
 /** One task to schedule on another day. */
 export interface Move {
@@ -16,7 +16,13 @@ export interface Move {
 
 /** Why a task keeps the day it has. */
 export type Left =
-  "blocked" | "claimed" | "research" | "due" | "in review" | "today";
+  | "blocked"
+  | "claimed"
+  | "research"
+  | "due"
+  | "in review"
+  | "day off"
+  | "today";
 
 /** A task that keeps its day. */
 export interface Kept {
@@ -42,7 +48,8 @@ const leftBecause = (item: Planned): Left | null =>
  * Turn a day's plan into moves. A task that does not fit goes to the day the
  * plan gave it. One that fits and is left from an earlier day comes to today.
  * A task that is blocked, claimed, research or due within two working days
- * keeps the day it has, even a past one.
+ * keeps the day it has, even a past one. So does one that is due before its
+ * client's next working day, when the client has today off.
  */
 export function movesOf(
   planned: readonly Planned[],
@@ -59,6 +66,8 @@ export function movesOf(
     if (left) kept.push({ ...base, scheduledFor: from, left });
     else if (item.moveTo)
       moves.push({ ...base, from, to: item.moveTo, why: item.why });
+    else if (isOffToday(item, date))
+      kept.push({ ...base, scheduledFor: from, left: "day off" });
     else if (from < date)
       moves.push({
         ...base,
@@ -152,6 +161,7 @@ const LEFT: Readonly<Record<Left, string>> = {
   research: "research, on the day the owner gave it",
   due: "due within two working days",
   "in review": "waiting on a review, a merge or a release",
+  "day off": "due before the client's next working day, with today off",
   today: "already on today, and fits",
 };
 

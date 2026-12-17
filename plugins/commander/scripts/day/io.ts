@@ -28,7 +28,7 @@ import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 
 import type { DayFile } from "./contract.ts";
-import type { CapacityRow, DayConfig, Item } from "./model.ts";
+import type { CapacityRow, ClientRule, DayConfig, Item } from "./model.ts";
 import type { Trip } from "./weather.ts";
 
 import { atVersion } from "./contract.ts";
@@ -102,7 +102,15 @@ export function readConfig(path = join(home(), "day.json")): Config {
   const config: Config = existsSync(path)
     ? { ...DEFAULTS, ...JSON.parse(readFileSync(path, "utf8")) }
     : DEFAULTS;
-  setDaysOff(readDaysOff(config.holidaysFile ?? DEFAULT_HOLIDAYS_FILE));
+  setDaysOff(
+    readDaysOff(config.holidaysFile ?? DEFAULT_HOLIDAYS_FILE),
+    Object.fromEntries(
+      Object.entries(config.clients).map(([id, rule]) => [
+        id,
+        expandDays(daysOffOf(rule)),
+      ]),
+    ),
+  );
   return config;
 }
 
@@ -122,6 +130,21 @@ export function readDaysOff(file: string): string[] {
   const list = (raw as { holidays?: unknown } | null)?.holidays;
   return Array.isArray(list) ? expandDays(list) : [];
 }
+
+/** A client's daysOff, or an empty list when it is not a list. */
+const daysOffOf = (rule: ClientRule): readonly unknown[] =>
+  Array.isArray(rule.daysOff) ? rule.daysOff : [];
+
+/** A line for each client whose daysOff has an entry that is no date and no range, because that day would count as a working day. */
+export const badDaysOff = (config: Config): string[] =>
+  Object.entries(config.clients).flatMap(([id, rule]) =>
+    (rule.daysOff !== undefined && !Array.isArray(rule.daysOff)) ||
+    daysOffOf(rule).some((entry) => !expandDays([entry]).length)
+      ? [
+          `${rule.name ?? id} has an entry in daysOff that cannot be read, so it is not a day off. Write "YYYY-MM-DD" or {"from", "until"}.`,
+        ]
+      : [],
+  );
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const isDate = (value: unknown): value is string => {

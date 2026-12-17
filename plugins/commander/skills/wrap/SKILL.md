@@ -210,7 +210,8 @@ Then, for the items the commander may edit:
 
 - **Move what is still open, with the script.** After the completions and
   the claim releases, run the day script. It moves each open item whose
-  `scheduledFor` is today or earlier to `$NEXT`, unless a session other
+  `scheduledFor` is today or earlier to its client's next working day, which
+  is `$NEXT` unless there are days off, unless a session other
   than the commander has claimed it, and leaves unscheduled items and items
   scheduled later where they are. It never moves a research item
   (`kind: "research"`), because only the owner gives research a day. It also appends the day's row to the

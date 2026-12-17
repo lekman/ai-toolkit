@@ -36,8 +36,10 @@ installed or updated. Do not plan the day by hand.
   against the hours in `~/.claude/commander/day.json`. See
   [Weekly Hours](../../../commander/skills/brief/SKILL.md#weekly-hours).
 - **What fits** stays on today, or comes over to today from an earlier day.
-- **What does not fit** goes to the lightest of the next three working days,
-  and never to a day after it is due.
+- **What does not fit** goes to the lightest of its client's next three
+  working days, and never to a day after it is due. A working day is not a
+  shared day off, and not one in the client's `daysOff` in `day.json`.
+- **On a client's day off** all of that client's other work moves on.
 - **What keeps its day**, even a past one, is a task that is blocked, claimed
   by a session, research, due within two working days, or waiting on a review,
   a merge or a release.

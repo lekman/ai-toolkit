@@ -7,3 +7,10 @@ export const rubricText = (): string =>
     join(import.meta.dir, "../../../practices/factory/wbs/shape-rubric.md"),
     "utf8",
   );
+
+/** The grader prompt's text, for the same check on the scoring rules. */
+export const graderPromptText = (): string =>
+  readFileSync(
+    join(import.meta.dir, "../../../practices/factory/wbs/prompts/grader.md"),
+    "utf8",
+  );

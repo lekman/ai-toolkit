@@ -207,6 +207,63 @@ describe("Commands", () => {
       ).toBe(2);
   });
 
+  test("calibration can draw a group the graders failed", async () => {
+    const { files, io } = setup();
+    files.write("wbs/grades.jsonl", Records.write(allScores("F-1", 1)));
+    expect(await Commands.run(["calibration", "--seed", "1"], io)).toBe(0);
+    expect(files.read("wbs/calibration-sheet.md")).toContain("## F-1 ");
+  });
+
+  test("differences lists where the scorers and graders split, and report counts the rulings", async () => {
+    const { err, files, io, out } = setup();
+    files.write("wbs/grades.jsonl", Records.write(allScores("F-1", 2)));
+    const scored = (model: string, score: number) =>
+      `**Scorer model:** ${model}\n\n## F-1 Self-service loan\n\n| B1 | ${score} | "a quote" |\n`;
+    files.write("a.md", scored("model-x", 1));
+    files.write("b.md", scored("model-y", 2));
+    const run = (...args: string[]) => Commands.run(args, io);
+    expect(await run("differences", "--sheets", "a.md")).toBe(2);
+    expect(await run("differences", "--sheets", "a.md,x/a.md")).toBe(2);
+    expect(await run("differences", "--sheets", "a.md,none.md")).toBe(1);
+    err.length = 0;
+    expect(await run("differences", "--sheets", "a.md,b.md")).toBe(0);
+    expect(err).toEqual([]);
+    expect(out.at(-1)).toContain("1 real differences in 1");
+    const path = "wbs/calibration-differences.md";
+    files.write(
+      path,
+      (files.read(path) as string)
+        .replace("operator):** ", "operator):** operator")
+        .replace("**Evidence:** ", "**Evidence:** Is one kiosk enough?"),
+    );
+    // Rulings are not overwritten by a second run.
+    expect(await run("differences", "--sheets", "a.md,b.md")).toBe(1);
+    expect(await run("report", "--sheets", "a.md,b.md")).toBe(0);
+    const report = files.read("wbs/report.md") as string;
+    expect(report).toContain("Scorers: a (model-x), b (model-y).");
+    expect(report).toContain("| B1 | 1 | 0 | 0 | 1 | 0 |");
+    expect(report).toContain("- **F-1 B1**: Is one kiosk enough?");
+    expect(await run("differences", "--sheets", "a.md,b.md", "--force")).toBe(
+      0,
+    );
+  });
+
+  test("differences says when a scorer is unnamed or shares the graders' model", async () => {
+    const { err, files, io } = setup();
+    const grades = allScores("F-1", 2);
+    files.write("wbs/grades.jsonl", Records.write(grades));
+    files.write("a.md", "## F-1 Loan\n\n| B1 | 1 | |\n");
+    files.write(
+      "b.md",
+      `**Scorer model:** ${grades[0]?.model}\n\n## F-1 Loan\n\n| B1 | 1 | |\n`,
+    );
+    expect(
+      await Commands.run(["differences", "--sheets", "a.md,b.md"], io),
+    ).toBe(0);
+    expect(err[0]).toBe("a names no scorer model");
+    expect(err[1]).toContain("which also graded");
+  });
+
   test("drift needs a baseline and reports differences", async () => {
     const tree = lendingTree();
     expect(

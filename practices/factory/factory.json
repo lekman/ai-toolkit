@@ -147,14 +147,14 @@
         {
           "kind": "script",
           "name": "Work breakdown shape gate",
-          "checks": "Twelve scripted checks on a delivery's tree of epics, features, stories and tasks, then a rubric that graders score with a quotation for each score. It writes a shape view and a report with grader gaps, seeded defects caught and agreement with the operator, and reports drift between the approved tree and its issues.",
+          "checks": "Twelve scripted checks on a delivery's tree of epics, features, stories and tasks, then a rubric that graders score with a quotation for each score. It writes a shape view and a report with grader gaps, seeded defects caught, agreement with agents on other models and the differences left for the operator, and reports drift between the approved tree and its issues.",
           "status": "exists",
           "source": "practices/factory/wbs/README.md"
         },
         {
           "kind": "skill",
           "name": "Calibration practice",
-          "checks": "Whether agent graders can be trusted on each rubric question. The operator scores a blind random sample by hand, and the scores are compared with the graders' scores, one question at a time.",
+          "checks": "Whether agent graders can be trusted on each rubric question. Agents on other models score a blind random sample, a referee agent settles the differences the source material can settle, and the operator decides the rest.",
           "status": "exists",
           "source": "practices/factory/calibration.md"
         },

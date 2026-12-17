@@ -1,17 +1,24 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { parse, stringify } from "yaml";
 
-import type { GradedTree, PlantedDefect, SheetOptions } from "../grading";
+import type {
+  GradedTree,
+  PlantedDefect,
+  ScorerSheet,
+  SheetOptions,
+} from "../grading";
 import type { CheckResult, RawDelivery, Tree } from "../tree";
 import type { CommandIo } from "./interfaces";
 
 import { Drift } from "../drift";
 import {
   Calibration,
+  Differences,
   Eligibility,
   PassRules,
   Records,
   Reports,
+  ScorerChecks,
   ShapeView,
   TREE_GROUP,
 } from "../grading";
@@ -23,9 +30,10 @@ export const USAGE = `Usage:
   wbs-gate grades [dir] --from F --round N --grader G --model M [--run T] [--graded-tree F]
   wbs-gate groups [dir]
   wbs-gate view [dir]
-  wbs-gate report [dir] [--seeded-dir D --planted F] [--writer-model M]
+  wbs-gate report [dir] [--seeded-dir D --planted F] [--writer-model M] [--sheets F,F]
   wbs-gate seed [dir] --out D --planted F [--seed N]
   wbs-gate calibration [dir] [--count N] [--seed N] [--force] [--graded-tree F]
+  wbs-gate differences [dir] --sheets F,F [--force]
   wbs-gate drift [dir] --repo owner/name
 
   dir            the folder with tree.yaml and sources.yaml (default wbs)
@@ -42,6 +50,9 @@ export const USAGE = `Usage:
                  given on, or one per range of rounds, such as
                  1-4=a.yaml,5-10=b.yaml; a group that changed since is
                  skipped
+  --sheets       the filled calibration sheets, one per scorer; differences
+                 needs at least two. Without it, report reads
+                 calibration-sheet.md in dir
   --seeded-dir   the seeded copy's folder, with its own grades.jsonl
   --planted      the file that records the planted defects; keep it away
                  from writers and graders
@@ -63,6 +74,7 @@ const VALUE_FLAGS = new Set([
   "run",
   "seed",
   "seeded-dir",
+  "sheets",
   "writer-model",
 ]);
 const BOOLEAN_FLAGS = new Set(["epics-only", "force", "record"]);
@@ -86,6 +98,8 @@ export class Commands {
           return Commands.calibration(p, io);
         case "check":
           return Commands.check(p, io);
+        case "differences":
+          return Commands.differences(p, io);
         case "drift":
           return await Commands.drift(p, io);
         case "grades":
@@ -121,16 +135,14 @@ export class Commands {
     const tree = result.tree;
     const path = join(p.dir, "calibration-sheet.md");
     const existing = io.files.read(path);
-    // An N/A the sheet filled in is not a score; only a number from the operator is.
+    // An N/A the sheet filled in is not a score; only a number from a scorer is.
     // --force replaces the sheet without reading it, so a sheet that does not parse can still be replaced.
     if (
       existing &&
       !p.flags.has("force") &&
       Calibration.parse(existing).some((s) => s.score !== null)
     ) {
-      io.err(
-        `${path} already holds operator scores; pass --force to replace it`,
-      );
+      io.err(`${path} already holds scores; pass --force to replace it`);
       return 1;
     }
     const count = Commands.integer(p, "count", 10, 1);
@@ -138,11 +150,6 @@ export class Commands {
     const grades = Records.current(
       Records.grades(io.files.read(join(p.dir, "grades.jsonl")) ?? ""),
       tree,
-    );
-    const shown = new Set(
-      PassRules.judge(grades)
-        .filter((r) => !r.passed)
-        .map((r) => r.group),
     );
     const gradedPath = Commands.value(p, "graded-tree");
     const allowed = Eligibility.of(groups, {
@@ -156,9 +163,7 @@ export class Commands {
       io.err(
         `not checked for changes: ${allowed.unchecked.join(", ")}; their grades carry no hash, so pass --graded-tree with the trees they were graded on`,
       );
-    const drawable = allowed.groups.filter(
-      (g) => !shown.has(g.parent.id),
-    ).length;
+    const drawable = allowed.groups.length;
     if (drawable < count)
       io.err(
         `only ${drawable} groups can be drawn, fewer than --count ${count}`,
@@ -169,7 +174,6 @@ export class Commands {
       count,
       random: Seeder.random(seed),
       seed,
-      shown,
       sources: result.sources,
       tree,
     });
@@ -212,6 +216,41 @@ export class Commands {
     for (const f of result.failures) io.err(Checks.format(f));
     io.err("The tree fails Part A; run `wbs-gate check` and fix it first");
     return 1;
+  }
+
+  private static differences(p: Parsed, io: CommandIo): number {
+    const sheets = Commands.sheets(p, io);
+    if (sheets.length < 2)
+      throw new UsageError("differences needs --sheets with two or more files");
+    const tree = Commands.checked(p.dir, io);
+    if (!tree) return 1;
+    const path = join(p.dir, "calibration-differences.md");
+    const existing = io.files.read(path);
+    if (
+      existing &&
+      !p.flags.has("force") &&
+      Differences.rulings(existing).some((r) => r.ruling !== "open")
+    ) {
+      io.err(`${path} already holds rulings; pass --force to replace it`);
+      return 1;
+    }
+    const grades = Records.current(
+      Records.grades(Commands.readOptional(io, join(p.dir, "grades.jsonl"))),
+      tree,
+    );
+    for (const problem of ScorerChecks.problems(sheets, grades))
+      io.err(problem);
+    const found = Differences.find(sheets, grades);
+    const compared = new Set(
+      sheets.flatMap((s) =>
+        s.scores
+          .filter((x) => x.score !== null)
+          .map((x) => `${x.group} ${x.criterion}`),
+      ),
+    ).size;
+    io.files.write(path, Differences.render(found, compared));
+    io.out(`wrote ${path}: ${found.length} real differences in ${compared}`);
+    return 0;
   }
 
   private static async drift(p: Parsed, io: CommandIo): Promise<number> {
@@ -443,10 +482,18 @@ export class Commands {
     io.files.write(
       path,
       Reports.render({
-        calibration: Calibration.parse(at("calibration-sheet.md")),
+        calibration: p.flags.has("sheets")
+          ? Commands.sheets(p, io)
+          : [
+              Commands.sheet(
+                "calibration-sheet.md",
+                at("calibration-sheet.md"),
+              ),
+            ],
         checks: Records.checks(at("checks.jsonl")),
         decisions: Records.decisions(at("decisions.jsonl")),
         grades: Records.grades(at("grades.jsonl")),
+        rulings: Differences.rulings(at("calibration-differences.md")),
         seeded,
         tree,
         writerModel: Commands.value(p, "writer-model"),
@@ -487,6 +534,35 @@ export class Commands {
 
   private static seed_(p: Parsed, io: CommandIo): number {
     return Commands.integer(p, "seed", io.now().getTime(), 0);
+  }
+
+  /** One filled sheet, named after its file. */
+  private static sheet(path: string, text: string): ScorerSheet {
+    try {
+      return {
+        blank: Calibration.blank(text),
+        model: Calibration.model(text),
+        name: basename(path, ".md"),
+        scores: Calibration.parse(text),
+      };
+    } catch (error) {
+      throw new Error(
+        `${path}: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
+    }
+  }
+
+  private static sheets(p: Parsed, io: CommandIo): ScorerSheet[] {
+    const paths = (Commands.value(p, "sheets") ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (new Set(paths.map((s) => basename(s, ".md"))).size !== paths.length)
+      throw new UsageError("--sheets needs a different file name per scorer");
+    return paths.map((path) =>
+      Commands.sheet(path, Commands.required(io, path)),
+    );
   }
 
   private static value(p: Parsed, name: string): string | undefined {

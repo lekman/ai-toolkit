@@ -48,7 +48,6 @@ export const filterScript = `<script>
 (function(){
   var all=function(q,from){return Array.prototype.slice.call((from||document).querySelectorAll(q))};
   var menus=all('.tools select'),boxes=all('.tools input'),key='commander.brief.filter',last={};
-  if(!menus.length) return;
   try{last=JSON.parse(localStorage.getItem(key))||{}}catch(e){}
   var asked=new URLSearchParams(location.search);
   var client=asked.has('client')?asked.get('client'):String(last.client||'');

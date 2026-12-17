@@ -522,7 +522,9 @@ describe("Calibration.sheet", () => {
     expect(parentOf(Calibration.sheet(group, options()))).toContain(
       "- **Depends on:**\n  - F-1 Self-service loan",
     );
-    expect(Calibration.html(group, options()).split("Children</h3>")[0]).toContain(
+    expect(
+      Calibration.html(group, options()).split("Children</h3>")[0],
+    ).toContain(
       "<p><b>Depends on</b></p><ul><li>F-1 Self-service loan</li></ul>",
     );
     // A parent with no dependencies says so, so the operator does not have to guess.

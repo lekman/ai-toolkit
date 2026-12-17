@@ -26,6 +26,8 @@ export interface Item {
   claimedBy?: string | null;
   blocked?: boolean | null;
   trackerKey?: string | null;
+  /** The day it has to be finished, YYYY-MM-DD. */
+  due?: string | null;
   /** No kind means work. Research keeps the day the owner gave it. */
   kind?: "work" | "admin" | "research" | null;
 }
@@ -455,15 +457,27 @@ export function load(
 }
 
 /**
- * The effort an item puts on a day. Research counts only on the day the
- * owner gave it. Research left open from an earlier day is not rolled
- * forward, so it does not load today.
+ * Whether an item is in someone else's hands: a session has claimed it, or it
+ * is blocked. No plan moves one, and it takes nothing from the day.
+ */
+export const isHeld = (item: Pick<Item, "claimedBy" | "blocked">) =>
+  !!item.claimedBy || !!item.blocked;
+
+/**
+ * The effort an item puts on a day. A held item puts none. Research counts
+ * only on the day the owner gave it. Research left open from an earlier day is
+ * not rolled forward, so it does not load today.
  */
 export const effortOn = (
-  item: Pick<Scored, "effortSize" | "kind" | "scheduledFor">,
+  item: Pick<
+    Scored,
+    "effortSize" | "kind" | "scheduledFor" | "claimedBy" | "blocked"
+  >,
   day: string,
 ) =>
-  item.kind === "research" && item.scheduledFor !== day ? 0 : item.effortSize;
+  isHeld(item) || (item.kind === "research" && item.scheduledFor !== day)
+    ? 0
+    : item.effortSize;
 
 /** An item that the plan keeps today, or moves to another day. */
 export interface Planned extends Scored {
@@ -496,7 +510,8 @@ export interface Fit {
  * An item due within two working days stays whatever the load, and its
  * effort counts before anything else is kept. Each moved
  * item goes to the lightest of the next three working days, counting what
- * is already planned there and what this plan has just put there. A
+ * is already planned there and what this plan has just put there, and never
+ * to a day after it is due. A held item keeps its day. A
  * research item is never moved, because only the owner gives research a
  * day. It keeps that day, and its effort counts. A `fit` splits the day into
  * parts, such as one for each client, and each part fills on its own.
@@ -535,6 +550,14 @@ export function plan(
       take(item);
   return ordered.map((item, i) => {
     const base = { ...item, position: i + 1 };
+    if (isHeld(item))
+      return {
+        ...base,
+        moveTo: null,
+        why: item.claimedBy
+          ? `Claimed by ${item.claimedBy}.`
+          : "Blocked: it waits on someone.",
+      };
     if (capacity === null)
       return { ...base, moveTo: null, why: "No capacity to compare with." };
     if (item.urgency === "now") {
@@ -556,7 +579,12 @@ export function plan(
       take(item);
       return { ...base, moveTo: null, why: "Fits in the day." };
     }
-    const target = targets.reduce((a, b) => (later[b]! < later[a]! ? b : a));
+    const inTime = targets.filter((t) => !item.due || t <= item.due);
+    if (!inTime.length) {
+      take(item);
+      return { ...base, moveTo: null, why: "Due before the next free day." };
+    }
+    const target = inTime.reduce((a, b) => (later[b]! < later[a]! ? b : a));
     later[target] = later[target]! + item.effortSize;
     return {
       ...base,
@@ -792,8 +820,8 @@ export function draftStandup(input: {
   doneIds: ReadonlySet<string>;
   meetingHours: number;
 }): Standup {
-  const keep = input.planned.filter((p) => !p.moveTo);
-  const moved = input.planned.length - keep.length;
+  const keep = input.planned.filter((p) => !p.moveTo && !isHeld(p));
+  const moved = input.planned.filter((p) => p.moveTo).length;
   const first = keep[0];
   const best = [...input.yesterdayDone].sort((a, b) => b.value - a.value)[0];
   const virtue: Virtue =

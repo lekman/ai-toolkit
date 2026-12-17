@@ -84,18 +84,15 @@ first, retrieval and calendars as supplements only.
   other skill reads item order as the operator's priority signal, and this one
   changes it.
 - `/planner:morning`: the unattended counterpart to triage, built for a
-  scheduled routine. It rolls the board to today, then places each client's
-  open items across the week against the hours in `capacity`
-  (`~/.claude/obsidian.json`), using `⏱` estimates where items carry them.
-  Unscheduled only receives overflow, and is never pulled from. It
-  only moves items, and `scripts/check-moves.ts` proves that against a
-  snapshot before the run ends; a failed check restores the snapshot. Its
-  ranking (dates, then unblocking, then `🔴`/`🟡`) decides only which items
-  move when a day overflows. It never reorders the items that stay. Every move
-  goes to `Planner/Log — <date>.md` in the vault. Before it takes the
-  snapshot it runs `scripts/repair-markdown.ts`, which escapes a bare
-  `<name>` and a lone `*` inside a word so that Obsidian renders the line,
-  and changes no word.
+  scheduled routine. It plans the day in the task database with the rules of
+  the commander plugin's morning brief, and needs that plugin (0.35.0 or
+  later). What fits each client's hours in `~/.claude/commander/day.json`
+  comes over to today, and the rest goes to one of the next three working
+  days. It changes only the day of a task. A task that is blocked, claimed,
+  research or due within two working days keeps its day. After the moves it
+  checks that nothing else changed. Every move goes to
+  `Planner/Log — <date>.md` in the vault. `--dry-run` lists the moves and
+  changes nothing.
 - `/planner:plan`: create or update the current repo's master-plan note in
   the Obsidian vault. State (backlog tables, status balls) lives only in the
   vault; repos keep detail pages. Client and tracker (Jira / GitHub / Monday /

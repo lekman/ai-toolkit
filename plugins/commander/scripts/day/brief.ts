@@ -37,26 +37,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { calendarColours } from "./agenda.ts";
-import { budgetLoad, hasBudget, loggedThisWeek } from "./budget.ts";
 import {
   type BriefData,
-  calendarText,
-  calendarWarnings,
   checkedDay,
   type Config,
   cutShort,
   doneIn,
   flag,
   look,
-  openItems,
-  outOfScope,
-  readAdminPack,
   readCapacity,
   readConfig,
   readDay,
   report,
   show,
-  withWorkMeetings,
   writeDay,
   writePage,
 } from "./io.ts";
@@ -65,26 +58,15 @@ import {
   clientLoad,
   daysOffLine,
   draftStandup,
-  effortOn,
-  effortPoints,
   isDayOff,
-  isWorkingDay,
-  load,
-  meetingHours,
   nextWorkingDay,
-  order,
-  parseMeetings,
-  plan,
   shortDate,
   today,
-  usual,
   valuePoints,
   type Virtue,
-  weekday,
-  WORK_FROM,
-  WORK_TO,
   workingDaysBetween,
 } from "./model.ts";
+import { planDay } from "./plan-day.ts";
 import { readPrs } from "./prs-io.ts";
 import { publishPage } from "./publish.ts";
 import { renderBrief } from "./render.ts";
@@ -97,8 +79,6 @@ import {
 import { travel } from "./weather.ts";
 import { wrapDay } from "./wrap.ts";
 
-/** States that are work to do. The rest wait on a review, a merge or a release. */
-const TO_DO = new Set(["todo", "doing"]);
 /** The most past days one brief closes with catch-up wraps. */
 const MAX_CATCH_UP = 10;
 
@@ -161,13 +141,6 @@ export function waitingOf(
   };
 }
 
-/** The working day before a day. */
-function previousWorkingDay(date: string): string {
-  let d = addDays(date, -1);
-  while (!isWorkingDay(d)) d = addDays(d, -1);
-  return d;
-}
-
 /** Collect a day, order and plan its work, draft the stand-up and write the day's file. */
 export function brief(
   date: string,
@@ -207,100 +180,15 @@ export function brief(
     if (caughtUp.length) rows = readCapacity();
   }
 
-  // A week ahead as well, to know how full the days are that a move could go to.
-  const ahead = openItems(addDays(date, 7));
-  if (ahead.cut)
-    warnings.push(
-      "More open items exist than one search returns; the order may miss some.",
-    );
-  const skipped = outOfScope(config);
-  const inScope = (i: { clientId: string }) =>
-    !skipped.has(i.clientId.toLowerCase()) &&
-    !skipped.has((config.clients[i.clientId]?.name ?? "").toLowerCase());
-  ahead.items = ahead.items.filter(inScope);
-  const work = ahead.items.filter((i) => TO_DO.has(i.state));
-  const todays = work.filter((i) => i.scheduledFor && i.scheduledFor <= date);
-  const waiting = ahead.items.filter(
-    (i) => !TO_DO.has(i.state) && i.scheduledFor && i.scheduledFor <= date,
-  ).length;
-  if (waiting)
-    warnings.push(
-      `${waiting} items scheduled up to today wait on a review, a merge or a release, and are left out of the order.`,
-    );
-  const plannedByDay: Record<string, number> = {};
-  for (const item of work)
-    if (item.scheduledFor && item.scheduledFor > date)
-      plannedByDay[item.scheduledFor] =
-        (plannedByDay[item.scheduledFor] ?? 0) + effortPoints(item);
-
-  const calendar = calendarText(date);
-  if (calendar === null)
-    warnings.push(
-      "The calendars could not be read, so meetings count as 0 hours.",
-    );
-  warnings.push(...calendarWarnings(calendar));
-  const meetings = parseMeetings(calendar ?? "");
-  const hours = meetingHours(meetings);
-  // An evening event takes nothing from the working day.
-  const workHours = meetingHours(meetings, WORK_FROM, WORK_TO);
-
-  // A day off gets no plan: nothing ordered, kept or moved.
-  const dayOff = isDayOff(date);
-  const ordered = dayOff ? [] : order(todays, config);
-  const usualDay = usual(
-    withWorkMeetings(rows.filter((r) => r.date < date)),
-    weekday(date),
-  );
-  // Yesterday is the working day before, and its promise is judged on everything done since.
-  const before = previousWorkingDay(date);
-  const pack = readAdminPack(config, date) ?? readAdminPack(config, before);
-
-  let budget: ReturnType<typeof budgetLoad> | undefined;
-  if (hasBudget(config) && !dayOff) {
-    const logged = loggedThisWeek(pack, config, date);
-    if (!logged)
-      warnings.push(
-        "The finance pack gives no hours per client for this week, so the load counts none as logged.",
-      );
-    if (logged?.unknown.length)
-      warnings.push(
-        `Hours are logged this week for clients that day.json does not name, and are left out of the load: ${logged.unknown.join(", ")}.`,
-      );
-    budget = budgetLoad({
-      ordered,
-      config,
-      date,
-      meetingHours: workHours,
-      logged: logged?.byClient ?? {},
-    });
-  }
-  const dayLoad: ReturnType<typeof load> = dayOff
-    ? {
-        verdict: "room",
-        planned: 0,
-        capacity: null,
-        ratio: null,
-        reason: "No plan on a day off.",
-      }
-    : (budget?.load ??
-      load(
-        ordered.reduce((sum, i) => sum + effortOn(i, date), 0),
-        usualDay,
-        workHours,
-        config.workdayHours,
-      ));
-  const planned = plan(
-    ordered,
-    dayLoad.capacity,
-    date,
-    plannedByDay,
-    budget?.fit,
-  );
-  const unsized = ordered.filter((i) => !i.sized).length;
-  if (unsized)
-    warnings.push(
-      `${unsized} items have no value or effort set; each counts as a medium effort.`,
-    );
+  const {
+    load: dayLoad,
+    planned,
+    usualDay,
+    meetings,
+    meetingHours: hours,
+    pack,
+    before,
+  } = planDay(date, config, rows, warnings);
 
   const yesterday = readDay(before);
   let since: ReturnType<typeof doneIn> = [];

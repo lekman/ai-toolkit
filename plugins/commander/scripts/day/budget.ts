@@ -23,8 +23,7 @@ import {
 } from "./model.ts";
 
 /**
- * Hours one task of each effort takes, the same as planner's morning plan
- * counts. A task with no effort counts as a medium one.
+ * Hours one task of each effort takes. A task with no effort counts as a medium one.
  */
 export const DEFAULT_EFFORT_HOURS: Readonly<
   Record<Effort | "unsized", number>

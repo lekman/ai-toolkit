@@ -13,7 +13,8 @@
  * claimed, research or due within two working days keeps the day it has.
  *
  * Every run is added to `Planner/Log — <date>.md` in the vault, with each
- * move and its reason. Without a vault it moves nothing. On a day that is
+ * move and its reason, as it is made. Without a vault, or with one that takes
+ * no file, it moves nothing. On a day that is
  * not a working day there is nothing to plan, so it moves and logs nothing.
  *
  * --dry-run reads everything, changes nothing and writes the log to a
@@ -42,21 +43,29 @@ import {
   DEFAULT_HOLIDAYS_FILE,
   flag,
   move,
-  openItems,
   readCapacity,
   readConfig,
   tasks,
 } from "./io.ts";
-import { isWorkingDay, longDate, nextWorkingDay, today } from "./model.ts";
 import {
-  checkMoves,
+  isWorkingDay,
+  type Item,
+  longDate,
+  nextWorkingDay,
+  today,
+} from "./model.ts";
+import {
+  changedField,
+  checkMove,
   logHeader,
   type Move,
   movedOften,
+  moveLine,
   movesOf,
-  runSection,
+  runEnd,
+  runStart,
 } from "./morning-rules.ts";
-import { planDay, TO_DO } from "./plan-day.ts";
+import { planDay } from "./plan-day.ts";
 
 /** The name the moves are made under, so a task's history tells them from the commander's own. */
 const BY = "morning-plan";
@@ -91,32 +100,33 @@ function earlierLogs(folder: string | null, date: string): string[] {
     .map((name) => readFileSync(join(folder, name), "utf8"));
 }
 
-/** Add a run to the day's log, and give the log's path. */
-function addToLog(folder: string, date: string, section: string): string {
+/** Make the day's log when there is none, and give what adds to it. Throws when the folder takes no file. */
+function openLog(folder: string, date: string) {
   mkdirSync(folder, { recursive: true });
   const path = join(folder, logName(date));
-  if (!existsSync(path)) writeFileSync(path, logHeader(date, longDate(date)));
-  appendFileSync(path, `\n${section}`);
-  return path;
+  try {
+    writeFileSync(path, logHeader(date, longDate(date)), { flag: "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  return { path, add: (text: string) => appendFileSync(path, text) };
 }
 
-/** What a task looks like just before it is moved. */
-interface Now {
-  state: string;
-  scheduledFor?: string | null;
-  blocked?: boolean | null;
-  claimedBy?: string | null;
+/** A task as `tasks show` gives it. */
+interface Now extends Partial<Item> {
   claim?: { by?: string } | null;
 }
 
-/** Why a task must not be moved any more, or null. A session may have taken it since the plan was made. */
-function changed(item: Move): string | null {
-  const now = tasks<Now>(["show", item.id]);
-  if (!TO_DO.has(now.state)) return `it is ${now.state} now`;
+const read = (id: string) => tasks<Now>(["show", id]);
+
+/** Why a task must not be moved any more, or null. A session may have changed it since the plan was made. */
+function changed(item: Move, was: Item): string | null {
+  const now = read(item.id);
   if (now.claimedBy || now.claim?.by) return "a session has claimed it";
   if (now.blocked) return "it is blocked now";
   if (now.scheduledFor !== item.from) return "it has another day now";
-  return null;
+  const field = changedField(was, now);
+  return field ? `it has another ${field} now` : null;
 }
 
 /** Plan the day and carry the plan out. */
@@ -154,60 +164,79 @@ export function morning(
   );
   const { moves: wanted, kept } = movesOf(planned, inReview, date);
 
-  const moves: Move[] = [];
-  const notMoved: (Move & { reason: string })[] = [];
-  let refused = 0;
-  for (const item of wanted) {
-    if (dryRun) {
-      moves.push(item);
-      continue;
-    }
-    try {
-      const reason = changed(item);
-      if (reason) {
-        notMoved.push({ ...item, reason });
-        continue;
-      }
-      move(item.id, item.to, BY);
-      moves.push(item);
-    } catch (error) {
-      refused += 1;
-      notMoved.push({ ...item, reason: (error as Error).message });
-    }
-  }
-
-  let check: string[] = [];
-  if (!dryRun && moves.length) {
-    const last = moves.map((m) => m.to).reduce((a, b) => (a > b ? a : b));
-    try {
-      check = checkMoves(moves, planned, openItems(last).items);
-    } catch (error) {
-      check = [`The moves could not be checked: ${(error as Error).message}`];
-    }
-  }
-  const failed = check.length > 0 || (refused > 0 && !moves.length);
-
+  const was = new Map(planned.map((item) => [item.id, item]));
   const nameOf = (id: string) => config.clients[id]?.name ?? id;
-  const often = movedOften(moves, earlierLogs(vault, date));
-  const log = addToLog(
+
+  // The log is opened and the earlier ones are read first, so no task moves when that fails.
+  const earlier = earlierLogs(vault, date);
+  const log = openLog(
     dryRun ? mkdtempSync(join(tmpdir(), "morning-plan-")) : vault!,
     date,
-    runSection(
-      {
-        at: `${new Date().toISOString().slice(11, 16)} UTC`,
-        dryRun,
-        failed,
-        load: load.reason,
-        moves,
-        notMoved,
-        kept,
-        often,
-        check,
-        warnings,
-      },
-      nameOf,
-    ),
   );
+  log.add(
+    runStart({
+      at: `${new Date().toISOString().slice(11, 16)} UTC`,
+      dryRun,
+      load: load.reason,
+    }),
+  );
+
+  const moves: Move[] = [];
+  const notMoved: (Move & { reason: string })[] = [];
+  const check: string[] = [];
+  let refused = 0;
+  for (const item of wanted) {
+    if (!dryRun)
+      try {
+        const reason = changed(item, was.get(item.id)!);
+        if (reason) {
+          notMoved.push({ ...item, reason });
+          continue;
+        }
+        move(item.id, item.to, BY);
+      } catch (error) {
+        refused += 1;
+        notMoved.push({ ...item, reason: (error as Error).message });
+        continue;
+      }
+    moves.push(item);
+    try {
+      log.add(moveLine(item, nameOf(item.clientId)));
+    } catch (error) {
+      check.push(
+        `The log could not be written, so the run stopped: ${(error as Error).message}`,
+      );
+      break;
+    }
+    if (dryRun) continue;
+    try {
+      check.push(...checkMove(item, was.get(item.id)!, read(item.id)));
+    } catch (error) {
+      check.push(
+        `Task ${item.id} could not be checked: ${(error as Error).message}`,
+      );
+    }
+  }
+  const often = movedOften(moves, earlier);
+  const failed = () => check.length > 0 || (refused > 0 && !moves.length);
+  try {
+    log.add(
+      runEnd(
+        {
+          moves,
+          notMoved,
+          kept,
+          often,
+          check,
+          warnings,
+          failed: failed(),
+        },
+        nameOf,
+      ),
+    );
+  } catch (error) {
+    check.push(`The log is not complete: ${(error as Error).message}`);
+  }
 
   // What is printed lands in a model's session, so a card-only client's titles stay in the log.
   const ask = askConfig();
@@ -227,7 +256,7 @@ export function morning(
   return {
     date,
     dryRun,
-    status: failed ? ("failed" as const) : ("ok" as const),
+    status: failed() ? ("failed" as const) : ("ok" as const),
     load: { verdict: load.verdict, reason: load.reason },
     moves: moves.map(shown),
     notMoved: notMoved.map(shown),
@@ -235,7 +264,7 @@ export function morning(
     kept: count,
     check,
     warnings,
-    log,
+    log: log.path,
   };
 }
 

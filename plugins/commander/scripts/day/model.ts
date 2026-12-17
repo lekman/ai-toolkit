@@ -229,6 +229,17 @@ export function nextWorkingDay(date: string): string {
   return d;
 }
 
+/** How many working days ahead the plan looks for room. */
+const TARGET_DAYS = 3;
+
+/** The days a task that does not fit can go to, nearest first. */
+export function targetDays(date: string): string[] {
+  const days: string[] = [];
+  while (days.length < TARGET_DAYS)
+    days.push(nextWorkingDay(days.at(-1) ?? date));
+  return days;
+}
+
 /** The working days after `from` up to and including `to`, oldest first. */
 export function workingDaysBetween(from: string, to: string): string[] {
   const out: string[] = [];
@@ -529,9 +540,7 @@ export function plan(
     oversized: "first of day",
   },
 ): Planned[] {
-  const targets: string[] = [];
-  for (let d = nextWorkingDay(day); targets.length < 3; d = nextWorkingDay(d))
-    targets.push(d);
+  const targets = targetDays(day);
   const later: Record<string, number> = {};
   for (const t of targets) later[t] = plannedByDay[t] ?? 0;
   // What is due, and research, stay whatever the load, so their effort is

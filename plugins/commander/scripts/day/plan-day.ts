@@ -32,6 +32,7 @@ import {
   parseMeetings,
   plan,
   type Planned,
+  targetDays,
   usual,
   type Usual,
   weekday,
@@ -72,8 +73,8 @@ export function planDay(
   rows: readonly CapacityRow[],
   warnings: string[],
 ): DayPlan {
-  // A week ahead as well, to know how full the days are that a move could go to.
-  const ahead = openItems(addDays(date, 7));
+  // Up to the last day a move could go to as well, to know how full those days are.
+  const ahead = openItems(targetDays(date).at(-1)!);
   if (ahead.cut)
     warnings.push(
       "More open items exist than one search returns; the order may miss some.",

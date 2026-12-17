@@ -90,33 +90,25 @@ const FIXED = [
   "effort",
 ] as const;
 
-/**
- * What differs after the run from what it should be: a moved task on another
- * day than its move says, or with another field changed. A task that is no
- * longer open is named as well. Empty when only days changed.
- */
-export function checkMoves(
-  moved: readonly Move[],
-  before: readonly Item[],
-  after: readonly Item[],
+/** The first field of a task that is no longer what it was when the day was planned, or null. */
+export const changedField = (was: Partial<Item>, now: Partial<Item>) =>
+  FIXED.find((field) => (was[field] ?? null) !== (now[field] ?? null)) ?? null;
+
+/** What is wrong with a task after its move: another day than the move says, or another field changed. */
+export function checkMove(
+  move: Move,
+  was: Partial<Item>,
+  now: Partial<Item>,
 ): string[] {
-  const was = new Map(before.map((item) => [item.id, item]));
-  const is = new Map(after.map((item) => [item.id, item]));
-  return moved.flatMap((move) => {
-    const now = is.get(move.id);
-    if (!now) return [`Task ${move.id} is no longer open.`];
-    const old = was.get(move.id);
-    return [
-      ...(now.scheduledFor === move.to
-        ? []
-        : [
-            `Task ${move.id} is on ${now.scheduledFor ?? "no day"}, not on ${move.to}.`,
-          ]),
-      ...FIXED.filter(
-        (field) => (old?.[field] ?? null) !== (now[field] ?? null),
-      ).map((field) => `Task ${move.id} has another ${field} than before.`),
-    ];
-  });
+  const field = changedField(was, now);
+  return [
+    ...(now.scheduledFor === move.to
+      ? []
+      : [
+          `Task ${move.id} is on ${now.scheduledFor ?? "no day"}, not on ${move.to}.`,
+        ]),
+    ...(field ? [`Task ${move.id} has another ${field} than before.`] : []),
+  ];
 }
 
 /** Moved on this many earlier runs, a task needs a decision more than another day. */
@@ -163,45 +155,38 @@ const LEFT: Readonly<Record<Left, string>> = {
   today: "already on today, and fits",
 };
 
-/** What one run did, for the log. */
-export interface RunLog {
-  /** "04:06 UTC". */
-  at: string;
-  dryRun: boolean;
-  failed: boolean;
-  load: string;
+const section = (title: string, lines: readonly string[]) =>
+  lines.length ? `\n### ${title}\n\n${lines.join("\n")}\n` : "";
+
+/** The start of a run in the day's log, up to the list of moves. It is written before the first move. */
+export const runStart = (run: { at: string; dryRun: boolean; load: string }) =>
+  `\n## ${run.at}${run.dryRun ? " (dry run)" : ""}\n\n${run.load}\n\n### Moves\n\n`;
+
+/** One move as a line of the log. movedIn() reads it back. */
+export const moveLine = (move: Move, client: string) =>
+  `- ${plain(move.title)} | ${plain(client)} | ${move.from} → ${move.to} | ${plain(move.why)} \`${move.id}\`\n`;
+
+/** What one run did, for the end of its log. */
+export interface RunEnd {
   moves: readonly Move[];
-  /** Moves the database refused, or a task that changed meanwhile. */
-  notMoved: readonly { id: string; title: string; reason: string }[];
+  /** Moves the database refused, or tasks that changed meanwhile. */
+  notMoved: readonly { title: string; reason: string }[];
   kept: readonly Kept[];
   often: readonly (Move & { times: number })[];
   check: readonly string[];
   warnings: readonly string[];
+  failed: boolean;
 }
 
-const section = (title: string, lines: readonly string[]) =>
-  lines.length ? `### ${title}\n\n${lines.join("\n")}\n` : "";
-
-/** One run as a section of the day's planner log. */
-export function runSection(
-  run: RunLog,
+/** The rest of a run in the day's log, after the list of moves. */
+export function runEnd(
+  run: RunEnd,
   nameOf: (clientId: string) => string,
 ): string {
-  const { moves, kept } = run;
-  const word = run.dryRun ? " (dry run)" : run.failed ? " (FAILED)" : "";
-  const due = kept.filter((item) => item.left === "due");
+  const { kept, moves } = run;
+  const count = `${moves.length} ${moves.length === 1 ? "move" : "moves"}`;
   return [
-    `## ${run.at}: ${moves.length} ${moves.length === 1 ? "move" : "moves"}${word}\n`,
-    `${run.load}\n`,
-    section(
-      "Moves",
-      moves.length
-        ? moves.map(
-            (m) =>
-              `- ${plain(m.title)} | ${plain(nameOf(m.clientId))} | ${m.from} → ${m.to} | ${plain(m.why)} \`${m.id}\``,
-          )
-        : ["None."],
-    ),
+    moves.length ? "" : "None.\n",
     section(
       "Not moved",
       run.notMoved.map((m) => `- ${plain(m.title)}: ${plain(m.reason)}`),
@@ -215,29 +200,29 @@ export function runSection(
     ),
     section(
       "Due within two working days",
-      due.map(
-        (item) =>
-          `- ${plain(item.title)} | ${plain(nameOf(item.clientId))} | on ${item.scheduledFor}`,
-      ),
+      kept
+        .filter((item) => item.left === "due")
+        .map(
+          (item) =>
+            `- ${plain(item.title)} | ${plain(nameOf(item.clientId))} | on ${item.scheduledFor}`,
+        ),
     ),
     section(
       "Kept on their day",
-      (Object.keys(LEFT) as Left[])
-        .map((left) => [left, kept.filter((i) => i.left === left).length])
-        .filter(([, count]) => count)
-        .map(([left, count]) => `- ${count} ${LEFT[left as Left]}`),
-    ),
-    section(
-      "Check",
-      run.check.map((line) => `- ${line}`),
+      (Object.keys(LEFT) as Left[]).flatMap((left) => {
+        const n = kept.filter((item) => item.left === left).length;
+        return n ? [`- ${n} ${LEFT[left]}`] : [];
+      }),
     ),
     section(
       "Warnings",
       run.warnings.map((line) => `- ${plain(line)}`),
     ),
-  ]
-    .filter(Boolean)
-    .join("\n");
+    section("Result", [
+      run.failed ? `FAILED, ${count}.` : `${count}.`,
+      ...run.check.map((line) => `- ${plain(line)}`),
+    ]),
+  ].join("");
 }
 
 /** The top of a new planner log. */

@@ -44,8 +44,8 @@ installed or updated. Do not plan the day by hand.
 - **A task with no day** stays without one.
 - **Just before each move** it reads the task again, and leaves it when a
   session has claimed or changed it.
-- **After the moves** it checks that each moved task is on its new day and
-  that its title, state, value, effort and due date are as they were.
+- **After each move** it checks that the task is on its new day and that its
+  title, state, kind, value, effort and due date are as they were.
 - **On a weekend or a day off** it moves nothing.
 
 It adds the run to `Planner/Log — <date>.md` in the vault, with every move

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  addDays,
   type DayConfig,
   draftStandup,
   effortOn,
@@ -24,12 +25,15 @@ import {
   today,
 } from "./model.ts";
 import {
-  checkMoves,
+  changedField,
+  checkMove,
   type Move,
   movedIn,
   movedOften,
+  moveLine,
   movesOf,
-  runSection,
+  runEnd,
+  runStart,
 } from "./morning-rules.ts";
 
 // Wednesday 11 March 2026.
@@ -156,37 +160,41 @@ const move = (id: string, rest: Partial<Move> = {}): Move => ({
   ...rest,
 });
 
-describe("the check after a run", () => {
+describe("the check after a move", () => {
   it("accepts another day and nothing else", () => {
-    const before = [item("a")];
+    const before = item("a");
     const after = item("a", { scheduledFor: "2026-03-12" });
-    expect(checkMoves([move("a")], before, [after])).toEqual([]);
-    expect(
-      checkMoves([move("a")], before, [{ ...after, title: "Other" }]),
-    ).toEqual(["Task a has another title than before."]);
-    expect(checkMoves([move("a")], before, before)).toEqual([
+    expect(checkMove(move("a"), before, after)).toEqual([]);
+    expect(checkMove(move("a"), before, { ...after, title: "Other" })).toEqual([
+      "Task a has another title than before.",
+    ]);
+    expect(checkMove(move("a"), before, before)).toEqual([
       `Task a is on ${DAY}, not on 2026-03-12.`,
     ]);
-    expect(checkMoves([move("a")], before, [])).toEqual([
-      "Task a is no longer open.",
-    ]);
+  });
+
+  it("sees a task that became research or got a due date", () => {
+    expect(changedField(item("a"), item("a", { kind: "research" }))).toBe(
+      "kind",
+    );
+    expect(changedField(item("a"), item("a", { due: DAY }))).toBe("due");
+    expect(changedField(item("a", { due: null }), item("a"))).toBeNull();
   });
 });
 
 describe("the log", () => {
-  const log = (moves: Move[], rest = {}) =>
-    runSection(
+  const log = (moves: Move[], rest: object = {}) =>
+    runStart({ at: "04:06 UTC", dryRun: false, load: "The load." }) +
+    moves.map((m) => moveLine(m, "Acme")).join("") +
+    runEnd(
       {
-        at: "04:06 UTC",
-        dryRun: false,
-        failed: false,
-        load: "The load.",
         moves,
         notMoved: [],
         kept: [],
         often: [],
         check: [],
         warnings: [],
+        failed: false,
         ...rest,
       },
       () => "Acme",
@@ -220,6 +228,8 @@ describe("the log", () => {
     ).toEqual(new Set());
   });
 });
+
+setDefaultTimeout(30_000);
 
 // The script from end to end, against a stand-in for the `tasks` command
 // that keeps its tasks in a file. Nothing here reaches a real server.
@@ -310,6 +320,7 @@ function setUp(
   };
   const log = join(root, "vault", "Planner", `Log — ${NOW}.md`);
   return {
+    root,
     run,
     store: () => JSON.parse(readFileSync(store, "utf8")),
     task: (id: string) =>
@@ -344,6 +355,29 @@ describe("the script", () => {
     expect(store()).toEqual(work());
     expect(log()).toBeNull();
     expect(readFileSync(out.log, "utf8")).toContain("(dry run)");
+  });
+
+  it("counts the work already on a day beyond a holiday", () => {
+    const days = [1, 2, 3].reduce<string[]>(
+      (out) => [...out, nextWorkingDay(out.at(-1) ?? addDays(WORKDAY, 14))],
+      [],
+    );
+    const off = { from: addDays(WORKDAY, 1), until: addDays(WORKDAY, 14) };
+    const { run, root } = setUp(
+      [
+        item("a", { scheduledFor: WORKDAY, businessValue: "high" }),
+        item("b", { scheduledFor: WORKDAY }),
+        item("x", { scheduledFor: days[0], effort: "L" }),
+        item("y", { scheduledFor: days[1], effort: "XL" }),
+      ],
+      { config: { workdayHours: 4 } },
+    );
+    writeFileSync(
+      join(root, "holidays.json"),
+      JSON.stringify({ holidays: [off] }),
+    );
+    const { out } = run({}, "--dry-run", "--date", WORKDAY);
+    expect(out.moves.map((m: Move) => [m.id, m.to])).toEqual([["b", days[2]]]);
   });
 
   it("says when no days off are known", () => {
@@ -400,14 +434,26 @@ describe.if(isWorkingDay(NOW))("a real run", () => {
     expect(log()).toContain("### Not moved");
   });
 
-  it("fails loudly when every write is refused or a task reads differently", () => {
+  it("fails when every write is refused", () => {
     const refused = setUp(work()).run({ STUB_FAIL: "1" });
     expect([refused.code, refused.out.status]).toEqual([1, "failed"]);
+  });
+
+  it("fails when a moved task reads differently", () => {
     const reworded = setUp(work());
     const { code, out } = reworded.run({ STUB_REWORD: "1" });
     expect([code, out.status]).toEqual([1, "failed"]);
     expect(out.check[0]).toContain("another title");
-    expect(reworded.log()).toContain("(FAILED)");
+    expect(reworded.log()).toContain("FAILED, 3 moves.");
+  });
+
+  it("moves nothing when the log cannot be written", () => {
+    const { run, store, root } = setUp(work());
+    writeFileSync(join(root, "vault", "Planner"), "a file, not a folder");
+    const { code, err } = run({});
+    expect(code).toBe(1);
+    expect(err).not.toBe("");
+    expect(store()).toEqual(work());
   });
 
   it("moves nothing when there is no vault to log in", () => {

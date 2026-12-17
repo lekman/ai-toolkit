@@ -82,61 +82,63 @@ export interface SheetOptions {
   count: number;
   random: () => number;
   seed: number;
-  shown?: ReadonlySet<string>;
   /** The source items, so the sheet can quote what a parent covers. */
   sources?: Sources;
   /** The whole tree, for each child's leaves and the titles of its dependencies. */
   tree?: Tree;
 }
 
-/** Agreement between the operator and the graders on one criterion. */
+/** Agreement between the scorers and the graders on one criterion. */
 export interface Agreement {
   criterion: Criterion;
   exact: number;
   /** Pairs of two graders on the same calibration group. */
   graderPairs: number;
-  /** Grader pairs whose scores are at most one point apart. */
-  graderWithinOne: number;
+  /** Grader pairs whose scores both pass or both fail. */
+  graderSameSide: number;
   pairs: number;
-  withinOne: number;
+  /** Pairs of a scorer and a grader whose scores both pass or both fail. */
+  sameSide: number;
 }
 
 /**
- * How to read one rubric question. "operator" means the graders agree with
- * the operator. "habit" means they agree with each other and not with the
- * operator, which points to a habit the graders share. "none" means nobody
+ * How to read one rubric question. "scorers" means the graders agree with
+ * the scorers. "habit" means the graders agree with each other and not with
+ * the scorers, which points to a habit on one side. "none" means nobody
  * agrees, so the question is unclear.
  */
-export type Reading = "habit" | "none" | "operator";
+export type Reading = "habit" | "none" | "scorers";
 
-/** The share of pairs within one point that counts as agreement. */
+/** The share of pairs on the same side of the pass line that counts as agreement. */
 export const AGREEMENT_TARGET = 0.8;
 
-/** The calibration sheet: groups for the operator to score by hand. */
+/** The calibration sheet: groups for scorer agents, which are not the graders, to score. */
 export class Calibration {
   /**
-   * Agreement by criterion. Each operator score is compared with each
+   * Agreement by criterion. Each scorer's score is compared with each
    * grader's score for the same group and criterion in that grader's latest
-   * round, so one operator score with three graders makes three pairs. An
-   * N/A score is left out.
+   * round, so one score with three graders makes three pairs. Two scores
+   * agree when both pass or both fail, because that decides what happens to
+   * the group. An N/A score is left out.
    */
   static agreement(
-    operator: CalibrationScore[],
+    scores: CalibrationScore[],
     grades: GradeRecord[],
   ): Agreement[] {
     const latest = new Map<string, number>();
     const key = (g: GradeRecord): string => `${g.group}\u0000${g.grader}`;
     for (const g of grades)
       latest.set(key(g), Math.max(latest.get(key(g)) ?? 0, g.round));
-    const scored = operator.filter(
+    const side = (score: number): boolean => score >= 2;
+    const scored = scores.filter(
       (o): o is CalibrationScore & { score: number } => o.score !== null,
     );
     return GROUP_CRITERIA.map((criterion) => {
       let exact = 0;
       let pairs = 0;
-      let withinOne = 0;
+      let sameSide = 0;
       let graderPairs = 0;
-      let graderWithinOne = 0;
+      let graderSameSide = 0;
       for (const o of scored.filter((x) => x.criterion === criterion)) {
         const own = grades.filter(
           (g) =>
@@ -144,26 +146,26 @@ export class Calibration {
             g.criterion === criterion &&
             g.round === latest.get(key(g)),
         );
-        const scores = [...PassRules.perGrader(own).values()];
-        for (const score of scores) {
+        const given = [...PassRules.perGrader(own).values()];
+        for (const score of given) {
           pairs += 1;
           if (score === o.score) exact += 1;
-          if (Math.abs(score - o.score) <= 1) withinOne += 1;
+          if (side(score) === side(o.score)) sameSide += 1;
         }
-        for (let i = 0; i < scores.length; i++)
-          for (let j = i + 1; j < scores.length; j++) {
+        for (let i = 0; i < given.length; i++)
+          for (let j = i + 1; j < given.length; j++) {
             graderPairs += 1;
-            if (Math.abs((scores[i] ?? 0) - (scores[j] ?? 0)) <= 1)
-              graderWithinOne += 1;
+            if (side(given[i] ?? 0) === side(given[j] ?? 0))
+              graderSameSide += 1;
           }
       }
       return {
         criterion,
         exact,
         graderPairs,
-        graderWithinOne,
+        graderSameSide,
         pairs,
-        withinOne,
+        sameSide,
       };
     });
   }
@@ -171,7 +173,8 @@ export class Calibration {
   /**
    * The same groups as the sheet, as one HTML file for a phone: the scale
    * and the questions on the first screen, then one group per screen. It has
-   * no score cells; the operator scores in the Markdown sheet.
+   * no score cells; the scorers use the Markdown sheet, and the operator
+   * reads a group here before deciding a difference.
    */
   static html(groups: ParentGroup[], options: SheetOptions): string {
     const views = Calibration.pick(groups, options).map((g) =>
@@ -246,7 +249,7 @@ table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{text-align:le
 </style></head><body>
 <section>
 <h1>Calibration sheet</h1>
-<p>${views.length} groups, picked with seed ${options.seed}. Swipe up for one group per screen. Write the scores in <code>calibration-sheet.md</code>.</p>
+<p>${views.length} groups, picked with seed ${options.seed}. Swipe up for one group per screen. Agents score them in copies of <code>calibration-sheet.md</code>.</p>
 <h3 class="kids">Scale</h3><table>${scale}</table>
 <h3 class="kids">Questions</h3><table>${questions}</table>
 </section>
@@ -256,7 +259,7 @@ ${screens.join("\n")}
   }
 
   /**
-   * Read the operator's scores back from a filled sheet. Empty cells are
+   * Read one scorer's scores back from a filled sheet. Empty cells are
    * skipped. A score of 2 or 3 needs a note with a quote, and N/A needs a
    * note with the reason. A group's confidence, when given, is set on each
    * of its scores. Sheets with and without the question column both read.
@@ -316,13 +319,19 @@ ${screens.join("\n")}
     );
   }
 
+  /** The model a filled sheet names as its scorer, or undefined when it names none. */
+  static model(sheet: string): string | undefined {
+    const line = /^\*\*Scorer model:\*\*[ \t]*(.*)$/m.exec(sheet);
+    return line?.[1]?.trim() || undefined;
+  }
+
   /** Read one question's agreement as one of the three outcomes. */
   static reading(a: Agreement): Reading {
-    if (a.pairs > 0 && a.withinOne / a.pairs >= AGREEMENT_TARGET)
-      return "operator";
+    if (a.pairs > 0 && a.sameSide / a.pairs >= AGREEMENT_TARGET)
+      return "scorers";
     if (
       a.graderPairs > 0 &&
-      a.graderWithinOne / a.graderPairs >= AGREEMENT_TARGET
+      a.graderSameSide / a.graderPairs >= AGREEMENT_TARGET
     )
       return "habit";
     return "none";
@@ -334,9 +343,9 @@ ${screens.join("\n")}
    * what scoring it needs: the parent with the text of each source item it
    * covers and its own dependencies, and each child with its dependencies by
    * title and its leaves with their sizes and dependencies. A question that cannot apply is filled as N/A with the
-   * reason. There are no grader scores. Groups in `shown` are left out,
-   * because the shape view already prints their grader scores and the
-   * operator would not score them blind.
+   * reason. There are no grader scores. Groups that passed, failed or split
+   * the graders can all be drawn, because a scorer reads no grades and no
+   * shape view.
    */
   static sheet(groups: ParentGroup[], options: SheetOptions): string {
     const views = Calibration.pick(groups, options).map((g) =>
@@ -348,11 +357,13 @@ ${screens.join("\n")}
     const lines = [
       "# Calibration Sheet",
       "",
-      `Score each group on B1 to B8 before you read the shape view or the grades. ${views.length} groups, picked at random with seed ${options.seed} from those whose grader scores the shape view does not print. The [shape rubric](${RUBRIC_URL}) and [Calibration for Agent Grading](${PRACTICE_URL}) say more.`,
+      `Score each group on B1 to B8. Do not read \`grades.jsonl\`, \`shape.md\`, \`report.md\` or another scorer's sheet. ${views.length} groups, picked at random with seed ${options.seed}, whether the graders passed them or not. The [shape rubric](${RUBRIC_URL}) and [Calibration for Agent Grading](${PRACTICE_URL}) say more.`,
       "",
       "Each group holds what scoring it needs: the parent with its own dependencies, the text of each source item it covers, and each child with its dependencies and its leaves with their sizes and dependencies. The parent's dependencies apply to each of its children. The graders read the same nodes, with the whole `tree.yaml` and `sources.yaml` beside this sheet.",
       "",
       "For each row, write the score and a note. A score of 2 or 3 needs a quote from the group in the note. Write N/A when the question does not apply, with the reason in the note; N/A is left out of agreement. Give each group a confidence: high, medium or low.",
+      "",
+      "**Scorer model:** ",
       "",
       "## Scale",
       "",
@@ -476,14 +487,13 @@ ${screens.join("\n")}
 
   /**
    * The groups the sheet shows, in id order. The draw is the same for the
-   * same groups, `shown` and seed, so a sheet can be written again.
+   * same groups and seed, so a sheet can be written again.
    */
   private static pick(
     groups: ParentGroup[],
     options: SheetOptions,
   ): ParentGroup[] {
-    const shown = options.shown ?? new Set<string>();
-    const pool = groups.filter((g) => !shown.has(g.parent.id));
+    const pool = [...groups];
     const picked: ParentGroup[] = [];
     while (picked.length < options.count && pool.length > 0) {
       const [g] = pool.splice(Math.floor(options.random() * pool.length), 1);

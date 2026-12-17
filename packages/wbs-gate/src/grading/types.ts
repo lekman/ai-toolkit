@@ -55,19 +55,46 @@ export interface GroupResult {
   route: "operator" | "pass" | "writer";
 }
 
-/** How sure the operator is of one group's scores. */
+/** How sure the scorer is of one group's scores. */
 export type Confidence = "high" | "low" | "medium";
 
-/** One operator score from a filled calibration sheet. */
+/** One score from a filled calibration sheet. */
 export interface CalibrationScore {
-  /** The confidence the operator gave the whole group, when given. */
+  /** The confidence the scorer gave the whole group, when given. */
   confidence?: Confidence;
   criterion: Criterion;
   group: string;
-  /** The operator's note: the quote, or the reason for N/A. */
+  /** The scorer's note: the quote, or the reason for N/A. */
   note?: string;
   /** 0 to 3, or null for N/A: the question does not apply, so it is left out of agreement. */
   score: null | number;
+}
+
+/** One filled calibration sheet. */
+export interface ScorerSheet {
+  /** The model that scored the sheet, when the sheet names it. */
+  model?: string;
+  /** The scorer's name, which is the sheet's file name. */
+  name: string;
+  scores: CalibrationScore[];
+}
+
+/** One group and criterion that one side passes and another fails. */
+export interface Difference {
+  criterion: Criterion;
+  /** The graders' latest scores, judged by the pass rule, when there are any. */
+  graders?: CriterionResult;
+  group: string;
+  scorers: { name: string; note?: string; score: number }[];
+}
+
+/** What the referee ruled on one difference. */
+export interface Ruling {
+  criterion: Criterion;
+  /** The evidence for pass or fail, or the question the operator decides. */
+  evidence: string;
+  group: string;
+  ruling: "fail" | "open" | "operator" | "pass";
 }
 
 /** One planted defect, as the seeding step records it. */

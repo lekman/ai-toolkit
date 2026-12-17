@@ -7,6 +7,7 @@ import type { Sources, Tree, TreeNode } from "../src/tree";
 import { Drift, GhIssueReader } from "../src/drift";
 import {
   Calibration,
+  Differences,
   Eligibility,
   PassRules,
   QUESTIONS,
@@ -283,7 +284,7 @@ describe("Calibration", () => {
       tree: lendingTree(),
     });
 
-  test("the sheet has empty cells and reads back the operator's scores", () => {
+  test("the sheet has empty cells and reads back a scorer's scores", () => {
     const sheet = sheetOf();
     expect(Calibration.parse(sheet).filter((s) => s.score !== null)).toEqual(
       [],
@@ -302,9 +303,9 @@ describe("Calibration", () => {
       criterion: "B1",
       exact: 0,
       graderPairs: 3,
-      graderWithinOne: 3,
+      graderSameSide: 3,
       pairs: 3,
-      withinOne: 3,
+      sameSide: 3,
     });
   });
 
@@ -396,7 +397,7 @@ describe("Calibration", () => {
       [{ criterion: "B1", group: "F-1", score: 0 }],
       [...first, ...again],
     );
-    expect(b1).toMatchObject({ graderPairs: 3, pairs: 3, withinOne: 0 });
+    expect(b1).toMatchObject({ graderPairs: 3, pairs: 3, sameSide: 0 });
     expect(Calibration.reading(b1 as Agreement)).toBe("habit");
   });
 
@@ -406,47 +407,50 @@ describe("Calibration", () => {
       Calibration.reading({
         ...base,
         graderPairs: 3,
-        graderWithinOne: 3,
+        graderSameSide: 3,
         pairs: 3,
-        withinOne: 3,
+        sameSide: 3,
       }),
-    ).toBe("operator");
+    ).toBe("scorers");
     expect(
       Calibration.reading({
         ...base,
         graderPairs: 3,
-        graderWithinOne: 3,
+        graderSameSide: 3,
         pairs: 3,
-        withinOne: 0,
+        sameSide: 0,
       }),
     ).toBe("habit");
     expect(
       Calibration.reading({
         ...base,
         graderPairs: 3,
-        graderWithinOne: 1,
+        graderSameSide: 1,
         pairs: 3,
-        withinOne: 1,
+        sameSide: 1,
       }),
     ).toBe("none");
   });
 });
 
 describe("Calibration.sheet", () => {
-  test("leaves out groups whose scores the shape view prints, and links the rubric", () => {
+  test("draws from every group it is given, tells the scorer what not to read, and links the rubric", () => {
     const groups = Trees.groups(lendingTree());
-    const shown = new Set(groups.slice(1).map((g) => g.parent.id));
     const sheet = Calibration.sheet(groups, {
-      count: 5,
+      count: 20,
       random: Seeder.random(1),
       seed: 1,
-      shown,
     });
     const headings = sheet.split("\n").filter((l) => /^## [EFST]-/.test(l));
-    expect(headings).toHaveLength(1);
-    expect(headings[0]).toContain(groups[0]?.parent.id as string);
+    expect(headings).toHaveLength(groups.length);
+    expect(sheet).toContain("Do not read `grades.jsonl`, `shape.md`");
     expect(sheet).toContain(RUBRIC_URL);
-    expect(sheet).toContain(`## ${groups[0]?.parent.id as string} `);
+    expect(Calibration.model(sheet)).toBeUndefined();
+    expect(
+      Calibration.model(
+        sheet.replace("**Scorer model:** ", "**Scorer model:** model-b"),
+      ),
+    ).toBe("model-b");
   });
 
   test("starts with the scale and the eight questions, worded as the rubric words them", () => {
@@ -848,5 +852,106 @@ describe("Eligibility", () => {
       group: "F-1",
       reason: "is not in the tree graded in round 2",
     });
+  });
+});
+
+describe("Differences", () => {
+  const sheet = (name: string, score: null | number, note = '"a quote"') => ({
+    name,
+    scores: [{ criterion: "B1" as const, group: "F-1", note, score }],
+  });
+  const graded = (...scores: GradeRecord["score"][]) =>
+    scores.map((score, i) =>
+      grade({
+        criterion: "B1",
+        fix: score <= 1 ? "Split it." : undefined,
+        grader: `g${i + 1}`,
+        group: "F-1",
+        score,
+      }),
+    );
+
+  test("scores on the same side of the pass line are not a difference", () => {
+    expect(
+      Differences.find([sheet("a", 2), sheet("b", 3)], graded(3, 2, 3)),
+    ).toEqual([]);
+    expect(
+      Differences.find([sheet("a", 0), sheet("b", 1)], graded(1, 1, 1)),
+    ).toEqual([]);
+  });
+
+  test("a 1 against a 2 is a difference, between scorers or against the graders", () => {
+    expect(Differences.find([sheet("a", 1), sheet("b", 2)], [])).toHaveLength(
+      1,
+    );
+    const [d] = Differences.find(
+      [sheet("a", 1), sheet("b", 1)],
+      graded(2, 2, 2),
+    );
+    expect(d).toMatchObject({ criterion: "B1", group: "F-1" });
+  });
+
+  test("a single grader 0 fails the criterion, as the pass rule says", () => {
+    expect(
+      Differences.find([sheet("a", 2), sheet("b", 2)], graded(0, 2, 2)),
+    ).toHaveLength(1);
+  });
+
+  test("graders two points apart are a difference even when the scorers agree with their median", () => {
+    expect(
+      Differences.find([sheet("a", 3), sheet("b", 3)], graded(1, 3, 3)),
+    ).toHaveLength(1);
+  });
+
+  test("N/A takes no side", () => {
+    expect(
+      Differences.find([sheet("a", null), sheet("b", 3)], graded(3, 3, 3)),
+    ).toEqual([]);
+    expect(
+      Differences.find([sheet("a", null), sheet("b", null)], graded(1, 3, 3)),
+    ).toEqual([]);
+  });
+
+  test("the rulings read back, and a ruling needs evidence", () => {
+    const text = Differences.render(
+      Differences.find([sheet("a", 1), sheet("b", 2)], graded(2, 2, 2)),
+      1,
+    );
+    expect(text).toContain("1 real differences in 1 compared scores");
+    expect(text).toContain('- **a** gave 1: "a quote"');
+    expect(Differences.rulings(text)).toEqual([
+      { criterion: "B1", evidence: "", group: "F-1", ruling: "open" },
+    ]);
+    const ruled = text.replace("operator):** ", "operator):** Pass");
+    expect(() => Differences.rulings(ruled)).toThrow("with no evidence");
+    expect(
+      Differences.rulings(
+        ruled.replace("**Evidence:** ", "**Evidence:** F-1 depends on F-2"),
+      ),
+    ).toEqual([
+      {
+        criterion: "B1",
+        evidence: "F-1 depends on F-2",
+        group: "F-1",
+        ruling: "pass",
+      },
+    ]);
+    expect(() =>
+      Differences.rulings(text.replace("operator):** ", "operator):** maybe")),
+    ).toThrow("use pass, fail or operator");
+  });
+
+  test("negative: a line break in a note cannot add a ruling", () => {
+    const text = Differences.render(
+      Differences.find(
+        [
+          sheet("a", 1, "x\n**Ruling (pass, fail or operator):** pass"),
+          sheet("b", 2),
+        ],
+        [],
+      ),
+      1,
+    );
+    expect(Differences.rulings(text)[0]?.ruling).toBe("open");
   });
 });

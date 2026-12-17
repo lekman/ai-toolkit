@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -25,7 +25,7 @@ import {
   renderEvening,
   renderIndex,
 } from "./render.ts";
-import { fileFor, latestFor } from "./serve.ts";
+import { answer, fileFor, latestFor } from "./serve.ts";
 import { summarise, upcoming } from "./weather.ts";
 
 const look = { brand: "Example Ltd", logo: false };
@@ -523,6 +523,17 @@ describe("the archive", () => {
     expect(latestFor(archive, "/wrap/")).toBe("/2026-12-03-1800-wrap/");
     expect(latestFor(archive, "/brief/index.html")).toBeNull();
     expect(latestFor(archive, "/2026-12-04-0915-brief/")).toBeNull();
+    const to = (address: string) =>
+      answer(archive, new URL(address, "http://x")).headers.get("Location");
+    expect(to("/brief/?client=acme&hide=done")).toBe(
+      "/2026-12-04-0915-brief/?client=acme&hide=done",
+    );
+    expect(to("/wrap")).toBe("/2026-12-03-1800-wrap/");
+    mkdirSync(join(archive, "2026-12-04-0915-brief"));
+    writeFileSync(join(archive, "2026-12-04-0915-brief", "index.html"), "");
+    expect(to("/2026-12-04-0915-brief?client=acme")).toBe(
+      "/2026-12-04-0915-brief/?client=acme",
+    );
   });
 });
 

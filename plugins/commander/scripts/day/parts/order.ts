@@ -5,6 +5,7 @@ import { esc } from "../html.ts";
 import { shortDate } from "../model.ts";
 import { clientName, standing } from "./brief-data.ts";
 import { askChip } from "./decide.ts";
+import { filterTools, rowClients } from "./filter.ts";
 import { section } from "./section.ts";
 
 /**
@@ -21,7 +22,7 @@ export function orderSection(day: DayFile): string {
     <tbody>${brief.planned
       .map((p) => {
         const now = stands.get(p.id);
-        return `<tr${now ? ` class="decided"` : ""}>
+        return `<tr${now ? ` class="decided"` : ""}${rowClients([p.clientId])}>
         <td class="num">${p.position}</td>
         <td>${now ? `<s>${esc(p.title)}</s>` : esc(p.title)}${p.trackerKey ? ` <span class="muted mono">${esc(p.trackerKey)}</span>` : ""}${p.claimedBy ? ` <span class="muted">· held by ${esc(p.claimedBy)}</span>` : ""}${now?.comment ? `<div class="said">${esc(now.comment)}</div>` : ""}</td>
         <td>${esc(clientName(brief, p.clientId))}</td>
@@ -40,6 +41,7 @@ export function orderSection(day: DayFile): string {
     brief.planned.length
       ? ordered
       : `<p class="muted">Nothing is scheduled for today or earlier.</p>`,
+    brief.planned.length ? filterTools(brief) : "",
   );
 }
 

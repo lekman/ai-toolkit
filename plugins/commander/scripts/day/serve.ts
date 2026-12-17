@@ -53,6 +53,30 @@ export function fileFor(root: string, pathname: string): string | null {
   return existsSync(file) && statSync(file).isFile() ? file : null;
 }
 
+/**
+ * The answer to a request. A redirect keeps the query, because the brief
+ * reads its filter from it.
+ */
+export function answer(root: string, url: URL): Response {
+  const latest = latestFor(root, url.pathname);
+  if (latest)
+    return new Response(null, {
+      status: 302,
+      headers: { Location: latest + url.search, "Cache-Control": "no-store" },
+    });
+  const file = fileFor(root, url.pathname);
+  if (!file) return new Response("Not found", { status: 404 });
+  // A folder without its closing slash would break the page's relative links.
+  if (file.endsWith("index.html") && !/(\/|index\.html)$/.test(url.pathname))
+    return new Response(null, {
+      status: 302,
+      headers: { Location: `${url.pathname}/${url.search}` },
+    });
+  return new Response(Bun.file(file), {
+    headers: { "Cache-Control": "no-cache" },
+  });
+}
+
 if (import.meta.main) {
   const [root, port] = process.argv.slice(2);
   if (!root || !Number(port)) {
@@ -62,25 +86,6 @@ if (import.meta.main) {
   Bun.serve({
     hostname: "127.0.0.1",
     port: Number(port),
-    fetch(request) {
-      const url = new URL(request.url);
-      const latest = latestFor(root, url.pathname);
-      if (latest)
-        return new Response(null, {
-          status: 302,
-          headers: { Location: latest, "Cache-Control": "no-store" },
-        });
-      const file = fileFor(root, url.pathname);
-      if (!file) return new Response("Not found", { status: 404 });
-      // A folder without its closing slash would break the page's relative links.
-      if (
-        file.endsWith("index.html") &&
-        !/(\/|index\.html)$/.test(url.pathname)
-      )
-        return Response.redirect(`${url.pathname}/`, 302);
-      return new Response(Bun.file(file), {
-        headers: { "Cache-Control": "no-cache" },
-      });
-    },
+    fetch: (request) => answer(root, new URL(request.url)),
   });
 }

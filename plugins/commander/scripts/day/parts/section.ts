@@ -11,6 +11,7 @@ import { css } from "./css.ts";
  * @param title The heading.
  * @param lede A line under the heading, or an empty string for none.
  * @param body The section's markup, already escaped.
+ * @param tools Controls at the right of the heading, already escaped.
  * @returns The section's markup.
  */
 export function section(
@@ -19,10 +20,11 @@ export function section(
   title: string,
   lede: string,
   body: string,
+  tools = "",
 ): string {
   return `<section data-tab="${tab}"><div class="wrap">
   <span class="eyebrow">${esc(eyebrow)}</span>
-  <h2>${esc(title)}</h2>
+  ${tools ? `<div class="headline"><h2>${esc(title)}</h2>${tools}</div>` : `<h2>${esc(title)}</h2>`}
   ${lede ? `<p class="lede">${esc(lede)}</p>` : ""}
   ${body}
 </div></section>`;

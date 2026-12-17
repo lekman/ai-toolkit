@@ -506,6 +506,51 @@ describe("Calibration.sheet", () => {
     expect(sheet).toContain("- **Size:** S");
   });
 
+  test("the parent's own dependencies are shown on both pages", () => {
+    const tree = lendingTree();
+    const f2 = tree.nodes.find((n) => n.id === "F-2");
+    if (f2) f2.depends_on = ["F-1"];
+    const options = () => ({
+      count: 1,
+      random: Seeder.random(1),
+      seed: 1,
+      sources: lendingSources(),
+      tree,
+    });
+    const group = Trees.groups(tree).filter((g) => g.parent.id === "F-2");
+    const parentOf = (sheet: string) => sheet.split("### Children")[0] ?? "";
+    expect(parentOf(Calibration.sheet(group, options()))).toContain(
+      "- **Depends on:**\n  - F-1 Self-service loan",
+    );
+    expect(
+      Calibration.html(group, options()).split("Children</h3>")[0],
+    ).toContain(
+      "<p><b>Depends on</b></p><ul><li>F-1 Self-service loan</li></ul>",
+    );
+    // A parent with no dependencies says so, so the operator does not have to guess.
+    const f1 = Trees.groups(tree).filter((g) => g.parent.id === "F-1");
+    expect(parentOf(Calibration.sheet(f1, options()))).toContain(
+      "- **Depends on:**\n  - None",
+    );
+  });
+
+  test("a leaf under a feature shows what it depends on", () => {
+    const tree = lendingTree();
+    const e1 = Trees.groups(tree).filter((g) => g.parent.id === "E-1");
+    const options = () => ({
+      count: 1,
+      random: Seeder.random(1),
+      seed: 1,
+      tree,
+    });
+    const line =
+      "(depends on S-1 Scan a member card and a book to start a loan)";
+    expect(Calibration.sheet(e1, options())).toContain(
+      `A member gets a receipt with the return date. ${line}`,
+    );
+    expect(Calibration.html(e1, options())).toContain(line);
+  });
+
   test("a question that cannot apply is filled N/A with the reason", () => {
     const tree = lendingTree();
     for (const n of tree.nodes) delete n.size;

@@ -66,6 +66,12 @@ day off, the brief orders nothing and its top line says "Day off, back 6
 Jan." On other days the top line names the next block of days off, as "Off
 21 Dec to 5 Jan, back 6 Jan.", with weekends inside the block joined to it.
 
+A client can have days off of its own, as `daysOff` on the client in
+`day.json`, with the same kind of entries. They join the shared list for that
+client alone. On such a day the client has no hours, and its work is proposed
+for its next working day. No task is moved onto one of its client's days off.
+A task due within two working days stays, and so does research.
+
 The script does these in order:
 
 1. **Catch up.** For each past working day with no row in the capacity log,

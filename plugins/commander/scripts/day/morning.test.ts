@@ -1,4 +1,11 @@
-import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -11,8 +18,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { budgetLoad } from "./budget.ts";
 import {
   addDays,
+  contractedHours,
   type DayConfig,
   draftStandup,
   effortOn,
@@ -22,7 +31,9 @@ import {
   order,
   plan,
   score,
+  setDaysOff,
   today,
+  wrapTarget,
 } from "./model.ts";
 import {
   changedField,
@@ -38,11 +49,12 @@ import {
 
 // Wednesday 11 March 2026.
 const DAY = "2026-03-11";
-const config: DayConfig = {
+const base: DayConfig = {
   timezone: "Europe/London",
   workdayHours: 8,
   clients: { acme: { name: "Acme", rank: 1 } },
 };
+const config = base;
 
 const item = (id: string, rest: Partial<Item> = {}): Item => ({
   id,
@@ -107,6 +119,81 @@ describe("a move's day", () => {
       3,
     );
     expect(now).toMatchObject({ id: "b", moveTo: null });
+  });
+});
+
+describe("a client's day off", () => {
+  afterEach(() => setDaysOff([]));
+  const other = (id: string, rest: Partial<Item> = {}) =>
+    item(id, { clientId: "globex", ...rest });
+
+  it("is never a day that its work moves to", () => {
+    setDaysOff([], { globex: ["2026-03-12", "2026-03-13"] });
+    const [, a, b] = planned(
+      [item("top", { businessValue: "high" }), item("a"), other("b")],
+      3,
+    );
+    expect([a!.id, a!.moveTo]).toEqual(["a", "2026-03-12"]);
+    expect([b!.id, b!.moveTo]).toEqual(["b", "2026-03-16"]);
+  });
+
+  it("moves that client's work on, counts none of it, and brings none over", () => {
+    setDaysOff([], { globex: [DAY] });
+    const items = [
+      other("today"),
+      other("old", { scheduledFor: "2026-03-06" }),
+      other("due", { urgency: "now", due: DAY }),
+      other("soon", { due: "2026-03-11", scheduledFor: "2026-03-06" }),
+      item("mine"),
+    ];
+    for (const capacity of [20, null]) {
+      const { moves, kept } = movesOf(planned(items, capacity), [], DAY);
+      expect(moves.map((m) => [m.id, m.to]).sort()).toEqual([
+        ["old", "2026-03-12"],
+        ["today", "2026-03-13"],
+      ]);
+      expect(
+        Object.fromEntries(kept.map((k) => [k.id, [k.left, k.scheduledFor]])),
+      ).toEqual({
+        due: ["due", DAY],
+        soon: ["day off", "2026-03-06"],
+        mine: ["today", DAY],
+      });
+    }
+    expect(effortOn(score(items[0]!), DAY)).toBe(0);
+    expect(effortOn(score(items[2]!), DAY)).toBe(3);
+  });
+
+  it("is no day the evening wrap moves to", () => {
+    setDaysOff([], { globex: ["2026-03-12", "2026-03-13"] });
+    expect(wrapTarget(item("a"), DAY)).toBe("2026-03-12");
+    expect(wrapTarget(other("b"), DAY)).toBe("2026-03-16");
+    expect(wrapTarget(other("c", { due: "2026-03-13" }), DAY)).toBeNull();
+    expect(wrapTarget(other("d", { due: "2026-03-16" }), DAY)).toBe(
+      "2026-03-16",
+    );
+    // What is late already moves on, as it does for every client.
+    expect(wrapTarget(other("e", { due: DAY }), DAY)).toBe("2026-03-16");
+  });
+
+  it("takes its part of the client's week away", () => {
+    const rule = { name: "Globex", weeklyHours: 20, hoursPerDay: 4 };
+    const hours = (daysOff: string[]) => {
+      setDaysOff([], { globex: daysOff });
+      const config = { ...base, clients: { globex: rule } };
+      const { load } = budgetLoad({
+        ordered: order([other("a")], config),
+        config,
+        date: DAY,
+        meetingHours: 0,
+        logged: {},
+      });
+      const [week] = load.budget!.clients;
+      return [week!.weekly, week!.today, contractedHours(config, DAY)];
+    };
+    expect(hours([])).toEqual([20, 6.67, 4]);
+    expect(hours(["2026-03-13"])).toEqual([16, 8, 4]);
+    expect(hours([DAY])).toEqual([16, 0, 0]);
   });
 });
 
@@ -378,6 +465,30 @@ describe("the script", () => {
     );
     const { out } = run({}, "--dry-run", "--date", WORKDAY);
     expect(out.moves.map((m: Move) => [m.id, m.to])).toEqual([["b", days[2]]]);
+  });
+
+  it("keeps a client's work off that client's days off", () => {
+    const until = addDays(WORKDAY, 20);
+    const { run } = setUp(
+      [
+        item("a", { scheduledFor: old }),
+        item("g", { scheduledFor: old, clientId: "globex" }),
+        item("h", { scheduledFor: WORKDAY, clientId: "globex", effort: "XL" }),
+      ],
+      {
+        config: {
+          clients: {
+            acme: { name: "Acme" },
+            globex: { name: "Globex", daysOff: [{ from: WORKDAY, until }] },
+          },
+        },
+      },
+    );
+    const { out, code } = run({}, "--dry-run", "--date", WORKDAY);
+    expect(code).toBe(0);
+    const to = Object.fromEntries(out.moves.map((m: Move) => [m.id, m.to]));
+    expect(to.a).toBe(WORKDAY);
+    expect(to.g > until && to.h > until).toBe(true);
   });
 
   it("says when no days off are known", () => {

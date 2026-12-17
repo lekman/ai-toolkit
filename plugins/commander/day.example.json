@@ -21,6 +21,10 @@
       "name": "Acme",
       "hoursPerDay": 4,
       "weeklyHours": 20,
+      "daysOff": [
+        "2027-01-29",
+        { "from": "2026-12-21", "until": "2027-01-05" }
+      ],
       "standingMeetings": [
         { "name": "Stand-up", "weekdays": [1, 2, 3, 4, 5], "hours": 0.25 },
         { "name": "Planning", "weekdays": [2], "hours": 1 }

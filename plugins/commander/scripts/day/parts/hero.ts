@@ -122,7 +122,8 @@ export function briefHeader(day: DayFile): Header {
  */
 export function eveningHeader(day: DayFile): Header {
   const wrap = day.wrap!;
-  const movedTo = wrap.moved[0]?.to;
+  // Clients can have different days off, so the moves can go to more than one day.
+  const movedTo = [...new Set(wrap.moved.map((m) => m.to))].sort();
   const adminTiles = rows(wrap.admin?.tiles).map((t) => ({
     k: String(t.k ?? ""),
     v: String(t.v ?? ""),
@@ -143,7 +144,9 @@ export function eveningHeader(day: DayFile): Header {
           s: `effort ${wrap.row.effortSum}`,
         },
         {
-          k: movedTo ? `Moved to ${shortDate(movedTo)}` : "Moved",
+          k: movedTo.length
+            ? `Moved to ${shortDate(movedTo[0]!)}${movedTo.length > 1 ? " or later" : ""}`
+            : "Moved",
           v: String(wrap.moved.length),
           s: `${wrap.held.length} held by other sessions`,
         },

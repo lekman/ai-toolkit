@@ -97,7 +97,9 @@ function clientWeek(
   // Days off and the days after the contract ends take their fifth of the week away.
   const days = [0, 1, 2, 3, 4]
     .map((n) => addDays(monday, n))
-    .filter((d) => isWorkingDay(d) && (!rule.until || d <= rule.until));
+    .filter(
+      (d) => isWorkingDay(d, clientId) && (!rule.until || d <= rule.until),
+    );
   if (!days.length) return null;
   const ahead = days.filter((d) => d >= date);
   const weekly = round((full * days.length) / 5);

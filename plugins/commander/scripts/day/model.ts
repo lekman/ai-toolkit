@@ -53,6 +53,8 @@ export interface ClientRule {
   standingMeetings?: StandingMeeting[];
   /** The last day the contracted hours apply, YYYY-MM-DD. */
   until?: string;
+  /** Days with no work for this client, on top of the operator's own: dates, or ranges with both days included. */
+  daysOff?: (string | { from: string; until: string })[];
   /** Lower comes first when two items score the same. */
   rank?: number;
   /** The client's colour in the calendar, such as "#5b9cff". Without it the rank picks one. */
@@ -191,20 +193,37 @@ export function addDays(date: string, days: number): string {
   return iso(d);
 }
 
-// Days off: the operator's holidays, set once from the config by readConfig.
+// Days off: the operator's holidays, and each client's own days with no work.
+// readConfig sets both once from the config.
 let daysOff: ReadonlySet<string> = new Set();
+let clientDaysOff: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
-/** Set the days off, YYYY-MM-DD. They are no working day for anything below. */
-export function setDaysOff(dates: Iterable<string>): void {
+/**
+ * Set the days off, YYYY-MM-DD, and each client's own by client id. The first
+ * are no working day for anything below, the second for that client's work.
+ */
+export function setDaysOff(
+  dates: Iterable<string>,
+  perClient: Readonly<Record<string, Iterable<string>>> = {},
+): void {
   daysOff = new Set(dates);
+  clientDaysOff = new Map(
+    Object.entries(perClient).map(([id, days]) => [id, new Set(days)]),
+  );
 }
 
 /** Whether a day is one of the operator's days off. */
 export const isDayOff = (date: string) => daysOff.has(date);
 
-/** Monday to Friday, and not a day off. */
-export const isWorkingDay = (date: string) =>
-  weekday(date) <= 5 && !daysOff.has(date);
+/** Whether a day is one of a client's own days off. */
+export const isClientDayOff = (date: string, clientId: string) =>
+  !!clientDaysOff.get(clientId)?.has(date);
+
+/** Monday to Friday, and not a day off. With a client, not one of that client's days off either. */
+export const isWorkingDay = (date: string, clientId?: string) =>
+  weekday(date) <= 5 &&
+  !daysOff.has(date) &&
+  !(clientId !== undefined && isClientDayOff(date, clientId));
 
 /**
  * The next block of days off that ends on or after a day: its first and last
@@ -222,21 +241,21 @@ export function nextDaysOff(
   return { from: first, until, back: nextWorkingDay(until) };
 }
 
-/** The next working day after a day. */
-export function nextWorkingDay(date: string): string {
+/** The next working day after a day, for one client when it is given. */
+export function nextWorkingDay(date: string, clientId?: string): string {
   let d = addDays(date, 1);
-  while (!isWorkingDay(d)) d = addDays(d, 1);
+  while (!isWorkingDay(d, clientId)) d = addDays(d, 1);
   return d;
 }
 
 /** How many working days ahead the plan looks for room. */
 const TARGET_DAYS = 3;
 
-/** The days a task that does not fit can go to, nearest first. */
-export function targetDays(date: string): string[] {
+/** The days a client's task that does not fit can go to, nearest first. */
+export function targetDays(date: string, clientId?: string): string[] {
   const days: string[] = [];
   while (days.length < TARGET_DAYS)
-    days.push(nextWorkingDay(days.at(-1) ?? date));
+    days.push(nextWorkingDay(days.at(-1) ?? date, clientId));
   return days;
 }
 
@@ -475,18 +494,40 @@ export const isHeld = (item: Pick<Item, "claimedBy" | "blocked">) =>
   !!item.claimedBy || !!item.blocked;
 
 /**
- * The effort an item puts on a day. A held item puts none. Research counts
+ * Whether the day is its client's day off, so the item should be done on
+ * another day. What is due within two working days stays, and so does
+ * research, because the owner gave it its day.
+ */
+export const isOffToday = (
+  item: Pick<Item, "clientId" | "urgency" | "kind">,
+  day: string,
+) =>
+  isClientDayOff(day, item.clientId) &&
+  item.urgency !== "now" &&
+  item.kind !== "research";
+
+/**
+ * The effort an item puts on a day. A held item puts none, and neither does
+ * one whose client has the day off. Research counts
  * only on the day the owner gave it. Research left open from an earlier day is
  * not rolled forward, so it does not load today.
  */
 export const effortOn = (
   item: Pick<
     Scored,
-    "effortSize" | "kind" | "scheduledFor" | "claimedBy" | "blocked"
+    | "effortSize"
+    | "kind"
+    | "scheduledFor"
+    | "claimedBy"
+    | "blocked"
+    | "clientId"
+    | "urgency"
   >,
   day: string,
 ) =>
-  isHeld(item) || (item.kind === "research" && item.scheduledFor !== day)
+  isHeld(item) ||
+  isOffToday(item, day) ||
+  (item.kind === "research" && item.scheduledFor !== day)
     ? 0
     : item.effortSize;
 
@@ -520,9 +561,10 @@ export interface Fit {
  * Keep the day's order until its effort reaches capacity, and move the rest.
  * An item due within two working days stays whatever the load, and its
  * effort counts before anything else is kept. Each moved
- * item goes to the lightest of the next three working days, counting what
- * is already planned there and what this plan has just put there, and never
- * to a day after it is due. A held item keeps its day. A
+ * item goes to the lightest of its client's next three working days, counting
+ * what is already planned there and what this plan has just put there, and never
+ * to a day after it is due. On a client's day off all of that client's other work
+ * moves. A held item keeps its day. A
  * research item is never moved, because only the owner gives research a
  * day. It keeps that day, and its effort counts. A `fit` splits the day into
  * parts, such as one for each client, and each part fills on its own.
@@ -540,9 +582,8 @@ export function plan(
     oversized: "first of day",
   },
 ): Planned[] {
-  const targets = targetDays(day);
-  const later: Record<string, number> = {};
-  for (const t of targets) later[t] = plannedByDay[t] ?? 0;
+  const later: Record<string, number> = { ...plannedByDay };
+  const loadOn = (d: string) => later[d] ?? 0;
   // What is due, and research, stay whatever the load, so their effort is
   // taken first.
   const used: Record<string, number> = {};
@@ -567,7 +608,8 @@ export function plan(
           ? `Claimed by ${item.claimedBy}.`
           : "Blocked: it waits on someone.",
       };
-    if (capacity === null)
+    const off = isOffToday(item, day);
+    if (capacity === null && !off)
       return { ...base, moveTo: null, why: "No capacity to compare with." };
     if (item.urgency === "now") {
       return { ...base, moveTo: null, why: "Due within two working days." };
@@ -584,21 +626,23 @@ export function plan(
     const filled = used[part] ?? 0;
     const first =
       fit.oversized === "first of day" ? !kept : filled === 0 && room > 0;
-    if (filled + fit.size(item) <= room || first) {
+    if (!off && (filled + fit.size(item) <= room || first)) {
       take(item);
       return { ...base, moveTo: null, why: "Fits in the day." };
     }
-    const inTime = targets.filter((t) => !item.due || t <= item.due);
+    const inTime = targetDays(day, item.clientId).filter(
+      (t) => !item.due || t <= item.due,
+    );
     if (!inTime.length) {
       take(item);
       return { ...base, moveTo: null, why: "Due before the next free day." };
     }
-    const target = inTime.reduce((a, b) => (later[b]! < later[a]! ? b : a));
-    later[target] = later[target]! + item.effortSize;
+    const target = inTime.reduce((a, b) => (loadOn(b) < loadOn(a) ? b : a));
+    later[target] = loadOn(target) + item.effortSize;
     return {
       ...base,
       moveTo: target,
-      why: fit.why,
+      why: off ? "The client's day off." : fit.why,
     };
   });
 }
@@ -610,6 +654,20 @@ export function plan(
  */
 export const rollsForward = (item: Pick<Item, "kind">) =>
   item.kind !== "research";
+
+/**
+ * The day the evening wrap moves an open item to: its client's next working
+ * day. Null when only that client's days off would carry the item past the
+ * day it is due, so the item keeps its day.
+ */
+export function wrapTarget(
+  item: Pick<Item, "clientId" | "due">,
+  date: string,
+): string | null {
+  const to = nextWorkingDay(date, item.clientId);
+  const late = !!item.due && item.due > date && item.due < to;
+  return late && to > nextWorkingDay(date) ? null : to;
+}
 
 /** Planned effort for each client today, against its contracted hours. */
 export function clientLoad(
@@ -634,7 +692,9 @@ export function clientLoad(
       const rule = config.clients[clientId] ?? {};
       const mine = items.filter((i) => i.clientId === clientId && !i.moveTo);
       const contracted =
-        rule.hoursPerDay !== undefined && (!rule.until || day <= rule.until);
+        rule.hoursPerDay !== undefined &&
+        (!rule.until || day <= rule.until) &&
+        !isClientDayOff(day, clientId);
       return {
         clientId,
         name: rule.name ?? clientId,
@@ -655,10 +715,12 @@ export function clientLoad(
 /** The contracted hours that apply on a working day, over all clients. */
 export function contractedHours(config: DayConfig, day: string): number {
   if (!isWorkingDay(day)) return 0;
-  return Object.values(config.clients).reduce(
-    (sum, rule) =>
+  return Object.entries(config.clients).reduce(
+    (sum, [id, rule]) =>
       sum +
-      (rule.hoursPerDay !== undefined && (!rule.until || day <= rule.until)
+      (rule.hoursPerDay !== undefined &&
+      (!rule.until || day <= rule.until) &&
+      !isClientDayOff(day, id)
         ? rule.hoursPerDay
         : 0),
     0,

@@ -110,6 +110,7 @@ export class Config {
       atlasFallbackPath,
       atlasPagePath,
       atlasServer: settings.atlasServer.trim() || "dashboard",
+      atlasUrl: settings.atlasUrl.trim(),
       clients,
       dashboardPath,
       pollSeconds: Math.max(0, settings.pollSeconds),

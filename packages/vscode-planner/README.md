@@ -3,8 +3,10 @@
 A VS Code sidebar showing your work dashboard, opened on the client that owns
 the repository you have open.
 
-The sidebar shows one of two things:
+The sidebar shows one of three things:
 
+- **The Atlas server's console**, when `planner.atlasUrl` is set. See
+  [The Atlas Server](#the-atlas-server).
 - **The Atlas page**, when it can be read. This is the Atlas Console, the
   same HTML page the Claude artifact is published from, built from
   [Atlas](https://github.com/lekman/atlas) (`apps/sidebar`, `build:console`),
@@ -15,6 +17,23 @@ The sidebar shows one of two things:
   instead.
 - **Today and Tomorrow panes** otherwise, read from the Obsidian
   `Dashboard.md`, as described under [Today and Tomorrow](#today-and-tomorrow).
+
+## The Atlas Server
+
+Set `planner.atlasUrl` in your user settings to the server's address, such as
+`https://server.example.ts.net`. The view then shows the console that server
+serves, in a frame. The server has the data, the dashboard tools and the
+sign-ins to GitHub, Microsoft 365 and monday.com, so the vault's page file,
+the local dashboard server and the [direct connectors](#direct-connectors)
+are not used.
+
+- **Address**: `https`, or `http` on this machine only. It is a machine
+  setting, so a repository cannot point the view somewhere else.
+- **Client**: the console opens on the client that owns the open repository.
+- **Links**: VS Code lets no framed page open a window, so the console hands
+  each link to the extension, which opens it in the browser.
+- **No answer**: after 15 seconds a note says that the server does not
+  answer. **Atlas: Refresh** tries again.
 
 ## The Atlas Page
 
@@ -140,6 +159,7 @@ repository's `.vscode/settings.json` to pin a repository to specific clients:
 | ---------------------------- | ------------- | ---------------------------------------------- |
 | `planner.atlasPage`          | `""`          | Path to the Atlas page.                        |
 | `planner.atlasServer`        | `"dashboard"` | The dashboard server's key in Claude's config. |
+| `planner.atlasUrl`           | `""`          | The Atlas server's address.                    |
 | `planner.dashboardPath`      | `""`          | Path to `Dashboard.md`.                        |
 | `planner.connectors`         | all three     | Direct connectors in use.                      |
 | `planner.clients`            | `[]`          | Client headings to show.                       |

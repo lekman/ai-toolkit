@@ -6,6 +6,7 @@ export {
   AtlasDetailsTabs,
   AtlasViewProvider,
 } from "./atlas-view.system.ts";
+export { Frame } from "./frame.ts";
 export type { IDocStore, IPageStorage, IToolHost } from "./interfaces.ts";
 export type {
   AtlasMode,

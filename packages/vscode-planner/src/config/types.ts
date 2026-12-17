@@ -12,6 +12,8 @@ export interface PlannerConfig {
   atlasPagePath: null | string;
   /** The older sidebar page, read when `atlasPagePath` is missing; null when the page is set. */
   atlasFallbackPath: null | string;
+  /** The Atlas server's address; empty to show the page file instead. */
+  atlasUrl: string;
   /** Key of the local dashboard server under `mcpServers` in the Claude desktop config. */
   atlasServer: string;
   /** Client headings to show. Empty means show every client. */
@@ -39,6 +41,7 @@ export interface PlannerConfig {
 export interface PlannerSettings {
   atlasPage: string;
   atlasServer: string;
+  atlasUrl: string;
   clients: string[];
   dashboardPath: string;
   pollSeconds: number;

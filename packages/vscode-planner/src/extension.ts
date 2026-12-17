@@ -20,6 +20,7 @@ import {
   AtlasFiles,
   AtlasViewProvider,
   FileDocStore,
+  Frame,
   StdioToolHost,
 } from "./atlas/index.ts";
 import { Config, VscodeConfigSource } from "./config/index.ts";
@@ -98,9 +99,16 @@ export function activate(context: vscode.ExtensionContext): void {
   // rendered again only when the page file, the server or the client it
   // opens on changes. Rendering it on every dashboard reload would restart
   // it each time the window took focus.
-  let atlas: AtlasState = { focus: null, pagePath: null, source: null };
+  let atlas: AtlasState = {
+    focus: null,
+    pagePath: null,
+    source: null,
+    url: null,
+  };
   let atlasKey = "";
   let atlasServerKey = "";
+  /** A bad `planner.atlasUrl` already warned about, so a reload does not repeat it. */
+  let refusedUrl = "";
   let atlasModified: null | number = null;
   let host = new StdioToolHost(null);
   const store = new FileDocStore(
@@ -169,10 +177,18 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   const reloadAtlas = (config: PaneState["config"], force: boolean) => {
-    const server = Atlas.hostServer(
-      AtlasFiles.desktopConfig(),
-      config.atlasServer,
-    );
+    const focus = Atlas.focusKey(config.clients);
+    const url = Frame.url(config.atlasUrl, focus);
+    if (config.atlasUrl && !url && config.atlasUrl !== refusedUrl) {
+      void vscode.window.showWarningMessage(
+        "planner.atlasUrl must be an https address, such as https://server.example.ts.net.",
+      );
+    }
+    refusedUrl = url ? "" : config.atlasUrl;
+    // The Atlas server answers the console's own calls, so nothing is started here.
+    const server = url
+      ? null
+      : Atlas.hostServer(AtlasFiles.desktopConfig(), config.atlasServer);
     const serverKey = JSON.stringify(server);
     if (serverKey !== atlasServerKey) {
       host.dispose();
@@ -182,20 +198,23 @@ export function activate(context: vscode.ExtensionContext): void {
 
     const pagePath = atlasPageFor(config);
     const modified = pagePath ? AtlasFiles.modifiedAt(pagePath) : null;
-    const focus = Atlas.focusKey(config.clients);
-    const key = JSON.stringify([pagePath, modified, focus, serverKey]);
+    // A changed page file redraws nothing while the server's console shows.
+    const key = JSON.stringify(
+      url ? [url] : [pagePath, modified, focus, serverKey],
+    );
     if (!force && key === atlasKey) return;
     atlasKey = key;
     atlasModified = modified;
     atlas = {
       focus,
       pagePath,
-      source: pagePath ? AtlasFiles.readPage(pagePath) : null,
+      source: pagePath && !url ? AtlasFiles.readPage(pagePath) : null,
+      url,
     };
     void vscode.commands.executeCommand(
       "setContext",
       "planner.atlasAvailable",
-      atlas.source !== null,
+      atlas.source !== null || atlas.url !== null,
     );
     atlasView.render();
     detailsTabs.renderAll();

@@ -216,6 +216,14 @@ export class Atlas {
       return { id, kind, ref };
     }
 
+    if (kind === "openLink") {
+      const { url } = message;
+      if (typeof url !== "string" || !/^https?:\/\/[^\s]{1,2000}$/.test(url)) {
+        return null;
+      }
+      return { id, kind, url };
+    }
+
     if (kind === "storageSet") {
       const { key, value } = message;
       if (typeof key !== "string" || !STORAGE_KEY.test(key)) return null;

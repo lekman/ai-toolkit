@@ -27,7 +27,8 @@ export type AtlasRequest =
   | { id: number; kind: "dbDelete"; path: string }
   | { id: number; kind: "dbGet"; path: string }
   | { id: number; key: string; kind: "storageSet"; value: null | string }
-  | { id: number; kind: "openDetails"; ref: string };
+  | { id: number; kind: "openDetails"; ref: string }
+  | { id: number; kind: "openLink"; url: string };
 
 /** How a page was opened: the sidebar's full page, or one task's details in an editor tab. */
 export interface AtlasMode {

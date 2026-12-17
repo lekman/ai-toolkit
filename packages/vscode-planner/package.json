@@ -2,7 +2,7 @@
   "name": "planner",
   "displayName": "Atlas",
   "description": "Sidebar view of Atlas, the same Atlas Console page as the Claude artifact, with the whole console in an editor tab and a read-only Today and Tomorrow fallback from the Obsidian dashboard.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "lekman",
   "license": "MIT",
   "private": true,
@@ -150,6 +150,12 @@
           "default": "dashboard",
           "markdownDescription": "Name of the local dashboard server under `mcpServers` in the Claude desktop config. The Atlas page calls it as `host:dashboard`; VS Code starts the same command."
         },
+        "planner.atlasUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Address of the Atlas server, such as `https://server.example.ts.net`. The view then shows the console that server serves, with its own data and connections, and `planner.atlasPage`, `planner.atlasServer` and `planner.connectors` are not used. Leave empty to show the page file."
+        },
         "planner.clients": {
           "type": "array",
           "items": {
@@ -205,7 +211,7 @@
         "planner.vaultRoot": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Absolute path to the Obsidian vault. Task links such as `[Details](Clients/\u2026)` are relative to the vault, so this is what they resolve against; clicking one opens it in markdown preview. Leave empty to use `vault` from `~/.claude/obsidian.json`. Without either, those links show as plain text."
+          "markdownDescription": "Absolute path to the Obsidian vault. Task links such as `[Details](Clients/…)` are relative to the vault, so this is what they resolve against; clicking one opens it in markdown preview. Leave empty to use `vault` from `~/.claude/obsidian.json`. Without either, those links show as plain text."
         }
       }
     }

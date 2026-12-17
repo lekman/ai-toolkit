@@ -19,6 +19,7 @@ const SHARED: SharedObsidianConfig = {
 const DEFAULTS: PlannerSettings = {
   atlasPage: "",
   atlasServer: "dashboard",
+  atlasUrl: "",
   clients: [],
   dashboardPath: "",
   pollSeconds: 30,

@@ -39,6 +39,7 @@ export class VscodeConfigSource implements IConfigSource {
     return {
       atlasPage: settings.get<string>("atlasPage", ""),
       atlasServer: settings.get<string>("atlasServer", "dashboard"),
+      atlasUrl: settings.get<string>("atlasUrl", ""),
       clients: settings.get<string[]>("clients", []),
       dashboardPath: settings.get<string>("dashboardPath", ""),
       pollSeconds: settings.get<number>("pollSeconds", 30),

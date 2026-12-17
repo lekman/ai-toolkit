@@ -14,6 +14,7 @@ import {
 } from "./parts/calendar.ts";
 import { decideSection, waitingSection } from "./parts/decide.ts";
 import { doneSection } from "./parts/done.ts";
+import { filterScript } from "./parts/filter.ts";
 import { financeSections } from "./parts/finance.ts";
 import { briefHeader, eveningHeader, type Header, hero } from "./parts/hero.ts";
 import { indexBody, type IndexEntry } from "./parts/index-list.ts";
@@ -51,6 +52,8 @@ function page(input: {
   look: Look;
   /** The page's tabs. The first shows when the address names none. */
   tabs: readonly TabDef[];
+  /** More scripts for the end of the page, after the tabs' own. */
+  scripts?: string;
 }): string {
   const { header } = input;
   const sections = input.sections.filter(Boolean);
@@ -74,7 +77,7 @@ ${tabBar(input.tabs)}
 ${input.tabs.map((tab) => sections.filter((html) => html.startsWith(`<section data-tab="${tab.id}"`)).join("\n")).join("\n")}
 </main>
 <footer><div class="wrap">${esc(input.footer)}</div></footer>
-${tabScript(input.tabs)}`,
+${tabScript(input.tabs)}${input.scripts ?? ""}`,
     home: "#",
     js: true,
     logo: input.look.logo ? "img/logo.png" : "",
@@ -109,6 +112,7 @@ export function renderBrief(day: DayFile, look: Look): string {
     ],
     look,
     tabs: BRIEF_TABS,
+    scripts: filterScript,
     footer: `Commander, ${brief.generatedAt}`,
   });
 }

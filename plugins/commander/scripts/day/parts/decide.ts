@@ -8,6 +8,7 @@ import { shortDate } from "../model.ts";
 import { asksOf, clientName } from "./brief-data.ts";
 import { css } from "./css.ts";
 import { wrapClients } from "./done.ts";
+import { filterTools, rowClients } from "./filter.ts";
 import { section } from "./section.ts";
 
 /** How long an ask has waited on a day, as "3 d". */
@@ -52,9 +53,10 @@ export function decideSection(day: DayFile, tab: Tab = "decide"): string {
     `<table class="asks"><thead><tr><th>Status</th><th>Client</th><th>Ask</th><th>Comment</th><th class="num">Age</th><th>Raised by</th></tr></thead><tbody>${asks
       .map((a) => {
         const decided = a.status !== "open";
-        return `<tr${decided ? ` class="decided"` : ""}><td>${askChip(a)}${a.added ? ` <span class="tag new">new</span>` : ""}</td><td>${esc(a.clientIds.map((id) => clientName(brief, id)).join(", "))}</td><td>${a.blocking && !decided ? `<span class="tag held">blocks</span> ` : ""}${decided ? `<s>${esc(a.title)}</s>` : esc(a.title)}</td><td>${esc(a.comment ?? "")}</td><td class="num">${esc(age(day.date, a.since))}</td><td>${esc(a.raisedBy.join(", "))}</td></tr>`;
+        return `<tr${decided ? ` class="decided"` : ""}${rowClients(a.clientIds)}><td>${askChip(a)}${a.added ? ` <span class="tag new">new</span>` : ""}</td><td>${esc(a.clientIds.map((id) => clientName(brief, id)).join(", "))}</td><td>${a.blocking && !decided ? `<span class="tag held">blocks</span> ` : ""}${decided ? `<s>${esc(a.title)}</s>` : esc(a.title)}</td><td>${esc(a.comment ?? "")}</td><td class="num">${esc(age(day.date, a.since))}</td><td>${esc(a.raisedBy.join(", "))}</td></tr>`;
       })
       .join("")}</tbody></table>`,
+    filterTools(brief),
   );
 }
 

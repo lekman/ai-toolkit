@@ -29,13 +29,14 @@ const PART_STYLE = `<style>body{padding:24px 0}section[data-tab]{display:block!i
  * because its tab script changes the address, which a frame filled from text
  * does not allow.
  * @param name Which rendered page to show.
+ * @param search The page's query, such as "?client=acme".
  * @returns The frame, ready for Storybook to place.
  */
-export function frame(name: PageName): HTMLIFrameElement {
+export function frame(name: PageName, search = ""): HTMLIFrameElement {
   const element = document.createElement("iframe");
   element.title = name;
   element.style.cssText = FRAME_STYLE;
-  element.src = `pages/${name}.html`;
+  element.src = `pages/${name}.html${search}`;
   return element;
 }
 

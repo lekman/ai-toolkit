@@ -3,6 +3,7 @@ import { baseStyles } from "./base.ts";
 import { calendarStyles } from "./calendar.ts";
 import { chromeStyles } from "./chrome.ts";
 import { decideStyles } from "./decide.ts";
+import { filterStyles } from "./filter.ts";
 import { financeStyles } from "./finance.ts";
 import { heroStyles } from "./hero.ts";
 import { notesStyles } from "./notes.ts";
@@ -27,4 +28,5 @@ export const STYLES = [
   prsStyles,
   calendarStyles,
   decideStyles,
+  filterStyles,
 ].join("\n");

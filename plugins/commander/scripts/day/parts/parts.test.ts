@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { look } from "../fixtures/shared.ts";
 import { archive, days } from "../fixtures/variants.ts";
-import { renderBrief, renderEvening, renderIndex } from "../render.ts";
+import { esc, renderBrief, renderEvening, renderIndex } from "../render.ts";
 import {
   briefCalendarSection,
   eveningCalendarSection,
@@ -10,6 +10,7 @@ import {
 } from "./calendar.ts";
 import { decideSection, waitingSection } from "./decide.ts";
 import { doneSection } from "./done.ts";
+import { filterScript, filterTools } from "./filter.ts";
 import {
   cashSection,
   financeSections,
@@ -35,6 +36,55 @@ import { head } from "./shell.ts";
 import { STYLES } from "./styles.ts";
 import { BRIEF_TABS, EVENING_TABS, tabBar, tabScript } from "./tabs.ts";
 import { tokens } from "./tokens.ts";
+
+describe("the brief's filter", () => {
+  const day = days.brief.day;
+  const rows = (html: string) => html.match(/<tr[^>]*data-clients[^>]*>/g)!;
+
+  it("is the same beside both tables and lists every client with a row", () => {
+    const tools = filterTools(day.brief!);
+    for (const html of [decideSection(day), orderSection(day)])
+      expect(html.split(tools)).toHaveLength(2);
+    const ids = new Set([
+      ...day.brief!.asks!.flatMap((a) => a.clientIds),
+      ...day.brief!.planned.map((p) => p.clientId),
+    ]);
+    expect(tools.match(/<option/g)).toHaveLength(ids.size + 1);
+    expect(tools).toContain('<option value="">All clients</option>');
+    expect(tools).toContain('<option value="acme">Acme</option>');
+  });
+
+  it("finds the clients and the state of each row", () => {
+    const asks = day.brief!.asks!;
+    const waiting = rows(decideSection(day));
+    expect(waiting).toHaveLength(asks.length);
+    expect(waiting.filter((r) => r.includes('class="decided"'))).toHaveLength(
+      asks.filter((a) => a.status !== "open").length,
+    );
+    expect(waiting[0]).toContain(
+      `data-clients="${esc(JSON.stringify(asks[0]!.clientIds))}"`,
+    );
+    expect(rows(orderSection(day))).toHaveLength(day.brief!.planned.length);
+  });
+
+  it("is on the brief only, and not beside an empty table", () => {
+    expect(renderBrief(day, look)).toContain(filterScript);
+    expect(renderEvening(days.wrap.day, look)).not.toContain(filterScript);
+    const empty = { ...day, brief: { ...day.brief!, planned: [] } };
+    expect(orderSection(empty)).not.toContain("<select");
+  });
+
+  it("cannot be given markup by a client's name or id", () => {
+    const id = '"><script>';
+    const brief = {
+      ...day.brief!,
+      clients: [],
+      planned: [{ ...day.brief!.planned[0]!, clientId: id }],
+    };
+    expect(orderSection({ ...day, brief })).not.toContain("<script>");
+    expect(filterTools(brief)).not.toContain("<script>");
+  });
+});
 
 describe("a load from weekly hours", () => {
   const day = structuredClone(days.brief.day);

@@ -14,6 +14,9 @@ describe("Frame.url", () => {
   });
 
   test("takes plain http on this machine only, and no other address", () => {
+    expect(Frame.url("http://[::1]:7400", null)).toBe(
+      "http://[::1]:7400/console",
+    );
     expect(Frame.url("http://127.0.0.1:7400", null)).toBe(
       "http://127.0.0.1:7400/console",
     );
@@ -49,7 +52,17 @@ describe("openLink", () => {
       kind: "openLink",
       url: "https://tracker.example/HAL-1",
     });
-    for (const bad of ["command:x", "file:///etc/x", "https://a b", "", 1]) {
+    expect(ask("https:////tracker.example")).toMatchObject({
+      url: "https://tracker.example/",
+    });
+    for (const bad of [
+      "https://[",
+      "command:x",
+      "file:///etc/x",
+      "https://a b",
+      "",
+      1,
+    ]) {
       expect(ask(bad)).toBeNull();
     }
   });

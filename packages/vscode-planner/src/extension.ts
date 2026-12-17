@@ -202,9 +202,9 @@ export function activate(context: vscode.ExtensionContext): void {
     const key = JSON.stringify(
       url ? [url] : [pagePath, modified, focus, serverKey],
     );
+    atlasModified = modified;
     if (!force && key === atlasKey) return;
     atlasKey = key;
-    atlasModified = modified;
     atlas = {
       focus,
       pagePath,

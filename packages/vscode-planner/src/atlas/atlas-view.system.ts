@@ -115,7 +115,11 @@ export class AtlasBridge {
 
     // The frame does not wait for its link to open, so it gets no reply.
     if (request.kind === "openLink") {
-      void vscode.env.openExternal(vscode.Uri.parse(request.url, true));
+      try {
+        await vscode.env.openExternal(vscode.Uri.parse(request.url, true));
+      } catch (error) {
+        console.error("Atlas could not open a link", error);
+      }
       return;
     }
 

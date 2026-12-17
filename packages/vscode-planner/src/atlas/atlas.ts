@@ -221,7 +221,8 @@ export class Atlas {
       if (typeof url !== "string" || !/^https?:\/\/[^\s]{1,2000}$/.test(url)) {
         return null;
       }
-      return { id, kind, url };
+      // The parsed form, because VS Code refuses an address such as https:////example.com.
+      return URL.canParse(url) ? { id, kind, url: new URL(url).href } : null;
     }
 
     if (kind === "storageSet") {

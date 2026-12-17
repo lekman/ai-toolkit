@@ -20,7 +20,7 @@ export class Frame {
     } catch {
       return null;
     }
-    const local = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+    const local = ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname);
     if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
       return null;
     }

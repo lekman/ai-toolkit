@@ -1,8 +1,8 @@
 /**
  * The filter of the morning brief: a client menu and a "Hide done" box beside
- * the heading of each table it filters. Every copy on the page shows the same
- * choice. The address keeps it, as "?client=acme&hide=done", and the browser
- * remembers it for the next brief.
+ * the heading of each list of work it filters. Every copy on the page shows
+ * the same choice. The address keeps it, as "?client=acme&hide=done", and the
+ * browser remembers it for the next brief.
  */
 import type { BriefData } from "../io.ts";
 
@@ -38,7 +38,7 @@ export const rowClients = (ids: readonly string[]) =>
   ` data-clients="${esc(JSON.stringify(ids))}"`;
 
 /**
- * The script that filters the tables. It goes at the end of the page's body.
+ * The script that filters the lists. It goes at the end of the page's body.
  *
  * A choice in the address wins over the remembered one and is then remembered
  * in its place. "?client=" with no value asks for every client. A chosen
@@ -57,7 +57,7 @@ export const filterScript = `<script>
     menus.forEach(function(m){m.value=one});
     boxes.forEach(function(b){b.checked=hide});
     all('.tools').forEach(function(tools){
-      var rows=all('tr[data-clients]',tools.closest('section'));
+      var rows=all('[data-clients]',tools.closest('section'));
       rows.forEach(function(r){r.hidden=(one!==''&&JSON.parse(r.dataset.clients).indexOf(one)<0)||(hide&&r.classList.contains('decided'))});
       var shown=rows.filter(function(r){return !r.hidden}).length;
       tools.querySelector('.shown').textContent=(known?'':'The chosen client has nothing here. ')+(shown<rows.length?shown+' of '+rows.length+' shown':'');
@@ -86,6 +86,10 @@ export const filterStyles = css`
   }
   .headline + .lede {
     margin-top: -8px;
+  }
+  /* A list row is a flex box, which would show it in spite of "hidden". */
+  [data-clients][hidden] {
+    display: none;
   }
   .tools {
     display: none;

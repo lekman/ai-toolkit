@@ -39,11 +39,16 @@ import { tokens } from "./tokens.ts";
 
 describe("the brief's filter", () => {
   const day = days.brief.day;
-  const rows = (html: string) => html.match(/<tr[^>]*data-clients[^>]*>/g)!;
+  const rows = (html: string) =>
+    html.match(/<(tr|li)[^>]*data-clients[^>]*>/g)!;
 
-  it("is the same beside both tables and lists every client with a row", () => {
+  it("is the same beside each list of work and names every client with a row", () => {
     const tools = filterTools(day.brief!);
-    for (const html of [decideSection(day), orderSection(day)])
+    for (const html of [
+      decideSection(day),
+      orderSection(day),
+      proposedSection(day),
+    ])
       expect(html.split(tools)).toHaveLength(2);
     const ids = new Set([
       ...day.brief!.asks!.flatMap((a) => a.clientIds),
@@ -65,6 +70,10 @@ describe("the brief's filter", () => {
       `data-clients="${esc(JSON.stringify(asks[0]!.clientIds))}"`,
     );
     expect(rows(orderSection(day))).toHaveLength(day.brief!.planned.length);
+    const moves = day.brief!.planned.filter((p) => p.moveTo);
+    const later = rows(proposedSection(day));
+    expect(later).toHaveLength(moves.length);
+    expect(later.filter((r) => r.includes('class="decided"'))).toHaveLength(1);
   });
 
   it("is on the brief only, and not beside an empty table", () => {

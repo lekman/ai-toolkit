@@ -116,9 +116,9 @@ on the `operator` named in `day.json`, over all clients, one row per ask.
 What blocks a worker comes first, then the oldest. Read it out before the
 order, because an answer there frees a worker.
 
-The page can be filtered. "Waiting on you" and "Today's work" each have a
-client menu and a "Hide done" box, and both tables always show the same
-choice. The address keeps it, as `?client=<client id>&hide=done`, also on the
+The page can be filtered. "Waiting on you", "Today's work" and "Proposed for
+later" each have a client menu and a "Hide done" box, and all three always
+show the same choice. The address keeps it, as `?client=<client id>&hide=done`, also on the
 fixed link, and the browser remembers it for the next brief. A choice in the
 address wins over the remembered one. The other sections are not filtered.
 

@@ -2,30 +2,35 @@ import type { Tree } from "../tree";
 import type { Agreement, Reading } from "./calibration";
 import type { CheckRecord } from "./records";
 import type {
-  CalibrationScore,
   DecisionRecord,
   GradeRecord,
   PlantedDefect,
+  Ruling,
+  ScorerSheet,
 } from "./types";
 
 import { Trees } from "../tree";
 import { Calibration, PRACTICE_URL } from "./calibration";
 import { GROUP_CRITERIA, PassRules, TREE_CRITERIA } from "./pass-rule";
 import { Records } from "./records";
+import { ScorerChecks } from "./scorer-checks";
 import { TREE_GROUP } from "./types";
 
 const READINGS: Record<Reading, string> = {
-  habit: "graders agree with each other, not with the operator",
+  habit: "graders agree with each other, not with the scorers",
   none: "nobody agrees",
-  operator: "agrees with the operator",
+  scorers: "agrees with the scorers",
 };
 
 /** Everything `report.md` is built from. Missing parts are reported as missing. */
 export interface ReportInput {
-  calibration: CalibrationScore[];
+  /** The filled calibration sheets, one per scorer. */
+  calibration: ScorerSheet[];
   checks: CheckRecord[];
   decisions: DecisionRecord[];
   grades: GradeRecord[];
+  /** The referee's rulings on the real differences. */
+  rulings?: Ruling[];
   /** Planted defects and the grades the seeded copy received, when seeding ran. */
   seeded?: { grades: GradeRecord[]; planted: PlantedDefect[] };
   tree: Tree;
@@ -77,6 +82,7 @@ export class Reports {
       ...Reports.roundSection(input.tree, current),
       ...Reports.decisionSection(input.decisions),
       ...Reports.calibrationSection(input.calibration, current),
+      ...Reports.differenceSection(input.rulings ?? []),
       ...Reports.seededSection(input.seeded),
     ];
     return lines.join("\n");
@@ -105,45 +111,58 @@ export class Reports {
   }
 
   private static calibrationSection(
-    calibration: CalibrationScore[],
+    calibration: ScorerSheet[],
     grades: GradeRecord[],
   ): string[] {
     const lines = ["## Calibration", ""];
-    if (!calibration.some((s) => s.score !== null)) {
-      return [
-        ...lines,
-        "The operator has not scored the calibration sheet yet.",
-        "",
-      ];
-    }
-    const rows = Calibration.agreement(calibration, grades);
+    const sheets = calibration.filter((s) =>
+      s.scores.some((x) => x.score !== null),
+    );
+    if (sheets.length === 0)
+      return [...lines, "No scorer has scored the calibration sheet yet.", ""];
     lines.push(
-      "| Criterion | Pairs | Exact | Within one | Graders within one | Reading |",
-      "| --------- | ----- | ----- | ---------- | ------------------ | ------- |",
+      `Scorers: ${sheets.map((s) => `${s.name} (${s.model ?? "no model named"})`).join(", ")}.`,
+      "",
+    );
+    const problems = ScorerChecks.problems(calibration, grades);
+    if (problems.length > 0)
+      lines.push(
+        "These lower the trust in the result. A model that scores its own grades, or fills two sheets, shares its blind spots with itself.",
+        "",
+        ...problems.map((x) => `- ${x}.`),
+        "",
+      );
+    const rows = Calibration.agreement(
+      sheets.flatMap((s) => s.scores),
+      grades,
+    );
+    lines.push(
+      "| Criterion | Pairs | Exact | Same side | Graders same side | Reading |",
+      "| --------- | ----- | ----- | --------- | ----------------- | ------- |",
     );
     for (const r of rows.filter((x) => x.pairs > 0))
       lines.push(
-        `| ${r.criterion} | ${r.pairs} | ${Reports.share(r.exact, r.pairs)} | ${Reports.share(r.withinOne, r.pairs)} | ${Reports.share(r.graderWithinOne, r.graderPairs)} | ${READINGS[Calibration.reading(r)]} |`,
+        `| ${r.criterion} | ${r.pairs} | ${Reports.share(r.exact, r.pairs)} | ${Reports.share(r.sameSide, r.pairs)} | ${Reports.share(r.graderSameSide, r.graderPairs)} | ${READINGS[Calibration.reading(r)]} |`,
       );
     const total = rows.reduce(
       (a: Agreement, r) => ({
         ...a,
         exact: a.exact + r.exact,
         pairs: a.pairs + r.pairs,
-        withinOne: a.withinOne + r.withinOne,
+        sameSide: a.sameSide + r.sameSide,
       }),
       {
         criterion: "B1",
         exact: 0,
         graderPairs: 0,
-        graderWithinOne: 0,
+        graderSameSide: 0,
         pairs: 0,
-        withinOne: 0,
+        sameSide: 0,
       },
     );
     lines.push(
       "",
-      `Overall within one point: ${Reports.share(total.withinOne, total.pairs)}. A question counts as agreeing at 80 percent within one point. [Calibration for Agent Grading](${PRACTICE_URL}) says what to do with each reading.`,
+      `Overall on the same side of the pass line: ${Reports.share(total.sameSide, total.pairs)}. A question counts as agreeing at 80 percent. This compares agents with agents, so it does not show that a person would agree. [Calibration for Agent Grading](${PRACTICE_URL}) says what to do with each reading.`,
       "",
     );
     return lines;
@@ -181,6 +200,37 @@ export class Reports {
       `Decisions recorded: ${decisions.length}. ${Reports.share(differ, decisions.length)} differ from the graders.`,
       "",
     );
+    return lines;
+  }
+
+  private static differenceSection(rulings: Ruling[]): string[] {
+    const lines = ["## Real Differences", ""];
+    if (rulings.length === 0)
+      return [...lines, "No real differences recorded.", ""];
+    const of = (list: Ruling[], ruling: Ruling["ruling"]) =>
+      list.filter((r) => r.ruling === ruling).length;
+    lines.push(
+      "A question with many differences needs a clearer wording. One that often goes to the operator needs a rule.",
+      "",
+      "| Criterion | Differences | Ruled pass | Ruled fail | For the operator | Open |",
+      "| --------- | ----------- | ---------- | ---------- | ---------------- | ---- |",
+    );
+    for (const c of GROUP_CRITERIA) {
+      const own = rulings.filter((r) => r.criterion === c);
+      if (own.length > 0)
+        lines.push(
+          `| ${c} | ${own.length} | ${of(own, "pass")} | ${of(own, "fail")} | ${of(own, "operator")} | ${of(own, "open")} |`,
+        );
+    }
+    lines.push("");
+    const mine = rulings.filter((r) => r.ruling === "operator");
+    if (mine.length > 0)
+      lines.push(
+        "For the operator to decide:",
+        "",
+        ...mine.map((r) => `- **${r.group} ${r.criterion}**: ${r.evidence}`),
+        "",
+      );
     return lines;
   }
 

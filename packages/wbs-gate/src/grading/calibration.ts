@@ -3,6 +3,7 @@ import type {
   CalibrationScore,
   Confidence,
   Criterion,
+  DependencyView,
   GradeRecord,
   GroupView,
 } from "./types";
@@ -62,6 +63,15 @@ export const QUESTIONS: Record<string, { name: string; question: string }> = {
   },
 };
 
+/** How to choose a score, word for word as the shape rubric and the grader prompt say it. */
+export const SCORE_RULES: string[] = [
+  "Score 2 only when the fix changes wording alone. When the fix adds, moves or removes a child, a dependency or a covered source, the score is 1 at most.",
+  "Score the finding, not your hope that a builder notices it. Two scorers who write the same finding must reach the same score.",
+  "Count a dependency as stated when the node has it, when its parent has it, or when another stated dependency leads to it.",
+  "Judge a node's own dependencies in the group where that node is a child. In the group where it is the parent, use them only to judge its children.",
+  "Judge B5 on the features in an epic's group and on the stories in a feature's group. Score a fault one level down in the group it belongs to.",
+];
+
 /** The score scale, as the shape rubric words it, and N/A. */
 export const SCALE: [string, string][] = [
   ["0", "Fails. The problem would cause wrong or wasted work."],
@@ -81,61 +91,63 @@ export interface SheetOptions {
   count: number;
   random: () => number;
   seed: number;
-  shown?: ReadonlySet<string>;
   /** The source items, so the sheet can quote what a parent covers. */
   sources?: Sources;
   /** The whole tree, for each child's leaves and the titles of its dependencies. */
   tree?: Tree;
 }
 
-/** Agreement between the operator and the graders on one criterion. */
+/** Agreement between the scorers and the graders on one criterion. */
 export interface Agreement {
   criterion: Criterion;
   exact: number;
   /** Pairs of two graders on the same calibration group. */
   graderPairs: number;
-  /** Grader pairs whose scores are at most one point apart. */
-  graderWithinOne: number;
+  /** Grader pairs whose scores both pass or both fail. */
+  graderSameSide: number;
   pairs: number;
-  withinOne: number;
+  /** Pairs of a scorer and a grader whose scores both pass or both fail. */
+  sameSide: number;
 }
 
 /**
- * How to read one rubric question. "operator" means the graders agree with
- * the operator. "habit" means they agree with each other and not with the
- * operator, which points to a habit the graders share. "none" means nobody
+ * How to read one rubric question. "scorers" means the graders agree with
+ * the scorers. "habit" means the graders agree with each other and not with
+ * the scorers, which points to a habit on one side. "none" means nobody
  * agrees, so the question is unclear.
  */
-export type Reading = "habit" | "none" | "operator";
+export type Reading = "habit" | "none" | "scorers";
 
-/** The share of pairs within one point that counts as agreement. */
+/** The share of pairs on the same side of the pass line that counts as agreement. */
 export const AGREEMENT_TARGET = 0.8;
 
-/** The calibration sheet: groups for the operator to score by hand. */
+/** The calibration sheet: groups for scorer agents, which are not the graders, to score. */
 export class Calibration {
   /**
-   * Agreement by criterion. Each operator score is compared with each
+   * Agreement by criterion. Each scorer's score is compared with each
    * grader's score for the same group and criterion in that grader's latest
-   * round, so one operator score with three graders makes three pairs. An
-   * N/A score is left out.
+   * round, so one score with three graders makes three pairs. Two scores
+   * agree when both pass or both fail, because that decides what happens to
+   * the group. An N/A score is left out.
    */
   static agreement(
-    operator: CalibrationScore[],
+    scores: CalibrationScore[],
     grades: GradeRecord[],
   ): Agreement[] {
     const latest = new Map<string, number>();
     const key = (g: GradeRecord): string => `${g.group}\u0000${g.grader}`;
     for (const g of grades)
       latest.set(key(g), Math.max(latest.get(key(g)) ?? 0, g.round));
-    const scored = operator.filter(
+    const side = (score: number): boolean => score >= 2;
+    const scored = scores.filter(
       (o): o is CalibrationScore & { score: number } => o.score !== null,
     );
     return GROUP_CRITERIA.map((criterion) => {
       let exact = 0;
       let pairs = 0;
-      let withinOne = 0;
+      let sameSide = 0;
       let graderPairs = 0;
-      let graderWithinOne = 0;
+      let graderSameSide = 0;
       for (const o of scored.filter((x) => x.criterion === criterion)) {
         const own = grades.filter(
           (g) =>
@@ -143,26 +155,26 @@ export class Calibration {
             g.criterion === criterion &&
             g.round === latest.get(key(g)),
         );
-        const scores = [...PassRules.perGrader(own).values()];
-        for (const score of scores) {
+        const given = [...PassRules.perGrader(own).values()];
+        for (const score of given) {
           pairs += 1;
           if (score === o.score) exact += 1;
-          if (Math.abs(score - o.score) <= 1) withinOne += 1;
+          if (side(score) === side(o.score)) sameSide += 1;
         }
-        for (let i = 0; i < scores.length; i++)
-          for (let j = i + 1; j < scores.length; j++) {
+        for (let i = 0; i < given.length; i++)
+          for (let j = i + 1; j < given.length; j++) {
             graderPairs += 1;
-            if (Math.abs((scores[i] ?? 0) - (scores[j] ?? 0)) <= 1)
-              graderWithinOne += 1;
+            if (side(given[i] ?? 0) === side(given[j] ?? 0))
+              graderSameSide += 1;
           }
       }
       return {
         criterion,
         exact,
         graderPairs,
-        graderWithinOne,
+        graderSameSide,
         pairs,
-        withinOne,
+        sameSide,
       };
     });
   }
@@ -170,7 +182,8 @@ export class Calibration {
   /**
    * The same groups as the sheet, as one HTML file for a phone: the scale
    * and the questions on the first screen, then one group per screen. It has
-   * no score cells; the operator scores in the Markdown sheet.
+   * no score cells; the scorers use the Markdown sheet, and the operator
+   * reads a group here before deciding a difference.
    */
   static html(groups: ParentGroup[], options: SheetOptions): string {
     const views = Calibration.pick(groups, options).map((g) =>
@@ -186,9 +199,9 @@ export class Calibration {
     const screens = views.map((v, i) => {
       const children = v.children.map((c) => {
         const sizes =
-          c.leaves.length === 1 && c.leaves[0]?.id === c.node.id
+          c.leaves.length === 1 && c.leaves[0]?.node.id === c.node.id
             ? `<p><b>Size</b> ${e(c.node.size ?? "none given")}</p>`
-            : `<p><b>Leaves</b></p>${list(c.leaves.map((l) => `<span class="size">${e(l.size ?? "?")}</span> ${node(l)}: ${e(l.outcome)}`))}`;
+            : `<p><b>Leaves</b></p>${list(c.leaves.map((l) => `<span class="size">${e(l.node.size ?? "?")}</span> ${node(l.node)}: ${e(l.node.outcome)}${e(Calibration.needs(l.dependsOn))}`))}`;
         return `<div class="child">
 <h3>${node(c.node)}</h3>
 <p><b>Outcome</b> ${e(c.node.outcome)}</p>
@@ -211,6 +224,7 @@ ${sizes}
 <p><b>Outcome</b> ${e(v.parent.outcome)}</p>
 <p><b>Non-goals</b></p>${list((v.parent.non_goals ?? []).map(e))}
 <p><b>Covers</b></p>${list(covers)}
+<p><b>Depends on</b></p>${list(v.dependsOn.map((d) => `${e(d.id)} ${e(d.title)}`))}
 <h3 class="kids">Children</h3>
 ${children.join("\n")}
 <h3 class="kids">Questions</h3>
@@ -244,7 +258,7 @@ table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{text-align:le
 </style></head><body>
 <section>
 <h1>Calibration sheet</h1>
-<p>${views.length} groups, picked with seed ${options.seed}. Swipe up for one group per screen. Write the scores in <code>calibration-sheet.md</code>.</p>
+<p>${views.length} groups, picked with seed ${options.seed}. Swipe up for one group per screen. Agents score them in copies of <code>calibration-sheet.md</code>.</p>
 <h3 class="kids">Scale</h3><table>${scale}</table>
 <h3 class="kids">Questions</h3><table>${questions}</table>
 </section>
@@ -254,7 +268,7 @@ ${screens.join("\n")}
   }
 
   /**
-   * Read the operator's scores back from a filled sheet. Empty cells are
+   * Read one scorer's scores back from a filled sheet. Empty cells are
    * skipped. A score of 2 or 3 needs a note with a quote, and N/A needs a
    * note with the reason. A group's confidence, when given, is set on each
    * of its scores. Sheets with and without the question column both read.
@@ -314,13 +328,28 @@ ${screens.join("\n")}
     );
   }
 
+  /** How many score rows a sheet leaves empty. */
+  static blank(sheet: string): number {
+    return sheet.split("\n").filter((line) => {
+      if (!/^\|\s*B[1-8]\s*\|/.test(line)) return false;
+      const cells = Calibration.cells(line);
+      return !(cells.length >= 4 ? cells[2] : cells[1]);
+    }).length;
+  }
+
+  /** The model named on the sheet, when it names one. */
+  static model(sheet: string): string | undefined {
+    const line = /^\*\*Scorer model:\*\*[ \t]*(.*)$/m.exec(sheet);
+    return line?.[1]?.trim() || undefined;
+  }
+
   /** Read one question's agreement as one of the three outcomes. */
   static reading(a: Agreement): Reading {
-    if (a.pairs > 0 && a.withinOne / a.pairs >= AGREEMENT_TARGET)
-      return "operator";
+    if (a.pairs > 0 && a.sameSide / a.pairs >= AGREEMENT_TARGET)
+      return "scorers";
     if (
       a.graderPairs > 0 &&
-      a.graderWithinOne / a.graderPairs >= AGREEMENT_TARGET
+      a.graderSameSide / a.graderPairs >= AGREEMENT_TARGET
     )
       return "habit";
     return "none";
@@ -330,11 +359,11 @@ ${screens.join("\n")}
    * Write the sheet for `count` groups picked by `random`, which `seed`
    * started. The scale and the questions come first. Each group then shows
    * what scoring it needs: the parent with the text of each source item it
-   * covers, and each child with its dependencies by title and its leaves
-   * with their sizes. A question that cannot apply is filled as N/A with the
-   * reason. There are no grader scores. Groups in `shown` are left out,
-   * because the shape view already prints their grader scores and the
-   * operator would not score them blind.
+   * covers and its own dependencies, and each child with its dependencies by
+   * title and its leaves with their sizes and dependencies. A question that cannot apply is filled as N/A with the
+   * reason. There are no grader scores. Groups that passed, failed or split
+   * the graders can all be drawn, because a scorer reads no grades and no
+   * shape view.
    */
   static sheet(groups: ParentGroup[], options: SheetOptions): string {
     const views = Calibration.pick(groups, options).map((g) =>
@@ -346,17 +375,25 @@ ${screens.join("\n")}
     const lines = [
       "# Calibration Sheet",
       "",
-      `Score each group on B1 to B8 before you read the shape view or the grades. ${views.length} groups, picked at random with seed ${options.seed} from those whose grader scores the shape view does not print. The [shape rubric](${RUBRIC_URL}) and [Calibration for Agent Grading](${PRACTICE_URL}) say more.`,
+      `Score each group on B1 to B8. Do not read \`grades.jsonl\`, \`shape.md\`, \`report.md\` or another scorer's sheet. ${views.length} groups, picked at random with seed ${options.seed}, whether the graders passed them or not. The [shape rubric](${RUBRIC_URL}) and [Calibration for Agent Grading](${PRACTICE_URL}) say more.`,
       "",
-      "Each group holds what scoring it needs: the parent, the text of each source item it covers, and each child with its dependencies and its leaves with their sizes. The graders read the same nodes, with the whole `tree.yaml` and `sources.yaml` beside this sheet.",
+      "Each group holds what scoring it needs: the parent with its own dependencies, the text of each source item it covers, and each child with its dependencies and its leaves with their sizes and dependencies. The parent's dependencies apply to each of its children. The graders read the same nodes, with the whole `tree.yaml` and `sources.yaml` beside this sheet.",
       "",
-      "For each row, write the score and a note. A score of 2 or 3 needs a quote from the group in the note. Write N/A when the question does not apply, with the reason in the note; N/A is left out of agreement. Give each group a confidence: high, medium or low.",
+      "For each row, write the score and a note. A score of 2 or 3 needs a quote from the group in the note, word for word and in double quotes. Write N/A when the question does not apply, with the reason in the note; N/A is left out of agreement. Give each group a confidence: high, medium or low.",
+      "",
+      "Write your exact model id on the next line, such as `claude-sonnet-5-5`.",
+      "",
+      "**Scorer model:** ",
       "",
       "## Scale",
       "",
       "| Score | Meaning |",
       "| ----- | ------- |",
       ...SCALE.map(([k, v]) => `| ${k} | ${v} |`),
+      "",
+      "## How to Choose the Score",
+      "",
+      ...SCORE_RULES.map((r, i) => `${i + 1}. ${r}`),
       "",
       "## Questions",
       "",
@@ -393,6 +430,8 @@ ${screens.join("\n")}
               `${s.id}${s.from ? ` (${s.from})` : ""}: ${s.text ?? "not in sources.yaml"}`,
           ),
         ),
+        "- **Depends on:**",
+        ...bullets(v.dependsOn.map((d) => `${d.id} ${d.title}`)),
         "",
         "### Children",
         "",
@@ -407,14 +446,15 @@ ${screens.join("\n")}
           "- **Depends on:**",
           ...bullets(c.dependsOn.map((d) => `${d.id} ${d.title}`)),
         );
-        if (c.leaves.length === 1 && c.leaves[0]?.id === c.node.id)
+        if (c.leaves.length === 1 && c.leaves[0]?.node.id === c.node.id)
           lines.push(`- **Size:** ${c.node.size ?? "none given"}`);
         else
           lines.push(
             "- **Leaves:**",
             ...bullets(
               c.leaves.map(
-                (l) => `${l.size ?? "no size"} · ${nodeLine(l)}: ${l.outcome}`,
+                (l) =>
+                  `${l.node.size ?? "no size"} · ${nodeLine(l.node)}: ${l.node.outcome}${Calibration.needs(l.dependsOn)}`,
               ),
             ),
           );
@@ -462,16 +502,22 @@ ${screens.join("\n")}
       .replace(/"/g, "&quot;");
   }
 
+  /** A leaf's dependencies as the end of its line, or nothing when it has none. */
+  private static needs(dependsOn: DependencyView[]): string {
+    return dependsOn.length
+      ? ` (depends on ${dependsOn.map((d) => `${d.id} ${d.title}`).join("; ")})`
+      : "";
+  }
+
   /**
    * The groups the sheet shows, in id order. The draw is the same for the
-   * same groups, `shown` and seed, so a sheet can be written again.
+   * same groups and seed, so a sheet can be written again.
    */
   private static pick(
     groups: ParentGroup[],
     options: SheetOptions,
   ): ParentGroup[] {
-    const shown = options.shown ?? new Set<string>();
-    const pool = groups.filter((g) => !shown.has(g.parent.id));
+    const pool = [...groups];
     const picked: ParentGroup[] = [];
     while (picked.length < options.count && pool.length > 0) {
       const [g] = pool.splice(Math.floor(options.random() * pool.length), 1);
@@ -489,19 +535,23 @@ ${screens.join("\n")}
     const sources = new Map(
       (options.sources?.sources ?? []).map((s) => [s.id, s]),
     );
-    const children = g.children.map((node) => ({
-      dependsOn: (node.depends_on ?? []).map((id) => ({
+    const dependsOn = (node: TreeNode): DependencyView[] =>
+      (node.depends_on ?? []).map((id) => ({
         id,
         title: byId.get(id)?.title ?? "not in the tree",
-      })),
-      leaves: tree ? Trees.leavesUnder(tree, node.id) : [node],
+      }));
+    const children = g.children.map((node) => ({
+      dependsOn: dependsOn(node),
+      leaves: (tree ? Trees.leavesUnder(tree, node.id) : [node]).map(
+        (leaf) => ({ dependsOn: dependsOn(leaf), node: leaf }),
+      ),
       node,
     }));
     const notApplicable: Partial<Record<Criterion, string>> = {};
     if (!g.children.some((c) => c.type === "feature" || c.type === "story"))
       notApplicable.B5 =
         "No child is a feature or a story, and the question is about those.";
-    if (!children.some((c) => c.leaves.some((l) => l.size)))
+    if (!children.some((c) => c.leaves.some((l) => l.node.size)))
       notApplicable.B7 =
         "No leaf in this group has a size, so there is no size to judge.";
     return {
@@ -510,6 +560,7 @@ ${screens.join("\n")}
         const s = sources.get(id);
         return s ? { from: s.from, id, text: s.text } : { id };
       }),
+      dependsOn: dependsOn(g.parent),
       notApplicable,
       parent: g.parent,
     };

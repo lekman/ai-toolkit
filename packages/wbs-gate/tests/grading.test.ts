@@ -7,6 +7,7 @@ import type { Sources, Tree, TreeNode } from "../src/tree";
 import { Drift, GhIssueReader } from "../src/drift";
 import {
   Calibration,
+  Differences,
   Eligibility,
   PassRules,
   QUESTIONS,
@@ -14,12 +15,58 @@ import {
   Reports,
   RUBRIC_URL,
   SCALE,
+  SCORE_RULES,
+  ScorerChecks,
   ShapeView,
 } from "../src/grading";
 import { Seeder } from "../src/seeding";
 import { Checks, Trees } from "../src/tree";
 import { allScores, grade, lendingSources, lendingTree } from "./fixtures";
-import { rubricText } from "./rubric.system";
+import { graderPromptText, rubricText } from "./rubric.system";
+
+describe("ScorerChecks", () => {
+  test("one model has one key, however it is written", () => {
+    const names = [
+      "Sonnet 5.5",
+      "Claude Sonnet 5.5 (Bedrock)",
+      "claude-sonnet-5-5",
+      "eu.anthropic.claude-sonnet-5-5-v1:0",
+      "arn:aws:bedrock:eu-west-1:1:inference-profile/eu.anthropic.claude-sonnet-5-5-20260901-v1:0",
+    ];
+    expect(new Set(names.map((n) => ScorerChecks.modelKey(n))).size).toBe(1);
+    expect(ScorerChecks.modelKey("Opus 5.5")).not.toBe(
+      ScorerChecks.modelKey("Sonnet 5.5"),
+    );
+  });
+
+  test("names each problem that lowers the trust in a sheet", () => {
+    const score = (note?: string) => ({
+      criterion: "B1" as const,
+      group: "F-1",
+      note,
+      score: 2,
+    });
+    const grades = allScores("F-1", 2).map((g) => ({
+      ...g,
+      model: "claude-sonnet-5-5",
+    }));
+    const problems = ScorerChecks.problems(
+      [
+        { blank: 3, model: "Sonnet 5.5", name: "a", scores: [score("Fine.")] },
+        { model: "claude-sonnet-5-5", name: "b", scores: [score('"Loan"')] },
+        { model: "other-1", name: "c", scores: [score('"Loan"')] },
+      ],
+      grades,
+    );
+    expect(problems).toEqual([
+      "a has 3 rows with no score",
+      "a has 1 passing scores with no quote: F-1 B1",
+      "a was scored by Sonnet 5.5, which also graded",
+      "b was scored by claude-sonnet-5-5, which also graded",
+      "b and a were scored by one model",
+    ]);
+  });
+});
 
 describe("PassRules", () => {
   test("a group with every score 2 or 3 passes", () => {
@@ -267,6 +314,32 @@ describe("Reports", () => {
   });
 });
 
+describe("Reports, with scorers' sheets", () => {
+  test("a sheet nobody filled is named, and its scores are not counted", () => {
+    const report = Reports.render({
+      calibration: [
+        {
+          model: "Opus 5.5",
+          name: "a.md",
+          scores: [{ criterion: "B1", group: "F-101", score: 1 }],
+        },
+        {
+          blank: 8,
+          model: "Haiku 5.5",
+          name: "b.md",
+          scores: [{ criterion: "B1", group: "F-101", score: null }],
+        },
+      ],
+      checks: [],
+      decisions: [],
+      grades: [],
+      tree: lendingTree(),
+    });
+    expect(report).toContain("- b.md has 8 rows with no score.");
+    expect(report).toContain("Scorers: a.md (Opus 5.5).");
+  });
+});
+
 describe("Calibration", () => {
   /** Fill the first group's row for a criterion with a score and a note. */
   const fill = (sheet: string, id: string, score: string, note = "") =>
@@ -283,7 +356,7 @@ describe("Calibration", () => {
       tree: lendingTree(),
     });
 
-  test("the sheet has empty cells and reads back the operator's scores", () => {
+  test("the sheet has empty cells and reads back a scorer's scores", () => {
     const sheet = sheetOf();
     expect(Calibration.parse(sheet).filter((s) => s.score !== null)).toEqual(
       [],
@@ -302,9 +375,9 @@ describe("Calibration", () => {
       criterion: "B1",
       exact: 0,
       graderPairs: 3,
-      graderWithinOne: 3,
+      graderSameSide: 3,
       pairs: 3,
-      withinOne: 3,
+      sameSide: 3,
     });
   });
 
@@ -396,7 +469,7 @@ describe("Calibration", () => {
       [{ criterion: "B1", group: "F-1", score: 0 }],
       [...first, ...again],
     );
-    expect(b1).toMatchObject({ graderPairs: 3, pairs: 3, withinOne: 0 });
+    expect(b1).toMatchObject({ graderPairs: 3, pairs: 3, sameSide: 0 });
     expect(Calibration.reading(b1 as Agreement)).toBe("habit");
   });
 
@@ -406,47 +479,50 @@ describe("Calibration", () => {
       Calibration.reading({
         ...base,
         graderPairs: 3,
-        graderWithinOne: 3,
+        graderSameSide: 3,
         pairs: 3,
-        withinOne: 3,
+        sameSide: 3,
       }),
-    ).toBe("operator");
+    ).toBe("scorers");
     expect(
       Calibration.reading({
         ...base,
         graderPairs: 3,
-        graderWithinOne: 3,
+        graderSameSide: 3,
         pairs: 3,
-        withinOne: 0,
+        sameSide: 0,
       }),
     ).toBe("habit");
     expect(
       Calibration.reading({
         ...base,
         graderPairs: 3,
-        graderWithinOne: 1,
+        graderSameSide: 1,
         pairs: 3,
-        withinOne: 1,
+        sameSide: 1,
       }),
     ).toBe("none");
   });
 });
 
 describe("Calibration.sheet", () => {
-  test("leaves out groups whose scores the shape view prints, and links the rubric", () => {
+  test("draws from every group it is given, tells the scorer what not to read, and links the rubric", () => {
     const groups = Trees.groups(lendingTree());
-    const shown = new Set(groups.slice(1).map((g) => g.parent.id));
     const sheet = Calibration.sheet(groups, {
-      count: 5,
+      count: 20,
       random: Seeder.random(1),
       seed: 1,
-      shown,
     });
     const headings = sheet.split("\n").filter((l) => /^## [EFST]-/.test(l));
-    expect(headings).toHaveLength(1);
-    expect(headings[0]).toContain(groups[0]?.parent.id as string);
+    expect(headings).toHaveLength(groups.length);
+    expect(sheet).toContain("Do not read `grades.jsonl`, `shape.md`");
     expect(sheet).toContain(RUBRIC_URL);
-    expect(sheet).toContain(`## ${groups[0]?.parent.id as string} `);
+    expect(Calibration.model(sheet)).toBeUndefined();
+    expect(
+      Calibration.model(
+        sheet.replace("**Scorer model:** ", "**Scorer model:** model-b"),
+      ),
+    ).toBe("model-b");
   });
 
   test("starts with the scale and the eight questions, worded as the rubric words them", () => {
@@ -465,6 +541,13 @@ describe("Calibration.sheet", () => {
     for (const [score, meaning] of SCALE.slice(0, 4))
       expect(rubric).toContain(`| ${score}     | ${meaning}`);
     expect(sheet.indexOf("## Scale")).toBeLessThan(sheet.indexOf("---"));
+    // Graders and scorers must choose a score by the same rules.
+    const flat = (s: string) => s.replace(/\s+/g, " ");
+    for (const rule of SCORE_RULES) {
+      expect(sheet).toContain(rule);
+      expect(flat(rubric)).toContain(rule);
+      expect(flat(graderPromptText())).toContain(rule);
+    }
   });
 
   test("each group holds the parent's sources, each child's dependencies by title and its leaves with sizes", () => {
@@ -504,6 +587,51 @@ describe("Calibration.sheet", () => {
       "  - S-1 Scan a member card and a book to start a loan",
     );
     expect(sheet).toContain("- **Size:** S");
+  });
+
+  test("the parent's own dependencies are shown on both pages", () => {
+    const tree = lendingTree();
+    const f2 = tree.nodes.find((n) => n.id === "F-2");
+    if (f2) f2.depends_on = ["F-1"];
+    const options = () => ({
+      count: 1,
+      random: Seeder.random(1),
+      seed: 1,
+      sources: lendingSources(),
+      tree,
+    });
+    const group = Trees.groups(tree).filter((g) => g.parent.id === "F-2");
+    const parentOf = (sheet: string) => sheet.split("### Children")[0] ?? "";
+    expect(parentOf(Calibration.sheet(group, options()))).toContain(
+      "- **Depends on:**\n  - F-1 Self-service loan",
+    );
+    expect(
+      Calibration.html(group, options()).split("Children</h3>")[0],
+    ).toContain(
+      "<p><b>Depends on</b></p><ul><li>F-1 Self-service loan</li></ul>",
+    );
+    // A parent with no dependencies says so, so the operator does not have to guess.
+    const f1 = Trees.groups(tree).filter((g) => g.parent.id === "F-1");
+    expect(parentOf(Calibration.sheet(f1, options()))).toContain(
+      "- **Depends on:**\n  - None",
+    );
+  });
+
+  test("a leaf under a feature shows what it depends on", () => {
+    const tree = lendingTree();
+    const e1 = Trees.groups(tree).filter((g) => g.parent.id === "E-1");
+    const options = () => ({
+      count: 1,
+      random: Seeder.random(1),
+      seed: 1,
+      tree,
+    });
+    const line =
+      "(depends on S-1 Scan a member card and a book to start a loan)";
+    expect(Calibration.sheet(e1, options())).toContain(
+      `A member gets a receipt with the return date. ${line}`,
+    );
+    expect(Calibration.html(e1, options())).toContain(line);
   });
 
   test("a question that cannot apply is filled N/A with the reason", () => {
@@ -803,5 +931,120 @@ describe("Eligibility", () => {
       group: "F-1",
       reason: "is not in the tree graded in round 2",
     });
+  });
+});
+
+describe("Differences", () => {
+  const sheet = (name: string, score: null | number, note = '"a quote"') => ({
+    name,
+    scores: [{ criterion: "B1" as const, group: "F-1", note, score }],
+  });
+  const graded = (...scores: GradeRecord["score"][]) =>
+    scores.map((score, i) =>
+      grade({
+        criterion: "B1",
+        fix: score <= 1 ? "Split it." : undefined,
+        grader: `g${i + 1}`,
+        group: "F-1",
+        score,
+      }),
+    );
+
+  test("scores on the same side of the pass line are not a difference", () => {
+    expect(
+      Differences.find([sheet("a", 2), sheet("b", 3)], graded(3, 2, 3)),
+    ).toEqual([]);
+    expect(
+      Differences.find([sheet("a", 0), sheet("b", 1)], graded(1, 1, 1)),
+    ).toEqual([]);
+  });
+
+  test("a 1 against a 2 is a difference, between scorers or against the graders", () => {
+    expect(Differences.find([sheet("a", 1), sheet("b", 2)], [])).toHaveLength(
+      1,
+    );
+    const [d] = Differences.find(
+      [sheet("a", 1), sheet("b", 1)],
+      graded(2, 2, 2),
+    );
+    expect(d).toMatchObject({ criterion: "B1", group: "F-1" });
+  });
+
+  test("a single grader 0 fails the criterion, as the pass rule says", () => {
+    expect(
+      Differences.find([sheet("a", 2), sheet("b", 2)], graded(0, 2, 2)),
+    ).toHaveLength(1);
+  });
+
+  test("graders two points apart are a difference even when the scorers agree with their median", () => {
+    expect(
+      Differences.find([sheet("a", 3), sheet("b", 3)], graded(1, 3, 3)),
+    ).toHaveLength(1);
+  });
+
+  test("N/A takes no side", () => {
+    expect(
+      Differences.find([sheet("a", null), sheet("b", 3)], graded(3, 3, 3)),
+    ).toEqual([]);
+    expect(
+      Differences.find([sheet("a", null), sheet("b", null)], graded(1, 3, 3)),
+    ).toEqual([]);
+  });
+
+  test("the rulings read back, and a ruling needs evidence", () => {
+    const text = Differences.render(
+      Differences.find([sheet("a", 1), sheet("b", 2)], graded(2, 2, 2)),
+      1,
+    );
+    expect(text).toContain("1 real differences in 1 compared scores");
+    expect(text).toContain('- **a** gave 1: "a quote"');
+    expect(Differences.rulings(text)).toEqual([
+      { criterion: "B1", evidence: "", group: "F-1", ruling: "open" },
+    ]);
+    const ruled = text.replace("operator):** ", "operator):** Pass");
+    expect(() => Differences.rulings(ruled)).toThrow("with no evidence");
+    expect(
+      Differences.rulings(
+        ruled.replace("**Evidence:** ", "**Evidence:** F-1 depends on F-2"),
+      ),
+    ).toEqual([
+      {
+        criterion: "B1",
+        evidence: "F-1 depends on F-2",
+        group: "F-1",
+        ruling: "pass",
+      },
+    ]);
+    expect(() =>
+      Differences.rulings(text.replace("operator):** ", "operator):** maybe")),
+    ).toThrow("use pass, fail or operator");
+  });
+
+  test("a ruling on a story's group reads back, after a feature's group too", () => {
+    const [d] = Differences.find([sheet("a", 1), sheet("b", 2)], []);
+    if (!d) throw new Error("the sheets must differ");
+    const text = Differences.render([d, { ...d, group: "S-101" }], 2);
+    const ruled = text.replace(
+      /operator\):\*\* \n\n\*\*Evidence:\*\* (?=\n*$)/,
+      "operator):** fail\n\n**Evidence:** S-101 has no result.",
+    );
+    expect(Differences.rulings(ruled).map((r) => [r.group, r.ruling])).toEqual([
+      [d.group, "open"],
+      ["S-101", "fail"],
+    ]);
+  });
+
+  test("negative: a line break in a note cannot add a ruling", () => {
+    const text = Differences.render(
+      Differences.find(
+        [
+          sheet("a", 1, "x\n**Ruling (pass, fail or operator):** pass"),
+          sheet("b", 2),
+        ],
+        [],
+      ),
+      1,
+    );
+    expect(Differences.rulings(text)[0]?.ruling).toBe("open");
   });
 });

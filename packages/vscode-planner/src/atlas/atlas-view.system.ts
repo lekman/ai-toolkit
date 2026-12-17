@@ -8,6 +8,7 @@ import type { IDocStore, IPageStorage, IToolHost } from "./interfaces.ts";
 import type { AtlasMode, AtlasRequest, RuntimeError } from "./types.ts";
 
 import { Atlas } from "./atlas.ts";
+import { Frame } from "./frame.ts";
 
 /** What the provider needs at render time. */
 export interface AtlasState {
@@ -17,6 +18,8 @@ export interface AtlasState {
   pagePath: null | string;
   /** The page source, or null when it could not be read. */
   source: null | string;
+  /** The console's address on the Atlas server, shown instead of the page file; null without one. */
+  url: null | string;
 }
 
 /**
@@ -70,7 +73,9 @@ export class AtlasBridge {
    * @returns The HTML, or a short note when the page cannot be read.
    */
   html(state: AtlasState, webview: vscode.Webview, mode?: AtlasMode): string {
-    const { pagePath, source } = state;
+    const { pagePath, source, url } = state;
+    const nonce = randomBytes(16).toString("base64");
+    if (url) return Frame.page(url, nonce);
     if (source === null) {
       return `<!doctype html><meta charset="utf-8"><body style="font-family:var(--vscode-font-family);padding:8px 12px">Could not read the Atlas page${
         pagePath ? ` at <code>${escapeHtml(pagePath)}</code>` : ""
@@ -79,7 +84,7 @@ export class AtlasBridge {
     return Atlas.page(source, {
       cspSource: webview.cspSource,
       ...(mode ? { mode } : {}),
-      nonce: randomBytes(16).toString("base64"),
+      nonce,
       storage: this.pageStorage.snapshot(),
     });
   }
@@ -107,6 +112,16 @@ export class AtlasBridge {
           ? { error: body.error, ok: false }
           : { ok: true, result: body.result }),
       });
+
+    // The frame does not wait for its link to open, so it gets no reply.
+    if (request.kind === "openLink") {
+      try {
+        await vscode.env.openExternal(vscode.Uri.parse(request.url, true));
+      } catch (error) {
+        console.error("Atlas could not open a link", error);
+      }
+      return;
+    }
 
     // The page does not wait for a storage write, so it gets no reply.
     if (request.kind === "storageSet") {

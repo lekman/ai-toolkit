@@ -216,6 +216,15 @@ export class Atlas {
       return { id, kind, ref };
     }
 
+    if (kind === "openLink") {
+      const { url } = message;
+      if (typeof url !== "string" || !/^https?:\/\/[^\s]{1,2000}$/.test(url)) {
+        return null;
+      }
+      // The parsed form, because VS Code refuses an address such as https:////example.com.
+      return URL.canParse(url) ? { id, kind, url: new URL(url).href } : null;
+    }
+
     if (kind === "storageSet") {
       const { key, value } = message;
       if (typeof key !== "string" || !STORAGE_KEY.test(key)) return null;

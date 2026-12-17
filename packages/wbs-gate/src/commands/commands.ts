@@ -18,6 +18,7 @@ import {
   PassRules,
   Records,
   Reports,
+  ScorerChecks,
   ShapeView,
   TREE_GROUP,
 } from "../grading";
@@ -237,12 +238,8 @@ export class Commands {
       Records.grades(Commands.readOptional(io, join(p.dir, "grades.jsonl"))),
       tree,
     );
-    const graderModels = new Set(grades.map((g) => g.model));
-    for (const s of sheets) {
-      if (!s.model) io.err(`${s.name} names no scorer model`);
-      else if (graderModels.has(s.model))
-        io.err(`${s.name} was scored by ${s.model}, which also graded`);
-    }
+    for (const problem of ScorerChecks.problems(sheets, grades))
+      io.err(problem);
     const found = Differences.find(sheets, grades);
     const compared = new Set(
       sheets.flatMap((s) =>
@@ -543,6 +540,7 @@ export class Commands {
   private static sheet(path: string, text: string): ScorerSheet {
     try {
       return {
+        blank: Calibration.blank(text),
         model: Calibration.model(text),
         name: basename(path, ".md"),
         scores: Calibration.parse(text),

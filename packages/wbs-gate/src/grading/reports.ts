@@ -13,6 +13,7 @@ import { Trees } from "../tree";
 import { Calibration, PRACTICE_URL } from "./calibration";
 import { GROUP_CRITERIA, PassRules, TREE_CRITERIA } from "./pass-rule";
 import { Records } from "./records";
+import { ScorerChecks } from "./scorer-checks";
 import { TREE_GROUP } from "./types";
 
 const READINGS: Record<Reading, string> = {
@@ -119,14 +120,16 @@ export class Reports {
     );
     if (sheets.length === 0)
       return [...lines, "No scorer has scored the calibration sheet yet.", ""];
-    const graderModels = new Set(grades.map((g) => g.model));
     lines.push(
       `Scorers: ${sheets.map((s) => `${s.name} (${s.model ?? "no model named"})`).join(", ")}.`,
       "",
     );
-    if (sheets.some((s) => s.model && graderModels.has(s.model)))
+    const problems = ScorerChecks.problems(sheets, grades);
+    if (problems.length > 0)
       lines.push(
-        "A scorer shares a model with the graders, so shared blind spots are more likely.",
+        "These lower the trust in the result. A model that scores its own grades, or fills two sheets, shares its blind spots with itself.",
+        "",
+        ...problems.map((x) => `- ${x}.`),
         "",
       );
     const rows = Calibration.agreement(

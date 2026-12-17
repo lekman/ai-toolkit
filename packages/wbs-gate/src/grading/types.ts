@@ -72,6 +72,8 @@ export interface CalibrationScore {
 
 /** One filled calibration sheet. */
 export interface ScorerSheet {
+  /** How many rows have no score. */
+  blank?: number;
   /** The model that scored the sheet, when the sheet names it. */
   model?: string;
   /** The scorer's name, which is the sheet's file name. */

@@ -63,6 +63,15 @@ export const QUESTIONS: Record<string, { name: string; question: string }> = {
   },
 };
 
+/** How to choose a score, word for word as the shape rubric and the grader prompt say it. */
+export const SCORE_RULES: string[] = [
+  "Score 2 only when the fix changes wording alone. When the fix adds, moves or removes a child, a dependency or a covered source, the score is 1 at most.",
+  "Score the finding, not your hope that a builder notices it. Two scorers who write the same finding must reach the same score.",
+  "Count a dependency as stated when the node has it, when its parent has it, or when another stated dependency leads to it.",
+  "Judge a node's own dependencies in the group where that node is a child. In the group where it is the parent, use them only to judge its children.",
+  "Judge B5 on the features in an epic's group and on the stories in a feature's group. Score a fault one level down in the group it belongs to.",
+];
+
 /** The score scale, as the shape rubric words it, and N/A. */
 export const SCALE: [string, string][] = [
   ["0", "Fails. The problem would cause wrong or wasted work."],
@@ -319,7 +328,16 @@ ${screens.join("\n")}
     );
   }
 
-  /** The model a filled sheet names as its scorer, or undefined when it names none. */
+  /** How many score rows a sheet leaves empty. */
+  static blank(sheet: string): number {
+    return sheet.split("\n").filter((line) => {
+      if (!/^\|\s*B[1-8]\s*\|/.test(line)) return false;
+      const cells = Calibration.cells(line);
+      return !(cells.length >= 4 ? cells[2] : cells[1]);
+    }).length;
+  }
+
+  /** The model named on the sheet, when it names one. */
   static model(sheet: string): string | undefined {
     const line = /^\*\*Scorer model:\*\*[ \t]*(.*)$/m.exec(sheet);
     return line?.[1]?.trim() || undefined;
@@ -361,7 +379,9 @@ ${screens.join("\n")}
       "",
       "Each group holds what scoring it needs: the parent with its own dependencies, the text of each source item it covers, and each child with its dependencies and its leaves with their sizes and dependencies. The parent's dependencies apply to each of its children. The graders read the same nodes, with the whole `tree.yaml` and `sources.yaml` beside this sheet.",
       "",
-      "For each row, write the score and a note. A score of 2 or 3 needs a quote from the group in the note. Write N/A when the question does not apply, with the reason in the note; N/A is left out of agreement. Give each group a confidence: high, medium or low.",
+      "For each row, write the score and a note. A score of 2 or 3 needs a quote from the group in the note, word for word and in double quotes. Write N/A when the question does not apply, with the reason in the note; N/A is left out of agreement. Give each group a confidence: high, medium or low.",
+      "",
+      "Write your exact model id on the next line, such as `claude-sonnet-5-5`.",
       "",
       "**Scorer model:** ",
       "",
@@ -370,6 +390,10 @@ ${screens.join("\n")}
       "| Score | Meaning |",
       "| ----- | ------- |",
       ...SCALE.map(([k, v]) => `| ${k} | ${v} |`),
+      "",
+      "## How to Choose the Score",
+      "",
+      ...SCORE_RULES.map((r, i) => `${i + 1}. ${r}`),
       "",
       "## Questions",
       "",

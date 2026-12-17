@@ -63,6 +63,9 @@ is one, although the scores are only one point apart.
 - **Another model where one is available.** Each sheet names the model that
   scored it. When a scorer shares a model with the graders, the report says
   so.
+- **The same rules for choosing a score.** Graders and scorers read the same
+  words about where a pass starts. Without them, two agents find the same
+  fault and score it on different sides of the pass line.
 - **A quote for every positive answer.** A passing score quotes the text that
   shows it, as the graders must.
 - **N/A when a question does not apply.** The scorer writes N/A with the

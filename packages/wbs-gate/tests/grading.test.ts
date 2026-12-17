@@ -15,12 +15,58 @@ import {
   Reports,
   RUBRIC_URL,
   SCALE,
+  SCORE_RULES,
+  ScorerChecks,
   ShapeView,
 } from "../src/grading";
 import { Seeder } from "../src/seeding";
 import { Checks, Trees } from "../src/tree";
 import { allScores, grade, lendingSources, lendingTree } from "./fixtures";
-import { rubricText } from "./rubric.system";
+import { graderPromptText, rubricText } from "./rubric.system";
+
+describe("ScorerChecks", () => {
+  test("one model has one key, however it is written", () => {
+    const names = [
+      "Sonnet 5.5",
+      "Claude Sonnet 5.5 (Bedrock)",
+      "claude-sonnet-5-5",
+      "eu.anthropic.claude-sonnet-5-5-v1:0",
+      "arn:aws:bedrock:eu-west-1:1:inference-profile/eu.anthropic.claude-sonnet-5-5-20260901-v1:0",
+    ];
+    expect(new Set(names.map((n) => ScorerChecks.modelKey(n))).size).toBe(1);
+    expect(ScorerChecks.modelKey("Opus 5.5")).not.toBe(
+      ScorerChecks.modelKey("Sonnet 5.5"),
+    );
+  });
+
+  test("names each problem that lowers the trust in a sheet", () => {
+    const score = (note?: string) => ({
+      criterion: "B1" as const,
+      group: "F-1",
+      note,
+      score: 2,
+    });
+    const grades = allScores("F-1", 2).map((g) => ({
+      ...g,
+      model: "claude-sonnet-5-5",
+    }));
+    const problems = ScorerChecks.problems(
+      [
+        { blank: 3, model: "Sonnet 5.5", name: "a", scores: [score("Fine.")] },
+        { model: "claude-sonnet-5-5", name: "b", scores: [score('"Loan"')] },
+        { model: "other-1", name: "c", scores: [score('"Loan"')] },
+      ],
+      grades,
+    );
+    expect(problems).toEqual([
+      "a has 3 rows with no score",
+      "a has 1 passing scores with no quote: F-1 B1",
+      "a was scored by Sonnet 5.5, which also graded",
+      "b was scored by claude-sonnet-5-5, which also graded",
+      "b and a were scored by one model",
+    ]);
+  });
+});
 
 describe("PassRules", () => {
   test("a group with every score 2 or 3 passes", () => {
@@ -469,6 +515,13 @@ describe("Calibration.sheet", () => {
     for (const [score, meaning] of SCALE.slice(0, 4))
       expect(rubric).toContain(`| ${score}     | ${meaning}`);
     expect(sheet.indexOf("## Scale")).toBeLessThan(sheet.indexOf("---"));
+    // Graders and scorers must choose a score by the same rules.
+    const flat = (s: string) => s.replace(/\s+/g, " ");
+    for (const rule of SCORE_RULES) {
+      expect(sheet).toContain(rule);
+      expect(flat(rubric)).toContain(rule);
+      expect(flat(graderPromptText())).toContain(rule);
+    }
   });
 
   test("each group holds the parent's sources, each child's dependencies by title and its leaves with sizes", () => {

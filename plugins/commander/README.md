@@ -58,7 +58,8 @@ act in without you.
   order the work with quick, valuable tasks first, propose what to move to
   which day, and draft a stand-up that stays a draft until the operator
   confirms it. It moves no task, shows no financial figure, and runs from
-  launchd without a model. With `weeklyHours` set on a client, the load is
+  launchd without a model. `scripts/day/morning.ts` makes the same plan and
+  carries it out, for `/planner:morning` in the planner plugin. With `weeklyHours` set on a client, the load is
   the hours agreed for the week less what is logged and the standing
   meetings. `/commander:brief respond` then clears the open asks: a script
   closes those that a merge, a logged decision or an older copy answers,

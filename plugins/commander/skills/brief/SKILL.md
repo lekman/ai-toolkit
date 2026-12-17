@@ -12,7 +12,11 @@ tailnet. The model's part is small: add notes the numbers do not show, keep
 the trips current, and take the operator's answer on the stand-up.
 
 The brief moves no task. Its moves are proposals; `/planner:triage`, the
-operator or [Respond](SKILL.md#respond) applies them.
+operator or [Respond](SKILL.md#respond) applies them. `/planner:morning` makes
+the same plan and carries it out, when it is scheduled to run before the brief.
+
+A task that is blocked or claimed by a session keeps its day and counts no
+effort, so the load is the work that is the operator's to do.
 
 With the argument `respond`, do Step 1 and then go to [Respond](SKILL.md#respond).
 Steps 2 to 5 are for the brief itself.

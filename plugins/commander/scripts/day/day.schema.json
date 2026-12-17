@@ -602,6 +602,13 @@
             "null"
           ]
         },
+        "due": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The day it has to be finished, YYYY-MM-DD."
+        },
         "kind": {
           "type": [
             "string",

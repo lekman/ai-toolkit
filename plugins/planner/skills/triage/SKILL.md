@@ -58,7 +58,7 @@ applies them only after the operator confirms, as for the dashboard:
 
 Read the load with `task_search` (`clientId`, `kinds: ["work", "admin"]`,
 `scheduledFrom` and `scheduledTo` for the day or week). Hours come from
-`effort`, as in `/planner:morning`.
+`effort`: XS 0.5, S 1, M 3, L 6, XL 12, and 3 for an unsized item.
 
 Research stays out of the proposal. Read it with a second search,
 `kinds: ["research"]` with the same days, and show each one as a fixed line

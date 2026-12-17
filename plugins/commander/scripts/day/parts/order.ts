@@ -27,7 +27,7 @@ export function orderSection(day: DayFile): string {
         <td>${esc(clientName(brief, p.clientId))}</td>
         <td class="mono">${esc(p.businessValue ?? "not set")}</td>
         <td class="mono">${esc(p.effort ?? "not set")}</td>
-        <td>${now ? askChip(now) : p.moveTo ? `<span class="tag moved">move to ${esc(shortDate(p.moveTo))}</span>` : `<span class="tag done">today</span>`}</td>
+        <td>${now ? askChip(now) : p.moveTo ? `<span class="tag moved">move to ${esc(shortDate(p.moveTo))}</span>` : p.blocked ? `<span class="tag held">blocked</span>` : p.claimedBy ? `<span class="tag">claimed</span>` : `<span class="tag done">today</span>`}</td>
       </tr>`;
       })
       .join("")}</tbody>

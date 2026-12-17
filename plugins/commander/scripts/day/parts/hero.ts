@@ -2,7 +2,7 @@
 import type { DayFile } from "../io.ts";
 
 import { esc } from "../html.ts";
-import { longDate, shortDate } from "../model.ts";
+import { isHeld, longDate, shortDate } from "../model.ts";
 import { css } from "./css.ts";
 import { rows } from "./loose.ts";
 
@@ -62,7 +62,7 @@ const VERDICT: Record<string, { word: string; cls: string }> = {
 export function briefHeader(day: DayFile): Header {
   const brief = day.brief!;
   const verdict = VERDICT[brief.load.verdict]!;
-  const keep = brief.planned.filter((p) => !p.moveTo);
+  const keep = brief.planned.filter((p) => !p.moveTo && !isHeld(p));
   const moves = brief.planned.filter((p) => p.moveTo);
   const keyDates = brief.planned.filter((p) => p.urgency === "now");
   const budget = brief.load.budget;

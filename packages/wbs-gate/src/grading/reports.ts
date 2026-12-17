@@ -124,7 +124,7 @@ export class Reports {
       `Scorers: ${sheets.map((s) => `${s.name} (${s.model ?? "no model named"})`).join(", ")}.`,
       "",
     );
-    const problems = ScorerChecks.problems(sheets, grades);
+    const problems = ScorerChecks.problems(calibration, grades);
     if (problems.length > 0)
       lines.push(
         "These lower the trust in the result. A model that scores its own grades, or fills two sheets, shares its blind spots with itself.",

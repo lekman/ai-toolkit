@@ -97,7 +97,7 @@ export class Differences {
   static rulings(text: string): Ruling[] {
     const out: Ruling[] = [];
     for (const line of text.split("\n")) {
-      const heading = /^### ([EF]-\d+) (B[1-8])\s*$/.exec(line);
+      const heading = /^### ([EFST]-\d+) (B[1-8])\s*$/.exec(line);
       if (heading) {
         out.push({
           criterion: heading[2] as Criterion,

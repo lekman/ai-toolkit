@@ -314,6 +314,32 @@ describe("Reports", () => {
   });
 });
 
+describe("Reports, with scorers' sheets", () => {
+  test("a sheet nobody filled is named, and its scores are not counted", () => {
+    const report = Reports.render({
+      calibration: [
+        {
+          model: "Opus 5.5",
+          name: "a.md",
+          scores: [{ criterion: "B1", group: "F-101", score: 1 }],
+        },
+        {
+          blank: 8,
+          model: "Haiku 5.5",
+          name: "b.md",
+          scores: [{ criterion: "B1", group: "F-101", score: null }],
+        },
+      ],
+      checks: [],
+      decisions: [],
+      grades: [],
+      tree: lendingTree(),
+    });
+    expect(report).toContain("- b.md has 8 rows with no score.");
+    expect(report).toContain("Scorers: a.md (Opus 5.5).");
+  });
+});
+
 describe("Calibration", () => {
   /** Fill the first group's row for a criterion with a score and a note. */
   const fill = (sheet: string, id: string, score: string, note = "") =>
@@ -992,6 +1018,20 @@ describe("Differences", () => {
     expect(() =>
       Differences.rulings(text.replace("operator):** ", "operator):** maybe")),
     ).toThrow("use pass, fail or operator");
+  });
+
+  test("a ruling on a story's group reads back, after a feature's group too", () => {
+    const [d] = Differences.find([sheet("a", 1), sheet("b", 2)], []);
+    if (!d) throw new Error("the sheets must differ");
+    const text = Differences.render([d, { ...d, group: "S-101" }], 2);
+    const ruled = text.replace(
+      /operator\):\*\* \n\n\*\*Evidence:\*\* (?=\n*$)/,
+      "operator):** fail\n\n**Evidence:** S-101 has no result.",
+    );
+    expect(Differences.rulings(ruled).map((r) => [r.group, r.ruling])).toEqual([
+      [d.group, "open"],
+      ["S-101", "fail"],
+    ]);
   });
 
   test("negative: a line break in a note cannot add a ruling", () => {

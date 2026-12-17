@@ -65,10 +65,11 @@ export function proposedSection(day: DayFile): string {
     `<ul class="items">${moves
       .map((p) =>
         stands.has(p.id)
-          ? `<li class="decided">${askChip(stands.get(p.id)!)}<s>${esc(p.title)}</s> <span class="muted">· ${esc(clientName(brief, p.clientId))}</span></li>`
-          : `<li><span class="tag moved">${esc(shortDate(p.moveTo!))}</span>${esc(p.title)} <span class="muted">· ${esc(clientName(brief, p.clientId))} · ${esc(p.why)}</span></li>`,
+          ? `<li class="decided"${rowClients([p.clientId])}>${askChip(stands.get(p.id)!)}<s>${esc(p.title)}</s> <span class="muted">· ${esc(clientName(brief, p.clientId))}</span></li>`
+          : `<li${rowClients([p.clientId])}><span class="tag moved">${esc(shortDate(p.moveTo!))}</span>${esc(p.title)} <span class="muted">· ${esc(clientName(brief, p.clientId))} · ${esc(p.why)}</span></li>`,
       )
       .join("")}</ul>`,
+    filterTools(brief),
   );
 }
 

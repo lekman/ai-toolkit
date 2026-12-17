@@ -37,7 +37,7 @@ the rubric says.
   not change after the grader scores are known.
 - **Everything needed to score is on the page.** Show each item with the
   context the graders read elsewhere, such as the text of its sources, the
-  titles of its dependencies and the sizes of its leaves, so the operator
+  titles of its dependencies, its parent's dependencies and the sizes of its leaves, so the operator
   never looks it up. The scale and the questions sit at the top and beside
   each score.
 - **A quote for every positive answer.** When the operator gives an item a

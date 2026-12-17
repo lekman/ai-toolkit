@@ -83,10 +83,22 @@ export interface PlantedDefect {
   node: string;
 }
 
+/** A node another node depends on, with its title. */
+export interface DependencyView {
+  id: string;
+  title: string;
+}
+
+/** A leaf under a picked group's child, with the nodes it depends on. */
+export interface LeafView {
+  dependsOn: DependencyView[];
+  node: TreeNode;
+}
+
 /** One child of a picked group, with what the calibration sheet shows about it. */
 export interface ChildView {
-  dependsOn: { id: string; title: string }[];
-  leaves: TreeNode[];
+  dependsOn: DependencyView[];
+  leaves: LeafView[];
   node: TreeNode;
 }
 
@@ -94,6 +106,8 @@ export interface ChildView {
 export interface GroupView {
   children: ChildView[];
   covers: { from?: string; id: string; text?: string }[];
+  /** The parent's own dependencies, which apply to every child. */
+  dependsOn: DependencyView[];
   notApplicable: Partial<Record<Criterion, string>>;
   parent: TreeNode;
 }

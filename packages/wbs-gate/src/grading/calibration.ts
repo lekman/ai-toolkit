@@ -3,6 +3,7 @@ import type {
   CalibrationScore,
   Confidence,
   Criterion,
+  DependencyView,
   GradeRecord,
   GroupView,
 } from "./types";
@@ -186,9 +187,9 @@ export class Calibration {
     const screens = views.map((v, i) => {
       const children = v.children.map((c) => {
         const sizes =
-          c.leaves.length === 1 && c.leaves[0]?.id === c.node.id
+          c.leaves.length === 1 && c.leaves[0]?.node.id === c.node.id
             ? `<p><b>Size</b> ${e(c.node.size ?? "none given")}</p>`
-            : `<p><b>Leaves</b></p>${list(c.leaves.map((l) => `<span class="size">${e(l.size ?? "?")}</span> ${node(l)}: ${e(l.outcome)}`))}`;
+            : `<p><b>Leaves</b></p>${list(c.leaves.map((l) => `<span class="size">${e(l.node.size ?? "?")}</span> ${node(l.node)}: ${e(l.node.outcome)}${e(Calibration.needs(l.dependsOn))}`))}`;
         return `<div class="child">
 <h3>${node(c.node)}</h3>
 <p><b>Outcome</b> ${e(c.node.outcome)}</p>
@@ -211,6 +212,7 @@ ${sizes}
 <p><b>Outcome</b> ${e(v.parent.outcome)}</p>
 <p><b>Non-goals</b></p>${list((v.parent.non_goals ?? []).map(e))}
 <p><b>Covers</b></p>${list(covers)}
+<p><b>Depends on</b></p>${list(v.dependsOn.map((d) => `${e(d.id)} ${e(d.title)}`))}
 <h3 class="kids">Children</h3>
 ${children.join("\n")}
 <h3 class="kids">Questions</h3>
@@ -330,8 +332,8 @@ ${screens.join("\n")}
    * Write the sheet for `count` groups picked by `random`, which `seed`
    * started. The scale and the questions come first. Each group then shows
    * what scoring it needs: the parent with the text of each source item it
-   * covers, and each child with its dependencies by title and its leaves
-   * with their sizes. A question that cannot apply is filled as N/A with the
+   * covers and its own dependencies, and each child with its dependencies by
+   * title and its leaves with their sizes and dependencies. A question that cannot apply is filled as N/A with the
    * reason. There are no grader scores. Groups in `shown` are left out,
    * because the shape view already prints their grader scores and the
    * operator would not score them blind.
@@ -348,7 +350,7 @@ ${screens.join("\n")}
       "",
       `Score each group on B1 to B8 before you read the shape view or the grades. ${views.length} groups, picked at random with seed ${options.seed} from those whose grader scores the shape view does not print. The [shape rubric](${RUBRIC_URL}) and [Calibration for Agent Grading](${PRACTICE_URL}) say more.`,
       "",
-      "Each group holds what scoring it needs: the parent, the text of each source item it covers, and each child with its dependencies and its leaves with their sizes. The graders read the same nodes, with the whole `tree.yaml` and `sources.yaml` beside this sheet.",
+      "Each group holds what scoring it needs: the parent with its own dependencies, the text of each source item it covers, and each child with its dependencies and its leaves with their sizes and dependencies. The parent's dependencies apply to each of its children. The graders read the same nodes, with the whole `tree.yaml` and `sources.yaml` beside this sheet.",
       "",
       "For each row, write the score and a note. A score of 2 or 3 needs a quote from the group in the note. Write N/A when the question does not apply, with the reason in the note; N/A is left out of agreement. Give each group a confidence: high, medium or low.",
       "",
@@ -393,6 +395,8 @@ ${screens.join("\n")}
               `${s.id}${s.from ? ` (${s.from})` : ""}: ${s.text ?? "not in sources.yaml"}`,
           ),
         ),
+        "- **Depends on:**",
+        ...bullets(v.dependsOn.map((d) => `${d.id} ${d.title}`)),
         "",
         "### Children",
         "",
@@ -407,14 +411,15 @@ ${screens.join("\n")}
           "- **Depends on:**",
           ...bullets(c.dependsOn.map((d) => `${d.id} ${d.title}`)),
         );
-        if (c.leaves.length === 1 && c.leaves[0]?.id === c.node.id)
+        if (c.leaves.length === 1 && c.leaves[0]?.node.id === c.node.id)
           lines.push(`- **Size:** ${c.node.size ?? "none given"}`);
         else
           lines.push(
             "- **Leaves:**",
             ...bullets(
               c.leaves.map(
-                (l) => `${l.size ?? "no size"} · ${nodeLine(l)}: ${l.outcome}`,
+                (l) =>
+                  `${l.node.size ?? "no size"} · ${nodeLine(l.node)}: ${l.node.outcome}${Calibration.needs(l.dependsOn)}`,
               ),
             ),
           );
@@ -462,6 +467,13 @@ ${screens.join("\n")}
       .replace(/"/g, "&quot;");
   }
 
+  /** A leaf's dependencies as the end of its line, or nothing when it has none. */
+  private static needs(dependsOn: DependencyView[]): string {
+    return dependsOn.length
+      ? ` (depends on ${dependsOn.map((d) => `${d.id} ${d.title}`).join("; ")})`
+      : "";
+  }
+
   /**
    * The groups the sheet shows, in id order. The draw is the same for the
    * same groups, `shown` and seed, so a sheet can be written again.
@@ -489,19 +501,23 @@ ${screens.join("\n")}
     const sources = new Map(
       (options.sources?.sources ?? []).map((s) => [s.id, s]),
     );
-    const children = g.children.map((node) => ({
-      dependsOn: (node.depends_on ?? []).map((id) => ({
+    const dependsOn = (node: TreeNode): DependencyView[] =>
+      (node.depends_on ?? []).map((id) => ({
         id,
         title: byId.get(id)?.title ?? "not in the tree",
-      })),
-      leaves: tree ? Trees.leavesUnder(tree, node.id) : [node],
+      }));
+    const children = g.children.map((node) => ({
+      dependsOn: dependsOn(node),
+      leaves: (tree ? Trees.leavesUnder(tree, node.id) : [node]).map(
+        (leaf) => ({ dependsOn: dependsOn(leaf), node: leaf }),
+      ),
       node,
     }));
     const notApplicable: Partial<Record<Criterion, string>> = {};
     if (!g.children.some((c) => c.type === "feature" || c.type === "story"))
       notApplicable.B5 =
         "No child is a feature or a story, and the question is about those.";
-    if (!children.some((c) => c.leaves.some((l) => l.size)))
+    if (!children.some((c) => c.leaves.some((l) => l.node.size)))
       notApplicable.B7 =
         "No leaf in this group has a size, so there is no size to judge.";
     return {
@@ -510,6 +526,7 @@ ${screens.join("\n")}
         const s = sources.get(id);
         return s ? { from: s.from, id, text: s.text } : { id };
       }),
+      dependsOn: dependsOn(g.parent),
       notApplicable,
       parent: g.parent,
     };

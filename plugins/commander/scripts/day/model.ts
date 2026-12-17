@@ -634,7 +634,7 @@ export function plan(
       (t) => !item.due || t <= item.due,
     );
     if (!inTime.length) {
-      take(item);
+      if (!off) take(item);
       return { ...base, moveTo: null, why: "Due before the next free day." };
     }
     const target = inTime.reduce((a, b) => (loadOn(b) < loadOn(a) ? b : a));

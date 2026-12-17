@@ -164,6 +164,16 @@ describe("a client's day off", () => {
     expect(effortOn(score(items[2]!), DAY)).toBe(3);
   });
 
+  it("leaves the day's hours to others when its task is due during it", () => {
+    setDaysOff([], { globex: [DAY, "2026-03-12", "2026-03-13", "2026-03-16"] });
+    const [first, second] = planned(
+      [other("b", { businessValue: "high", due: "2026-03-16" }), item("a")],
+      3,
+    );
+    expect([first!.id, first!.moveTo]).toEqual(["b", null]);
+    expect([second!.id, second!.moveTo]).toEqual(["a", null]);
+  });
+
   it("is no day the evening wrap moves to", () => {
     setDaysOff([], { globex: ["2026-03-12", "2026-03-13"] });
     expect(wrapTarget(item("a"), DAY)).toBe("2026-03-12");

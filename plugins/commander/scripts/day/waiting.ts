@@ -433,3 +433,35 @@ export function titleOf(item: string, max = 140): string {
   const cut = item.slice(0, max);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 30)).trimEnd()}…`;
 }
+
+/** An ask closed today, as the evening page lists it. */
+export interface ClosedAsk {
+  title: string;
+  clientId: string;
+}
+
+/**
+ * The waiting list for a page rendered again after the wrap ran. `current`
+ * is the list read now. An ask that was on the stored list and is gone now
+ * joins the asks done today when `isDone` says its task is done, so an ask
+ * that an agent closed after the wrap shows as done, and one that was
+ * dropped leaves the page.
+ */
+export function refreshWaiting(
+  stored: { waiting?: Cluster[]; waitingDone?: ClosedAsk[] },
+  current: Cluster[],
+  isDone: (id: string) => boolean,
+): { waiting: Cluster[]; waitingDone: ClosedAsk[] } {
+  const open = new Set(current.flatMap((c) => c.ids));
+  const waitingDone = [...(stored.waitingDone ?? [])];
+  for (const was of stored.waiting ?? []) {
+    if (was.ids.some((id) => open.has(id))) continue;
+    const clientId = was.clientIds[0] ?? "";
+    const listed = waitingDone.some(
+      (d) => d.title === was.title && d.clientId === clientId,
+    );
+    if (!listed && was.ids.some(isDone))
+      waitingDone.push({ title: was.title, clientId });
+  }
+  return { waiting: current, waitingDone };
+}

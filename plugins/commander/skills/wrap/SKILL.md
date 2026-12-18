@@ -347,7 +347,7 @@ H-0929-9 from Commander: check your open tasks and your asks to <operator>
 
 Goal: the task database shows only what is really open for you and for <operator> tonight.
 Context: end-of-day wrap. Use the tasks tools: your claimed and open tasks, and every task you raised that waits on <operator>.
-Do: complete each one that is done, with the evidence in the note (pull request, run, file, the answer). Drop duplicates. Move what is still open to the day it can happen. Do not create new asks.
+Do: complete each work task that is done, with the evidence in the note (pull request, run, file). Close an ask to <operator> only when <operator> answered it, with the answer in the note, or when it is a duplicate of one that stays open. An ask with no answer stays open, even when the work around it has moved on. Move what is still open to the day it can happen. Do not create new asks.
 Constraints: only tasks you own or raised. Keep working on your current work; this is a check, not new work.
 Done when: every such task is done, dropped, or open with a reason.
 
@@ -488,9 +488,14 @@ operator says one is done, or you see the evidence, close it with
 rendered before them lists asks that are gone a minute later. When every
 running agent has replied, close its row and render once. When some have
 not, do not wait for them: render now, and run the same `render` command
-again each time a reply arrives. A second render replaces the page under
-the same link. Say in the Step 9 report which of the two happened, and
-which agents had not replied at the last render.
+again each time a reply arrives. Each render reads the waiting list from
+the task database again, and changes no task. An ask closed since the last
+render shows as done today, and a dropped one leaves the page. Each render
+is a new page with its own link, and the older page stays in the archive
+as it was. So give the operator the new link after every render. The
+`latestUrl` the command prints always opens the newest wrap page. Say in
+the Step 9 report which of the two happened, and which agents had not
+replied at the last render.
 
 Then render, archive and open the page. The run keeps it as
 `<YYYY-MM-DD-HHMM>-wrap` in the archive folder with the day's JSON beside

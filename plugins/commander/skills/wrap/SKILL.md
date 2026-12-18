@@ -1,6 +1,6 @@
 ---
 name: wrap
-description: End the commander's day across every client in one run - complete and roll tasks in the task database from evidence, release claims of sessions that are gone, ask active workers for timesheet lines and repo clean-up, close answered ledger rows, write the commander handover and the month's work log, then report. "/commander:wrap dry" prints every write and message and changes nothing. Use only when the user asks for it - "/commander:wrap", "wrap up the day" or "end of day" in the commander session. Never start it on your own initiative.
+description: End the commander's day across every client in one run - complete and roll tasks in the task database from evidence, release claims of sessions that are gone, close the asks the operator has answered, ask active workers for timesheet lines and repo clean-up, ask every running agent to check its own tasks and asks, close answered ledger rows, write the commander handover and the month's work log, then report. "/commander:wrap dry" prints every write and message and changes nothing. Use only when the user asks for it - "/commander:wrap", "wrap up the day" or "end of day" in the commander session. Never start it on your own initiative.
 user-invocable: true
 ---
 
@@ -29,15 +29,18 @@ or message:
 ```markdown
 | Step | Action        | Target                     | Detail                                   |
 | ---- | ------------- | -------------------------- | ---------------------------------------- |
-| 2    | complete      | 01j… Release 2.4           | acme/app#41 merged and released          |
-| 2    | move          | 01j… Renew the certificate | 2026-09-29 → 2026-09-30                  |
-| 2    | release claim | 01j… Fix the importer      | held by Globex Local, not running        |
-| 2    | message       | Acme                       | asks it to finish or move 01j…           |
-| 3    | message       | Acme                       | timesheet line for today                 |
-| 4    | message       | Acme                       | prune merged branches and worktrees      |
-| 5    | ledger        | H-0929-2                   | sent → done                              |
-| 5    | handover      | handovers/Commander.md     | 4 open items                             |
-| 6    | work log      | 2026/September.md          | Tuesday 29 September: 2 clients, 7 lines |
+| 2b   | close ask     | 01j… Approve the release   | Decision: "yes, release it" → complete   |
+| 2b   | close ask     | 01j… Say when you are done | Duplicate of 01j…                        |
+| 3    | complete      | 01j… Release 2.4           | acme/app#41 merged and released          |
+| 3    | move          | 01j… Renew the certificate | 2026-09-29 → 2026-09-30                  |
+| 3    | release claim | 01j… Fix the importer      | held by Globex Local, not running        |
+| 3    | message       | Acme                       | asks it to finish or move 01j…           |
+| 4    | message       | Acme                       | timesheet line for today                 |
+| 5    | message       | Acme                       | prune merged branches and worktrees      |
+| 5b   | message       | Acme                       | check its open tasks and asks            |
+| 6    | ledger        | H-0929-2                   | sent → done                              |
+| 6    | handover      | handovers/Commander.md     | 4 open items                             |
+| 7    | work log      | 2026/September.md          | Tuesday 29 September: 2 clients, 7 lines |
 ```
 
 Under the table, print the full text of each message, the handover and the
@@ -155,6 +158,40 @@ memory of the conversation.
 A roster worker was **active today** when it has a ledger row from today, a
 log note or state change in the task report, a merged pull request in its
 client's repositories, or a `Done:` status.
+
+## Step 2b: Close Answered Asks
+
+An ask is an open task that waits on the operator: it is blocked, and its
+`blockedOn.waitingFor` names the `operator` in
+`~/.claude/commander/day.json`. The operator often answers an ask in the
+commander's chat, and the answer is passed on while the task stays open.
+The evening page then lists asks that are already answered. Close them
+here, before anything else changes the task database.
+
+Read every such task over all clients with `task_search` (`blocked: true`)
+and `task_get`. For each one, look for the operator's answer in this
+conversation and in the ledger's `Result` column.
+
+- **Answered.** Write the answer on the task first, with `task_log` and a
+  note that starts with `Decision:` and gives the operator's words. Then do
+  what the answer says:
+  - The ask is settled → `task_complete`.
+  - The operator said no, or the ask no longer applies → `task_update`
+    with `state: "dropped"`.
+  - The operator named a later day → `task_update` with that
+    `scheduledFor`. The task stays open.
+- **The same ask under two ids or two clients.** Two sessions often raise
+  one ask, and a session that works for two clients raises it under each.
+  Keep the oldest. Complete each other one with the note
+  `Duplicate of <id>`, and add `Also raised by <session>.` to the log of
+  the one that stays, so the page still names every session that asked.
+- **No answer found.** Leave the task as it is. Never close an ask because
+  it is old, and never write a `Decision:` note from what the operator
+  probably meant.
+
+An ask that another running session has claimed is closed the same way. It
+is the operator's answer that closes it, and the claim rule in Step 3
+covers work items, not asks.
 
 ## Step 3: Bring the Task Database Up to Date
 
@@ -296,10 +333,33 @@ Reply with: hc send <commander terminal> "H-0929-8 DONE | BLOCKED: <one line>"
 Start now.
 ```
 
-The timesheet request and this one are two handoffs, because they are
-answered at different times. Send each as its own message. When the worker
-is still busy with the first, the second waits as `queued` and
-`/commander:nudge` sends it, so the two never arrive in one turn.
+## Step 5b: Ask Every Agent to Check Its Open Tasks and Asks
+
+Step 2b closes what the commander can see. Each agent knows more about its
+own tasks: what it finished without a note, and which of its asks the
+operator answered in its own session. Send one handoff to every roster
+agent that is running. That includes an agent that was not active today,
+and one that gets no timesheet or clean-up handoff. Record it in the
+ledger with `Task` set to `Check open tasks and asks`.
+
+```text
+H-0929-9 from Commander: check your open tasks and your asks to <operator>
+
+Goal: the task database shows only what is really open for you and for <operator> tonight.
+Context: end-of-day wrap. Use the tasks tools: your claimed and open tasks, and every task you raised that waits on <operator>.
+Do: complete each one that is done, with the evidence in the note (pull request, run, file, the answer). Drop duplicates. Move what is still open to the day it can happen. Do not create new asks.
+Constraints: only tasks you own or raised. Keep working on your current work; this is a check, not new work.
+Done when: every such task is done, dropped, or open with a reason.
+
+Reply with: hc send <commander terminal> "H-0929-9 DONE: <n> closed, <n> open | open asks: <ids, one line each>"
+Start now.
+```
+
+The timesheet request, the clean-up request and this one are three
+handoffs, because they are answered at different times. Send each as its
+own message, with its own ledger row. When the worker is still busy with
+an earlier one, the next waits as `queued` and `/commander:nudge` sends
+it, so no two arrive in one turn.
 
 ## Step 6: Close the Ledger and Write the Handover
 
@@ -424,6 +484,14 @@ sessions is one row. Asks closed today show as done today. When the
 operator says one is done, or you see the evidence, close it with
 `tasks done <id>` before the render.
 
+**Render after the Step 5b replies.** Each reply closes asks, so a page
+rendered before them lists asks that are gone a minute later. When every
+running agent has replied, close its row and render once. When some have
+not, do not wait for them: render now, and run the same `render` command
+again each time a reply arrives. A second render replaces the page under
+the same link. Say in the Step 9 report which of the two happened, and
+which agents had not replied at the last render.
+
 Then render, archive and open the page. The run keeps it as
 `<YYYY-MM-DD-HHMM>-wrap` in the archive folder with the day's JSON beside
 it, adds it to the archive's index page, and prints both links. Nothing in
@@ -452,8 +520,11 @@ End with this, kept to one screen:
 ```
 
 One block per client with activity or with items moved. Then, only when not
-empty, one line each for: pull requests with no task, completions the server
-refused, workers that were not asked, and what could not be read.
+empty, one line each for: asks closed in Step 2b with how many were
+duplicates, pull requests with no task, completions the server refused,
+workers that were not asked, and what could not be read. Add one line on
+the page: rendered after every Step 5b reply, or rendered early and
+rendered again, with the agents still to reply.
 
 End the reply with one **To do** list of what waits on the operator: the
 questions asked in Step 4, rows in `decision` or `blocked`, start commands
@@ -470,6 +541,8 @@ starts with `Done: end-of-day wrap`, and the per-client report as the detail.
 - Never edit an item that a running session other than the commander has
   claimed.
 - Never complete an item without the evidence in Step 3.
+- Never close an ask without the operator's answer or a duplicate that
+  stays open (Step 2b).
 - Never send hours the commander estimated.
 - Ask the operator with `AskUserQuestion`, which they answer in the terminal
   or from Atlas.

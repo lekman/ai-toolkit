@@ -58,6 +58,15 @@ them already.
 - **Close the day.** When the operator asks to wrap up, run
   `/commander:wrap`, not `/wrap:day`. It covers every client, and asks
   workers for timesheet lines and repo clean-up instead of doing them.
+- **Close an ask when it is answered.** When the operator answers an ask in
+  this chat, close its task in the same turn: `task_log` a note that starts
+  with `Decision:` and gives the operator's words, then complete, drop or
+  move the task as the answer says. Passing the answer on to a worker does
+  not close the task, and an open task stays on the evening page.
+- **Search before you raise an ask.** Before you raise an ask for the
+  operator, search the open tasks that wait on the operator for one with
+  the same meaning, under every client. When one exists, add
+  `Also raised by <session>.` to its log and do not add a second.
 - **Scale.** When work queues behind a busy session, run `/commander:scale` and
   recommend opening another session rather than waiting.
 

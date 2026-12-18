@@ -17,9 +17,11 @@ import {
   asks,
   blocks,
   cluster,
+  type Cluster,
   commentOf,
   conflicts,
   names,
+  refreshWaiting,
   refs,
   sameAsk,
   sameRef,
@@ -952,5 +954,53 @@ describe("asks through the day", () => {
     expect(html).toContain("moved to Tue 8 Dec");
     expect(html).not.toContain("move to Mon 7 Dec");
     expect(html).not.toContain("<s>Write the Globex report</s>");
+  });
+});
+
+describe("the waiting list at a second render", () => {
+  const ask = (id: string, title: string): Cluster => ({
+    title,
+    clientIds: ["acme"],
+    since: "2026-09-28",
+    raisedBy: ["Builder"],
+    blocking: false,
+    ids: [id],
+  });
+  const stored = {
+    waiting: [ask("a", "Approve the release"), ask("b", "Pick a colour")],
+    waitingDone: [{ title: "Sign the form", clientId: "acme" }],
+  };
+
+  it("shows an ask closed after the wrap as done today", () => {
+    const out = refreshWaiting(
+      stored,
+      [ask("b", "Pick a colour")],
+      (id) => id === "a",
+    );
+    expect(out.waiting.map((c) => c.ids[0])).toEqual(["b"]);
+    expect(out.waitingDone).toEqual([
+      { title: "Sign the form", clientId: "acme" },
+      { title: "Approve the release", clientId: "acme" },
+    ]);
+  });
+
+  it("takes a dropped ask off the page", () => {
+    const out = refreshWaiting(
+      stored,
+      [ask("b", "Pick a colour")],
+      () => false,
+    );
+    expect(out.waitingDone).toEqual(stored.waitingDone);
+  });
+
+  it("lists a new ask, and no done ask twice", () => {
+    const once = refreshWaiting(
+      stored,
+      [ask("c", "Name the host")],
+      () => true,
+    );
+    const twice = refreshWaiting(once, [ask("c", "Name the host")], () => true);
+    expect(twice.waiting.map((c) => c.ids[0])).toEqual(["c"]);
+    expect(twice.waitingDone).toHaveLength(3);
   });
 });

@@ -70,8 +70,11 @@ act in without you.
   It completes tasks in the task database from evidence, moves open items
   scheduled for today or earlier to the next working day, and releases claims
   of sessions that are gone. It leaves an item that a running session has
-  claimed alone and messages that session. It asks
+  claimed alone and messages that session. It closes each ask the operator
+  has answered, with the answer as a `Decision:` note, and each duplicate
+  of an ask. It asks
   active workers for their timesheet line and to prune their own repos,
+  asks every running agent to check its own open tasks and asks,
   closes answered ledger rows, and writes the commander handover and the
   month's work log. It changes nothing in a repository and never edits
   `Dashboard.md`. `/commander:wrap dry` prints every write and message and
@@ -335,7 +338,9 @@ task whose `blockedOn.waitingFor` is the operator's name.
   session that raised it. What blocks a worker comes first, then the
   oldest.
 - A task stays waiting until the operator says it is done or a worker sees
-  the evidence, and that session closes it with `tasks done <id>`. Nothing
+  the evidence, and that session closes it with `tasks done <id>`. Commander
+  closes an ask in the turn the operator answers it in Commander's chat,
+  and the wrap closes the answered ones that are left. Nothing
   closes it by a timer. The wrap shows it as done today on the day it is
   closed.
 - `TODO_TASKS=off` turns the recording off for a session. What it did, and

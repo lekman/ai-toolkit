@@ -13,6 +13,7 @@ import { join } from "node:path";
  *   bun wrap.ts --catch-up --date YYYY-MM-DD     record a past day; move nothing
  *   bun wrap.ts --backfill-from YYYY-MM-DD       catch up every day from then to yesterday
  *   bun wrap.ts render --date YYYY-MM-DD         render the page again from the day's file
+ *                                                and from the asks that wait now
  *
  * A run moves each open item scheduled for the day or earlier to the next
  * working day of its client, unless another session has claimed it. Those are
@@ -74,6 +75,7 @@ import { readPrs } from "./prs-io.ts";
 import { publishPage } from "./publish.ts";
 import { renderEvening } from "./render.ts";
 import { operatorOf, waitingClusters } from "./waiting-io.ts";
+import { type ClosedAsk, type Cluster, refreshWaiting } from "./waiting.ts";
 import { travel } from "./weather.ts";
 
 const prsOf = (prs: ReturnType<typeof readPrs>) => (prs ? { prs } : {});
@@ -276,6 +278,32 @@ export function missingDays(
   return out;
 }
 
+/**
+ * The waiting list read again for a second render, or nothing when the day
+ * has none or the task database cannot be read. It changes no task.
+ */
+function waitingNow(
+  wrap: { waiting?: Cluster[]; waitingDone?: ClosedAsk[] },
+  config: Config,
+  warnings: string[],
+): { waiting?: Cluster[]; waitingDone?: ClosedAsk[] } {
+  const operator = operatorOf(config);
+  if (!operator || !wrap.waiting) return {};
+  const failed: string[] = [];
+  const current = waitingClusters(operator, failed);
+  if (failed.length) {
+    warnings.push(...failed);
+    return {};
+  }
+  return refreshWaiting(wrap, current, (id) => {
+    try {
+      return show(id).state === "done";
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** Render a day's evening page, share it and open it, and give where it went. */
 export function publish(
   date: string,
@@ -334,6 +362,8 @@ if (import.meta.main) {
             ? {}
             : agendaOf(date, config, stored.wrap.meetings, late)),
           ...(stored.wrap.prs ? {} : prsOf(readPrs(date, config, late))),
+          // An agent may have closed an ask since the wrap ran.
+          ...waitingNow(stored.wrap, config, late),
         };
         if (Object.keys(added).length)
           writeDay({

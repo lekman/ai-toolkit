@@ -446,7 +446,14 @@ describe("the script", () => {
     const to = Object.fromEntries(
       out.moves.map((m: Move) => [m.id, m.to === WORKDAY ? "today" : "later"]),
     );
-    expect(to).toEqual({ a: "today", b: "later", g: "today" });
+    // "g" has no weekly hours, so its day depends on the weekday. On the last
+    // working day of a week the other client's hours left fill today.
+    expect({ ...to, g: "moved" }).toEqual({
+      a: "today",
+      b: "later",
+      g: "moved",
+    });
+    expect(to.g).toBeDefined();
     expect(out.kept).toEqual({ claimed: 1 });
     expect(JSON.stringify(out)).not.toContain("Secret words");
     expect(store()).toEqual(work());

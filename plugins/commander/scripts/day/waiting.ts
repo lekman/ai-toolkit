@@ -114,11 +114,32 @@ export function jaccard(a: Set<string>, b: Set<string>): number {
 }
 
 /**
+ * What a title quotes: text of two words or more in double quotes or
+ * backticks, such as "wrap up", and slash commands with a plugin, such as
+ * /commander:wrap. Lower case, with one space between words. One quoted
+ * word, such as "OK", is in too many asks to tell them apart.
+ */
+export function quoted(title: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of title.matchAll(/["“”`]([^"“”`]{3,60})["“”`]/g)) {
+    const phrase = m[1]!
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}/:-]+/gu, " ")
+      .trim();
+    if (phrase.includes(" ")) out.add(phrase);
+  }
+  for (const m of title.matchAll(/(?<![\w/.])\/[a-z][\w-]*:[\w-]+/gi))
+    out.add(m[0].toLowerCase());
+  return out;
+}
+
+/**
  * Whether two to-dos are the same ask. A shared pull request, ticket key or
  * address makes them the same. Pull requests or ticket keys on both sides
  * with none in common keep them apart, however alike the words are.
- * Otherwise the words decide: enough of them in common, or a shared name
- * and one more shared word outside it.
+ * Otherwise a phrase or command that both quote makes them the same, and
+ * then the words decide: enough of them in common, or a shared name and one
+ * more shared word outside it.
  */
 export function sameAsk(a: string, b: string): boolean {
   const ra = refs(a);
@@ -130,6 +151,7 @@ export function sameAsk(a: string, b: string): boolean {
     return true;
   if ((ra.prs.size && rb.prs.size) || (ra.keys.size && rb.keys.size))
     return false;
+  if (overlap(quoted(a), quoted(b))) return true;
   const wa = words(a);
   const wb = words(b);
   if (jaccard(wa, wb) >= SAME_ABOVE) return true;
@@ -177,6 +199,24 @@ export function sameRef(a: string, b: string): boolean {
   );
 }
 
+const WRAP_ASK =
+  /^(?:please\s+)?(?:say|type|reply|send)\s+["“`]?(?:wrap(?:\s|-)?up|\/commander:wrap|\/wrap:day)(?![\w-])/i;
+
+/**
+ * Whether a to-do only asks the operator to start the end-of-day wrap, such
+ * as: Say "wrap up" when you are done. An ask that names a pull request, a
+ * ticket or an address asks for more than that.
+ */
+export function isWrapAsk(text: string): boolean {
+  const named = refs(text);
+  return (
+    !named.prs.size &&
+    !named.keys.size &&
+    !named.urls.size &&
+    WRAP_ASK.test(text.trim())
+  );
+}
+
 /** One open task that waits on the operator. */
 export interface Waiting {
   id: string;
@@ -190,6 +230,50 @@ export interface Waiting {
   raisedBy: string[];
   /** True when a worker cannot go on until it is answered. */
   blocking: boolean;
+  /** The day the task is planned for, when it has one. */
+  scheduledFor?: string;
+}
+
+/** The asks of one client that a page leaves out, and the day they come back. */
+export interface Held {
+  clientId: string;
+  /** The client's name, when the config has one. */
+  clientName?: string;
+  count: number;
+  /** The first day one of them is due again, YYYY-MM-DD. */
+  until: string;
+}
+
+/**
+ * Split asks into those a page shows and those it holds back. An ask is
+ * held when its client is off on `day`, until the day `backOn` gives, or
+ * when it is planned for a day after `day`, until that day. `day` is the
+ * day the answers are needed for: the brief's own day, and the next working
+ * day for the wrap. `held` has one entry per client, in the clients' order.
+ */
+export function hold<T extends { clientId: string; scheduledFor?: string }>(
+  items: readonly T[],
+  day: string,
+  backOn: (clientId: string) => null | string,
+): { shown: T[]; held: Held[] } {
+  const shown: T[] = [];
+  const held = new Map<string, Held>();
+  for (const item of items) {
+    const until =
+      backOn(item.clientId) ??
+      (item.scheduledFor && item.scheduledFor > day ? item.scheduledFor : null);
+    if (!until) {
+      shown.push(item);
+      continue;
+    }
+    const entry = held.get(item.clientId);
+    if (entry) {
+      entry.count += 1;
+      if (until < entry.until) entry.until = until;
+    } else
+      held.set(item.clientId, { clientId: item.clientId, count: 1, until });
+  }
+  return { shown, held: [...held.values()] };
 }
 
 /** Asks that are the same, shown as one row. */

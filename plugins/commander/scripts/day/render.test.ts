@@ -3,7 +3,14 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { addEntry, oneLine, readEntries, stamp } from "./archive.ts";
+import {
+  addEntry,
+  currentPair,
+  oneLine,
+  pageName,
+  readEntries,
+  stamp,
+} from "./archive.ts";
 import { actionFor } from "./brief.ts";
 import {
   appendCapacity,
@@ -477,6 +484,40 @@ describe("the archive", () => {
     expect(existsSync(join(dir, "2026-12-04-0715-brief", "day.json"))).toBe(
       true,
     );
+  });
+
+  it("keeps one page for a day when it is made again, and lists the newest pair", () => {
+    const again = mkdtempSync(join(tmpdir(), "archive-again-"));
+    const add = (name: string, date: string, type: "brief" | "wrap") =>
+      addEntry(
+        again,
+        { name, date, type, summary: `${type} of ${date}.`, updated: "18:00" },
+        pages,
+        join(pages, "missing.json"),
+      );
+    // A page from before, when each render made its own folder.
+    add("2026-12-04-1700-wrap", "2026-12-04", "wrap");
+    expect(pageName("2026-12-04", "wrap")).toBe("2026-12-04-wrap");
+    add(pageName("2026-12-04", "wrap"), "2026-12-04", "wrap");
+    add(pageName("2026-12-04", "wrap"), "2026-12-04", "wrap");
+    add(pageName("2026-12-04", "brief"), "2026-12-04", "brief");
+    add(pageName("2026-12-03", "brief"), "2026-12-03", "brief");
+    add(pageName("2026-12-03", "wrap"), "2026-12-03", "wrap");
+    expect(readEntries(again).map((e) => e.name)).toEqual([
+      "2026-12-04-wrap",
+      "2026-12-04-brief",
+      "2026-12-03-wrap",
+      "2026-12-03-brief",
+    ]);
+    expect(currentPair(readEntries(again)).map((e) => e.name)).toEqual([
+      "2026-12-04-brief",
+      "2026-12-04-wrap",
+    ]);
+    expect(latestFor(again, "/wrap/")).toBe("/2026-12-04-wrap/");
+    const html = renderIndex(currentPair(readEntries(again)), look);
+    expect(html).toContain('href="2026-12-04-wrap/"');
+    expect(html).toContain("18:00");
+    expect(html).not.toContain("2026-12-03-wrap");
   });
 
   it("lists the pages with a link, the time and one line", () => {

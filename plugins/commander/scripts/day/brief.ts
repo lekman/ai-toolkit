@@ -71,11 +71,14 @@ import { readPrs } from "./prs-io.ts";
 import { publishPage } from "./publish.ts";
 import { renderBrief } from "./render.ts";
 import {
+  backOn,
+  named,
   operatorOf,
   orderState,
   trackedAsks,
-  waitingClusters,
+  waitingOn,
 } from "./waiting-io.ts";
+import { hold, type Waiting } from "./waiting.ts";
 import { travel } from "./weather.ts";
 import { wrapDay } from "./wrap.ts";
 
@@ -109,6 +112,23 @@ const prsOf = (prs: ReturnType<typeof readPrs>) => (prs ? { prs } : {});
 const clock = () => `${new Date().toISOString().slice(11, 16)} UTC`;
 
 /**
+ * The test for an ask the brief of a day holds back, and the list of those
+ * it was asked about, one entry per client.
+ */
+function heldOn(date: string) {
+  const seen = new Map<string, Waiting>();
+  const back = backOn(date);
+  return {
+    test: (item: Waiting) => {
+      const held = hold([item], date, back).held.length > 0;
+      if (held) seen.set(item.id, item);
+      return held;
+    },
+    list: () => hold([...seen.values()], date, back).held,
+  };
+}
+
+/**
  * What waits on the operator, for the day's file. The day's first brief
  * keeps the list it finds. A later brief or a refresh keeps that list and
  * reads where each ask stands now, with the asks added since.
@@ -116,21 +136,30 @@ const clock = () => `${new Date().toISOString().slice(11, 16)} UTC`;
 export function waitingOf(
   operator: string,
   date: string,
+  config: Config,
   earlier: Pick<BriefData, "waiting" | "asks" | "asksAt"> | undefined,
   warnings: string[],
-): Pick<BriefData, "waiting" | "asks" | "asksAt"> {
-  if (!earlier?.waiting)
-    return { waiting: waitingClusters(operator, warnings) };
+): Pick<BriefData, "waiting" | "waitingHeld" | "asks" | "asksAt"> {
+  if (!earlier?.waiting) {
+    const { waiting, held } = waitingOn(operator, date, backOn(date), warnings);
+    return { waiting, waitingHeld: named(held, config) };
+  }
+  const held = heldOn(date);
   const asks = trackedAsks(
     operator,
     date,
     earlier.waiting,
     earlier.asks ?? [],
     warnings,
+    undefined,
+    undefined,
+    undefined,
+    held.test,
   );
   if (asks)
     return {
       waiting: earlier.waiting,
+      waitingHeld: named(held.list(), config),
       asks,
       asksAt: clock(),
     };
@@ -229,7 +258,13 @@ export function brief(
     travel: travel(config.trips, date),
     adminActions: [],
     ...(operatorOf(config)
-      ? waitingOf(operatorOf(config)!, date, readDay(date).brief, warnings)
+      ? waitingOf(
+          operatorOf(config)!,
+          date,
+          config,
+          readDay(date).brief,
+          warnings,
+        )
       : {}),
     caughtUp,
     ...(daysOffLine(date) ? { daysOff: daysOffLine(date)! } : {}),
@@ -292,6 +327,7 @@ export function refreshDay(date: string, operator: string) {
     throw new Error(`No brief is stored for ${date}. Run the brief first.`);
   const warnings: string[] = [];
   const planned = day.brief.planned.map((p) => p.id);
+  const held = heldOn(date);
   const asks = trackedAsks(
     operator,
     date,
@@ -301,6 +337,7 @@ export function refreshDay(date: string, operator: string) {
     undefined,
     undefined,
     new Set(planned),
+    held.test,
   );
   if (!asks) throw new Error(warnings.join("\n"));
   const order = orderState(planned, date, day.brief.order, warnings);
@@ -310,6 +347,7 @@ export function refreshDay(date: string, operator: string) {
   const brief: BriefData = {
     ...stored,
     waiting: stored.waiting ?? [],
+    waitingHeld: named(held.list(), readConfig()),
     asks,
     order,
     asksAt: clock(),

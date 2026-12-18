@@ -64,8 +64,12 @@ act in without you.
   meetings. `/commander:brief respond` then clears the open asks: a script
   closes those that a merge, a logged decision or an older copy answers,
   asks each agent once which of its own are answered, and gives the rest in
-  order as questions. Every brief and wrap page is kept in an archive
-  that does not expire, with an index page on the tailnet.
+  order as questions. A day has one brief page and one wrap page, and a
+  refresh replaces the page under the same address. The pages are kept in
+  an archive that does not expire, and its index page on the tailnet lists
+  the newest brief and the newest wrap. "Waiting on you" leaves out the
+  asks of a client that is off, with one line that says how many are held
+  and until when.
 - [wrap](skills/wrap/SKILL.md): end the day for every client in one run.
   It completes tasks in the task database from evidence, moves open items
   scheduled for today or earlier to the next working day, and releases claims
@@ -538,7 +542,9 @@ server still reaches the hub. On the hub, `bun events.ts listen` follows
 Commander sends one message to Commander's address through the tasks
 server. Commander's inbox waiter wakes it. The listener also hands a
 waiting event's To do list to `todo-tasks.ts` on the hub, whose `day.json`
-names the operator. An event older than an hour, seen when the stream
+names the operator. Two to-dos that quote the same phrase or command are
+one ask, and a to-do that matches an ask closed the same day is noted on
+that ask and not raised again. An event older than an hour, seen when the stream
 starts, is recorded and not sent. A send that fails stays pending,
 and the listener tries it again at most once a minute, after the next line
 from the stream. A session outside Herdr sends a waking

@@ -1,6 +1,6 @@
 /** The Decide table: what waits on the operator, one row per ask. */
 import type { DayFile } from "../io.ts";
-import type { Ask } from "../waiting.ts";
+import type { Ask, Held } from "../waiting.ts";
 import type { Tab } from "./tabs.ts";
 
 import { esc } from "../html.ts";
@@ -19,6 +19,26 @@ const age = (day: string, since: string) => {
   );
   return Number.isFinite(days) ? `${Math.max(0, days)} d` : "";
 };
+
+/**
+ * The asks a page leaves out, one line per client, such as "Acme: 3 asks
+ * held until 4 Jan".
+ * @param held The held asks, one entry per client.
+ * @param nameOf A client's name from its id.
+ * @returns The lines' markup, or an empty string when nothing is held.
+ */
+export function heldLines(
+  held: readonly Held[] | undefined,
+  nameOf: (clientId: string) => string,
+): string {
+  if (!held?.length) return "";
+  return `<ul class="held-asks">${held
+    .map(
+      (h) =>
+        `<li>${esc(h.clientName ?? nameOf(h.clientId))}: ${h.count} ${h.count === 1 ? "ask" : "asks"} held until ${esc(shortDate(h.until))}</li>`,
+    )
+    .join("")}</ul>`;
+}
 
 /**
  * The chip for where an ask stands.
@@ -43,7 +63,8 @@ export function askChip(ask: Pick<Ask, "status" | "movedTo">): string {
 export function decideSection(day: DayFile, tab: Tab = "decide"): string {
   const brief = day.brief!;
   const asks = asksOf(brief);
-  if (!asks.length) return "";
+  const held = heldLines(brief.waitingHeld, (id) => clientName(brief, id));
+  if (!asks.length && !held) return "";
   const open = asks.filter((a) => a.status === "open").length;
   return section(
     tab,
@@ -55,7 +76,7 @@ export function decideSection(day: DayFile, tab: Tab = "decide"): string {
         const decided = a.status !== "open";
         return `<tr${decided ? ` class="decided"` : ""}${rowClients(a.clientIds)}><td>${askChip(a)}${a.added ? ` <span class="tag new">new</span>` : ""}</td><td>${esc(a.clientIds.map((id) => clientName(brief, id)).join(", "))}</td><td>${a.blocking && !decided ? `<span class="tag held">blocks</span> ` : ""}${decided ? `<s>${esc(a.title)}</s>` : esc(a.title)}</td><td>${esc(a.comment ?? "")}</td><td class="num">${esc(age(day.date, a.since))}</td><td>${esc(a.raisedBy.join(", "))}</td></tr>`;
       })
-      .join("")}</tbody></table>`,
+      .join("")}</tbody></table>${held}`,
     filterTools(brief),
   );
 }
@@ -71,9 +92,10 @@ export function waitingSection(day: DayFile, tab: Tab = "tasks"): string {
   const wrap = day.wrap!;
   const waiting = wrap.waiting;
   const done = wrap.waitingDone ?? [];
-  if (!waiting?.length && !done.length) return "";
   const clients = wrapClients(wrap);
   const nameOf = (id: string) => clients.get(id) ?? id;
+  const held = heldLines(wrap.waitingHeld, nameOf);
+  if (!waiting?.length && !done.length && !held) return "";
   return section(
     tab,
     "Waiting on you",
@@ -91,7 +113,7 @@ export function waitingSection(day: DayFile, tab: Tab = "tasks"): string {
         (d) =>
           `<tr><td>${esc(nameOf(d.clientId))}</td><td><span class="tag done">done today</span> ${esc(d.title)}</td><td></td><td></td></tr>`,
       )
-      .join("")}</tbody></table>`,
+      .join("")}</tbody></table>${held}`,
   );
 }
 
@@ -120,5 +142,11 @@ export const decideStyles = css`
   }
   li.decided s {
     color: var(--ink-3);
+  }
+  ul.held-asks {
+    margin: 10px 0 0;
+    padding-left: 18px;
+    color: var(--ink-3);
+    font-size: 13px;
   }
 `;

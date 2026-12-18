@@ -20,7 +20,7 @@ import type {
   Usual,
 } from "./model.ts";
 import type { PrData } from "./prs.ts";
-import type { Ask, Cluster, Decided } from "./waiting.ts";
+import type { Ask, Cluster, Decided, Held } from "./waiting.ts";
 import type { TripWeather } from "./weather.ts";
 
 /** The version of the contract that this code writes. */
@@ -49,6 +49,8 @@ export interface BriefData {
   generatedAt: string;
   /** What waited on the operator when the day's first brief ran, one row per ask. */
   waiting?: Cluster[];
+  /** Asks the page leaves out: their client is off today, or they are planned for a later day. One entry per client. */
+  waitingHeld?: Held[];
   /** The same asks and those added since, each open or decided, as last read. */
   asks?: Ask[];
   /** The tasks of the order that are done, dropped or moved, by id, as last read. */
@@ -100,8 +102,12 @@ export interface WrapData {
   generatedAt: string;
   /** What waits on the operator, one row per ask. */
   waiting?: Cluster[];
+  /** Asks the page leaves out: their client is off on the next working day, or they are planned for after it. One entry per client. */
+  waitingHeld?: Held[];
   /** Asks that waited on the operator and were done today. */
   waitingDone?: { title: string; clientId: string }[];
+  /** Asks the wrap closed by itself, with the note it wrote on each. */
+  asksClosed?: { id: string; title: string; clientId: string; note: string }[];
   done: WrapItem[];
   moved: (WrapItem & { from: string | null; to: string })[];
   /** Open items another session holds, which the wrap left alone. */

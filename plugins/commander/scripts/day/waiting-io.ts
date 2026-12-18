@@ -1,11 +1,10 @@
-import type { Item } from "./model.ts";
-
 /**
  * The tasks that wait on the operator, read from and written to the task
  * database. A task waits on someone when it is blocked and its blockedOn
  * names them, which is what `tasks add --waiting-on` writes.
  */
 import { type Config, report, tasks } from "./io.ts";
+import { isWorkingDay, type Item, nextWorkingDay } from "./model.ts";
 import {
   type Ask,
   askOf,
@@ -15,6 +14,8 @@ import {
   cluster,
   commentOf,
   type Decided,
+  type Held,
+  hold,
   isDecision,
   sameAsk,
   statusOf,
@@ -86,6 +87,7 @@ function asItem(task: Full): Waiting {
     since: task.blockedOn?.since ?? task.createdAt?.slice(0, 10) ?? "",
     raisedBy: raisedBy(task),
     blocking: blocks(`${task.title} ${task.summary ?? ""}`),
+    ...(task.scheduledFor ? { scheduledFor: task.scheduledFor } : {}),
   };
 }
 
@@ -193,6 +195,7 @@ export function readTracked(
   warnings: string[] = [],
   unread: string[] = [],
   order: ReadonlySet<string> = new Set(),
+  held: (item: Waiting) => boolean = () => false,
 ): Tracked[] {
   const out = new Map<string, Tracked>();
   const read = (id: string, wanted: (task: Full) => boolean) => {
@@ -200,6 +203,8 @@ export function readTracked(
     const task = db.show(id);
     const waits = asWaiting(task, operator) !== null;
     if (!waits && !wanted(task)) return;
+    // An ask the page holds back is read only when the page already has it.
+    if (!known.includes(id) && held(asItem(task))) return;
     const status = statusOf(task, day, waits);
     const comment = commentOf(task.log ?? []);
     out.set(id, {
@@ -247,7 +252,8 @@ export function readTracked(
 /** What happened to one to-do of a reply. */
 export interface Recorded {
   item: string;
-  action: "added" | "also raised" | "already there" | "no client";
+  action:
+    "added" | "also raised" | "already there" | "closed today" | "no client";
   /** The client the item was filed under. */
   clientId?: string;
   id?: string;
@@ -258,7 +264,10 @@ export interface Recorded {
  * operator. `clientFor` gives each item's client: see `itemClient` in
  * todo-logic.ts. An item with no client is not added. A to-do that is the
  * same ask as an open one of its client is not added: the session's name
- * goes on that task's log instead, once.
+ * goes on that task's log instead, once. With `day`, the same holds for a
+ * to-do of its client that was closed on that day, so an ask the operator
+ * has answered is not raised again the same day. The closed task stays
+ * closed.
  */
 export function recordToDos(
   input: {
@@ -266,11 +275,29 @@ export function recordToDos(
     session: string;
     clientFor: (item: string) => null | string;
     operator: string;
+    /** Today, YYYY-MM-DD. */
+    day?: string;
   },
   db: Database = database,
 ): Recorded[] {
   const items = toDoItems(input.reply);
   if (!items.length) return [];
+  let closedToday: null | Waiting[] = null;
+  const closedOf = (clientId: string) => {
+    if (!closedToday) {
+      closedToday = [];
+      try {
+        for (const task of (input.day && db.active?.(input.day)) || []) {
+          if (task.state !== "done" && task.state !== "dropped") continue;
+          const full = db.show(task.id);
+          if (isToDo(full, input.operator)) closedToday.push(asItem(full));
+        }
+      } catch {
+        // Without the day's closed asks, only the open ones are compared.
+      }
+    }
+    return closedToday.filter((w) => w.clientId === clientId);
+  };
   const open = new Map<string, Waiting[]>();
   const openOf = (clientId: string) => {
     let found = open.get(clientId);
@@ -291,6 +318,14 @@ export function recordToDos(
       db.log(match.id, alsoRaisedBy(input.session), input.session);
       match.raisedBy.push(input.session);
       return { item, action: "also raised", clientId, id: match.id };
+    }
+    const closed = closedOf(clientId).find((w) => sameAsk(askOf(w), item));
+    if (closed) {
+      if (!closed.raisedBy.includes(input.session)) {
+        db.log(closed.id, alsoRaisedBy(input.session), input.session);
+        closed.raisedBy.push(input.session);
+      }
+      return { item, action: "closed today", clientId, id: closed.id };
     }
     const title = titleOf(item);
     db.add({
@@ -314,23 +349,52 @@ export function recordToDos(
   });
 }
 
+/**
+ * For a day, the day a client that is off then is back at work, or null
+ * when the client works that day. Read from the days off in day.json.
+ */
+export const backOn = (day: string) => (clientId: string) =>
+  isWorkingDay(day, clientId) || !isWorkingDay(day)
+    ? null
+    : nextWorkingDay(day, clientId);
+
+/** Held asks with each client's name from day.json, where it has one. */
+export const named = (held: readonly Held[], config: Config): Held[] =>
+  held.map((h) => {
+    const name = config.clients[h.clientId]?.name;
+    return name ? { ...h, clientName: name } : { ...h };
+  });
+
 /** The operator's name from the config, or null when the waiting list is off. */
 export const operatorOf = (config: Config) => config.operator?.trim() || null;
 
-/** The asks that wait on the operator over every client, one row each. A failure becomes a warning. */
-export function waitingClusters(
+/**
+ * The asks a page shows and the ones it holds back, read now. `day` is the
+ * day the answers are needed for, and `backOn` the day a client that is off
+ * then is back. A failure becomes a warning.
+ */
+export function waitingOn(
   operator: string,
+  day: string,
+  backOn: (clientId: string) => null | string,
   warnings: string[],
   db: Database = database,
-): Cluster[] {
+  clientIds?: readonly string[],
+): { waiting: Cluster[]; held: Held[]; failed: boolean } {
   try {
-    const clients = tasks<{ id: string }[]>(["clients"]).map((c) => c.id);
-    return cluster(readWaiting(operator, clients, db, warnings));
+    const clients =
+      clientIds ?? tasks<{ id: string }[]>(["clients"]).map((c) => c.id);
+    const { shown, held } = hold(
+      readWaiting(operator, clients, db, warnings),
+      day,
+      backOn,
+    );
+    return { waiting: cluster(shown), held, failed: false };
   } catch (error) {
     warnings.push(
       `What waits on ${operator} could not be read: ${(error as Error).message}`,
     );
-    return [];
+    return { waiting: [], held: [], failed: true };
   }
 }
 
@@ -350,6 +414,7 @@ export function trackedAsks(
   db: Database = database,
   clientIds?: readonly string[],
   order: ReadonlySet<string> = new Set(),
+  held: (item: Waiting) => boolean = () => false,
 ): Ask[] | undefined {
   try {
     const clients =
@@ -367,6 +432,7 @@ export function trackedAsks(
         warnings,
         unread,
         order,
+        held,
       ),
       groups,
       added,

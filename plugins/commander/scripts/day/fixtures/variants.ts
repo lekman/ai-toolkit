@@ -65,30 +65,20 @@ export const days = {
   wrapNoFinance: { kind: "wrap", day: noFinance },
 } as const satisfies Record<string, { kind: "brief" | "wrap"; day: DayFile }>;
 
-/** The archive's list of pages, newest first, as the index page takes it. */
+/** The pages the archive's index lists: the newest wrap and the newest brief. */
 export const archive = [
   {
-    name: "2026-03-12-1710-wrap",
+    name: "2026-03-12-wrap",
     date: "2026-03-12",
     type: "wrap",
     summary: wrapDay.wrap!.summary!,
+    updated: "17:10",
   },
   {
-    name: "2026-03-12-0715-brief",
+    name: "2026-03-12-brief",
     date: "2026-03-12",
     type: "brief",
     summary: briefDay.brief!.summary!,
-  },
-  {
-    name: "2026-03-11-1700-wrap",
-    date: "2026-03-11",
-    type: "wrap",
-    summary: "Four tasks closed for 9 value points. The export button merged.",
-  },
-  {
-    name: "2026-03-11-0715-brief",
-    date: "2026-03-11",
-    type: "brief",
-    summary: "Today is full. Five tasks fit and none needs to move.",
+    updated: "07:15",
   },
 ] as const;

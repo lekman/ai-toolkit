@@ -172,7 +172,7 @@ here, before anything else changes the task database.
 `asksClosed` in its output: an ask that a merged pull request, a closed
 issue or a logged decision answers, an older copy of another ask, and an
 ask that only asks the operator to start the wrap, with the note
-"Wrap ran <time>". So an ask that names the pull request it waits for
+`Wrap ran <time>`. So an ask that names the pull request it waits for
 closes itself when that pull request merges. This step is for the asks
 only this conversation can answer.
 

@@ -28,6 +28,7 @@ import { join } from "node:path";
 import type { Meeting } from "./model.ts";
 
 import { calendarColours } from "./agenda.ts";
+import { openAsks, wrapClosings, writeClosing } from "./close-asks.ts";
 import {
   appendCapacity,
   calendarText,
@@ -71,11 +72,22 @@ import {
   WORK_TO,
   wrapTarget,
 } from "./model.ts";
-import { readPrs } from "./prs-io.ts";
+import { landedReader, readPrs } from "./prs-io.ts";
 import { publishPage } from "./publish.ts";
 import { renderEvening } from "./render.ts";
-import { operatorOf, waitingClusters } from "./waiting-io.ts";
-import { type ClosedAsk, type Cluster, refreshWaiting } from "./waiting.ts";
+import {
+  backOn,
+  database,
+  named,
+  operatorOf,
+  waitingOn,
+} from "./waiting-io.ts";
+import {
+  type ClosedAsk,
+  type Cluster,
+  type Held,
+  refreshWaiting,
+} from "./waiting.ts";
 import { travel } from "./weather.ts";
 
 const prsOf = (prs: ReturnType<typeof readPrs>) => (prs ? { prs } : {});
@@ -121,6 +133,12 @@ export function wrapDay(
 ): WrapData {
   const warnings: string[] = [];
   const names = new Map<string, string>();
+  const operator = operatorOf(config);
+  // First, so an ask closed here counts as done today and leaves the list.
+  const asksClosed =
+    operator && !options.catchUp
+      ? closeAsks(date, config, operator, !!options.dryRun, warnings)
+      : [];
   const found = report(date);
   for (const client of found.clients) names.set(client.id, client.name);
   if (cutShort(found))
@@ -128,7 +146,6 @@ export function wrapDay(
       "The task report was cut short, so the done list, the capacity row and the promise check may miss tasks.",
     );
 
-  const operator = operatorOf(config);
   const waitingDone: { title: string; clientId: string }[] = [];
   const done: WrapItem[] = doneIn(found)
     .filter((d) => d.on === date)
@@ -252,7 +269,11 @@ export function wrapDay(
       : null,
     travel: options.catchUp ? [] : travel(config.trips, date),
     ...(operator && !options.catchUp
-      ? { waiting: waitingClusters(operator, warnings), waitingDone }
+      ? {
+          ...waitingFields(operator, date, config, warnings).fields,
+          waitingDone,
+          ...(asksClosed.length ? { asksClosed } : {}),
+        }
       : {}),
     admin,
     warnings,
@@ -278,30 +299,98 @@ export function missingDays(
   return out;
 }
 
+/** The time now, as "HH:MM UTC". */
+const clock = () => `${new Date().toISOString().slice(11, 16)} UTC`;
+
+/**
+ * Close the asks that need no answer from the operator: those the evidence
+ * answers, and those that only ask for the wrap. A dry run closes nothing
+ * and gives what a run would close.
+ */
+function closeAsks(
+  date: string,
+  config: Config,
+  operator: string,
+  dryRun: boolean,
+  warnings: string[],
+): NonNullable<WrapData["asksClosed"]> {
+  const closed: NonNullable<WrapData["asksClosed"]> = [];
+  try {
+    const open = openAsks(operator, date, config, warnings);
+    const landed = landedReader(warnings);
+    for (const item of wrapClosings(open, operator, landed, clock())) {
+      try {
+        if (!dryRun) {
+          // First the names, so a copy is never dropped with its agent forgotten.
+          for (const note of item.keep?.notes ?? [])
+            database.log(item.keep!.id, note, config.by);
+          writeClosing(item.id, item.action, item.note, config.by);
+        }
+        closed.push({
+          id: item.id,
+          title: item.title,
+          clientId: item.clientId,
+          note: item.note,
+        });
+      } catch (error) {
+        warnings.push(
+          `Task ${item.id} could not be closed: ${(error as Error).message}`,
+        );
+      }
+    }
+  } catch (error) {
+    warnings.push(
+      `The asks that need no answer could not be closed: ${(error as Error).message}`,
+    );
+  }
+  return closed;
+}
+
+/**
+ * What waits on the operator for the next working day, and what the page
+ * holds back: asks of a client that is off that day, and asks planned for
+ * a later day.
+ */
+function waitingFields(
+  operator: string,
+  date: string,
+  config: Config,
+  warnings: string[],
+): { fields: { waiting: Cluster[]; waitingHeld: Held[] }; failed: boolean } {
+  const next = nextWorkingDay(date);
+  const { waiting, held, failed } = waitingOn(
+    operator,
+    next,
+    backOn(next),
+    warnings,
+  );
+  return { fields: { waiting, waitingHeld: named(held, config) }, failed };
+}
+
 /**
  * The waiting list read again for a second render, or nothing when the day
  * has none or the task database cannot be read. It changes no task.
  */
 function waitingNow(
   wrap: { waiting?: Cluster[]; waitingDone?: ClosedAsk[] },
+  date: string,
   config: Config,
   warnings: string[],
-): { waiting?: Cluster[]; waitingDone?: ClosedAsk[] } {
+): { waiting?: Cluster[]; waitingDone?: ClosedAsk[]; waitingHeld?: Held[] } {
   const operator = operatorOf(config);
   if (!operator || !wrap.waiting) return {};
-  const failed: string[] = [];
-  const current = waitingClusters(operator, failed);
-  if (failed.length) {
-    warnings.push(...failed);
-    return {};
-  }
-  return refreshWaiting(wrap, current, (id) => {
-    try {
-      return show(id).state === "done";
-    } catch {
-      return false;
-    }
-  });
+  const { fields, failed } = waitingFields(operator, date, config, warnings);
+  if (failed) return {};
+  return {
+    ...refreshWaiting(wrap, fields.waiting, (id) => {
+      try {
+        return database.show(id).state === "done";
+      } catch {
+        return false;
+      }
+    }),
+    waitingHeld: fields.waitingHeld,
+  };
 }
 
 /** Render a day's evening page, share it and open it, and give where it went. */
@@ -363,7 +452,7 @@ if (import.meta.main) {
             : agendaOf(date, config, stored.wrap.meetings, late)),
           ...(stored.wrap.prs ? {} : prsOf(readPrs(date, config, late))),
           // An agent may have closed an ask since the wrap ran.
-          ...waitingNow(stored.wrap, config, late),
+          ...waitingNow(stored.wrap, date, config, late),
         };
         if (Object.keys(added).length)
           writeDay({

@@ -17,7 +17,8 @@
  * a roster agent it names, then the session's own client. The commander's
  * own client is `homeClientId`, else obsidian.json's `default_client`, and
  * never the client of the folder it runs in. An item with no client is not
- * recorded. It never adds the same ask twice: see day/waiting.ts.
+ * recorded. It never adds the same ask twice, and it does not raise an ask
+ * again on the day it was closed: see day/waiting.ts.
  *
  * Exit code: always 0, because nothing waits for it. What it did, or why it
  * did nothing, including a machine whose day.json names no operator, goes
@@ -29,6 +30,7 @@ import { join } from "node:path";
 
 import { obsidianClients } from "./ask.system.ts";
 import { home, readConfig, tasks } from "./day/io.ts";
+import { today } from "./day/model.ts";
 import { ghEventsConfig } from "./day/prs-io.ts";
 import { repoClients } from "./day/prs.ts";
 import { operatorOf, recordToDos } from "./day/waiting-io.ts";
@@ -113,6 +115,7 @@ if (import.meta.main) {
       session,
       clientFor: (item) => itemClient(item, maps, fallback),
       operator,
+      day: today(config.timezone),
     });
     if (done.length)
       note(

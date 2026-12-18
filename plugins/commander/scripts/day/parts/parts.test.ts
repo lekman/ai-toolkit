@@ -8,7 +8,7 @@ import {
   eveningCalendarSection,
   travelSection,
 } from "./calendar.ts";
-import { decideSection, waitingSection } from "./decide.ts";
+import { decideSection, heldLines, waitingSection } from "./decide.ts";
 import { doneSection } from "./done.ts";
 import { filterScript, filterTools } from "./filter.ts";
 import {
@@ -194,6 +194,34 @@ describe("the parts of a day page", () => {
         wrap: { ...wrap.wrap!, waiting: [], waitingDone: [] },
       }),
     ).toBe("");
+  });
+
+  it("names the asks a page holds back, one line per client", () => {
+    const held = [
+      {
+        clientId: "globex",
+        clientName: "Globex",
+        count: 13,
+        until: "2027-01-04",
+      },
+      { clientId: "acme", count: 1, until: "2026-12-23" },
+    ];
+    const lines = heldLines(held, (id) => id.toUpperCase());
+    expect(lines).toContain("Globex: 13 asks held until");
+    expect(lines).toContain("ACME: 1 ask held until");
+    expect(heldLines([], (id) => id)).toBe("");
+    const wrap = days.wrap.day;
+    expect(
+      waitingSection({
+        ...wrap,
+        wrap: {
+          ...wrap.wrap!,
+          waiting: [],
+          waitingDone: [],
+          waitingHeld: held,
+        },
+      }),
+    ).toContain("13 asks held until");
   });
 
   it("the hero leaves out a row with no tiles", () => {

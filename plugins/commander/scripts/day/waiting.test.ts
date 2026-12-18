@@ -20,9 +20,14 @@ import {
   type Cluster,
   commentOf,
   conflicts,
+  hold,
+  isWrapAsk,
+  jaccard,
   names,
+  quoted,
   refreshWaiting,
   refs,
+  SAME_ABOVE,
   sameAsk,
   sameRef,
   statusOf,
@@ -264,6 +269,40 @@ describe("recording a reply's to-dos", () => {
     ["Done.", "", "**To do**", ...items.map((t, i) => `${i + 1}. ${t}`)].join(
       "\n",
     );
+
+  it("does not raise an ask again on the day it was closed", () => {
+    const closed = full("t9", 'Say "wrap up" when you are done for the day.', {
+      state: "done",
+      blocked: false,
+      blockedOn: null,
+      summary: "A to-do for Sam, raised by Acme at the end of a reply.",
+    });
+    const { db, added, logged } = fake([closed]);
+    db.active = () => [{ id: "t9", state: "done", notes: [] }];
+    const record = (session: string, day?: string) =>
+      recordToDos(
+        {
+          reply: reply(
+            'Say "wrap up" when you are done, and I will run the wrap.',
+          ),
+          session,
+          clientFor: () => "acme",
+          operator: "Sam",
+          ...(day ? { day } : {}),
+        },
+        db,
+      );
+    expect(record("Builder", "2026-12-02")).toEqual([
+      expect.objectContaining({ action: "closed today", id: "t9" }),
+    ]);
+    expect(added).toEqual([]);
+    expect(logged).toEqual([["t9", "Also raised by Builder."]]);
+    // The session that raised it is not noted again.
+    record("Acme", "2026-12-02");
+    expect(logged).toHaveLength(1);
+    // Without the day, closed asks are not compared.
+    expect(record("Builder")[0]!.action).toBe("added");
+  });
 
   it("reads who raised a task and whom it waits on", () => {
     const task = full("t1", "Merge acme/app#41", {
@@ -954,6 +993,93 @@ describe("asks through the day", () => {
     expect(html).toContain("moved to Tue 8 Dec");
     expect(html).not.toContain("move to Mon 7 Dec");
     expect(html).not.toContain("<s>Write the Globex report</s>");
+  });
+});
+
+describe("asks that quote the same phrase", () => {
+  const first = 'Say "wrap up" when you\'re done for the day.';
+  const second =
+    "Say \"wrap up\" when you're done, and I'll run the end-of-day wrap for every client.";
+
+  it("are one ask, in whatever words", () => {
+    expect(jaccard(words(first), words(second))).toBeLessThan(SAME_ABOVE);
+    expect(sameAsk(first, second)).toBe(true);
+    expect(
+      sameAsk(
+        "Run /commander:wrap when the release is out.",
+        "When you are finished, type `/commander:wrap`.",
+      ),
+    ).toBe(true);
+  });
+
+  it("stay apart on one quoted word, and on different pull requests", () => {
+    expect(
+      sameAsk(
+        'Reply "OK" to release the page.',
+        'Reply "OK" to send the invoice.',
+      ),
+    ).toBe(false);
+    expect(
+      sameAsk(
+        'Say "go ahead" to merge acme/app#41.',
+        'Say "go ahead" to merge acme/app#42.',
+      ),
+    ).toBe(false);
+  });
+
+  it("reads the phrases and commands a title quotes", () => {
+    expect([
+      ...quoted('Say "Wrap  Up" or run `/commander:wrap` at /home'),
+    ]).toEqual(["wrap up", "/commander:wrap"]);
+    expect(quoted("It's done when you're back.").size).toBe(0);
+  });
+});
+
+describe("an ask that only asks for the wrap", () => {
+  it("is told from an ask that asks for more", () => {
+    expect(isWrapAsk('Say "wrap up" when you\'re done for the day.')).toBe(
+      true,
+    );
+    expect(isWrapAsk("Type /commander:wrap when the day ends.")).toBe(true);
+    expect(isWrapAsk('Say "wrap up" once acme/app#41 is merged.')).toBe(false);
+    expect(isWrapAsk("Wrap up the release notes for the client.")).toBe(false);
+    expect(isWrapAsk("Say which day the wrap-up meeting is.")).toBe(false);
+  });
+});
+
+describe("asks a page holds back", () => {
+  const ask = (id: string, clientId: string, scheduledFor?: string) => ({
+    id,
+    clientId,
+    ...(scheduledFor ? { scheduledFor } : {}),
+  });
+  const backOn = (clientId: string) =>
+    clientId === "globex" ? "2027-01-04" : null;
+
+  it("leaves out a paused client's asks and asks planned for later", () => {
+    const { shown, held } = hold(
+      [
+        ask("a", "acme"),
+        ask("b", "acme", "2026-12-21"),
+        ask("c", "acme", "2026-12-28"),
+        ask("d", "acme", "2026-12-23"),
+        ask("e", "globex"),
+        ask("f", "globex", "2026-12-21"),
+      ],
+      "2026-12-21",
+      backOn,
+    );
+    expect(shown.map((s) => s.id)).toEqual(["a", "b"]);
+    expect(held).toEqual([
+      { clientId: "acme", count: 2, until: "2026-12-23" },
+      { clientId: "globex", count: 2, until: "2027-01-04" },
+    ]);
+  });
+
+  it("holds nothing when every client works and nothing is planned later", () => {
+    const { shown, held } = hold([ask("a", "acme")], "2026-12-21", () => null);
+    expect(shown).toHaveLength(1);
+    expect(held).toEqual([]);
   });
 });
 

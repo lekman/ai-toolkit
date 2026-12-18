@@ -10,10 +10,11 @@ import { join } from "node:path";
 import {
   addEntry,
   archiveDir,
+  currentPair,
   DEFAULT_PORT,
   type Entry,
   oneLine,
-  readEntries,
+  pageName,
   serveArchive,
   stamp,
 } from "./archive.ts";
@@ -80,18 +81,25 @@ export function publishPage(input: {
   }
   if (input.how === "archive") {
     const dir = archiveDir(config);
-    const stamped = `${stamp(input.now ?? new Date(), config.timezone)}-${input.type}`;
-    // Two days rendered in the same minute must not share a folder.
-    const taken = readEntries(dir).find((e) => e.name === stamped);
-    const name =
-      taken && taken.date !== date ? `${stamped}-for-${date}` : stamped;
+    // One folder for a day's page, so making it again keeps its address.
+    const name = pageName(date, input.type);
+    const made = stamp(input.now ?? new Date(), config.timezone).slice(11);
     const entries = addEntry(
       dir,
-      { name, date, type: input.type, summary: oneLine(input.summary) },
+      {
+        name,
+        date,
+        type: input.type,
+        summary: oneLine(input.summary),
+        updated: `${made.slice(0, 2)}:${made.slice(2)}`,
+      },
       folder,
       dayPath(date, input.root),
     );
-    writeFileSync(join(dir, "index.html"), renderIndex(entries, look(config)));
+    writeFileSync(
+      join(dir, "index.html"),
+      renderIndex(currentPair(entries), look(config)),
+    );
     const served = serveArchive(dir, config.archivePort ?? DEFAULT_PORT);
     out.shareError = served.error;
     if (served.url) {

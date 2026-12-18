@@ -168,6 +168,14 @@ commander's chat, and the answer is passed on while the task stays open.
 The evening page then lists asks that are already answered. Close them
 here, before anything else changes the task database.
 
+`wrap.ts` closes some asks by itself when it runs, and lists them as
+`asksClosed` in its output: an ask that a merged pull request, a closed
+issue or a logged decision answers, an older copy of another ask, and an
+ask that only asks the operator to start the wrap, with the note
+"Wrap ran <time>". So an ask that names the pull request it waits for
+closes itself when that pull request merges. This step is for the asks
+only this conversation can answer.
+
 Read every such task over all clients with `task_search` (`blocked: true`)
 and `task_get`. For each one, look for the operator's answer in this
 conversation and in the ledger's `Result` column.
@@ -491,15 +499,16 @@ not, do not wait for them: render now, and run the same `render` command
 again each time a reply arrives. Each render reads the waiting list from
 the task database again, and changes no task. An ask closed since the last
 render shows as done today, and a dropped one leaves the page. Each render
-is a new page with its own link, and the older page stays in the archive
-as it was. So give the operator the new link after every render. The
-`latestUrl` the command prints always opens the newest wrap page. Say in
+replaces the day's page, so its link stays the same and the operator
+reloads the page they have open. The `latestUrl` the command prints always
+opens the newest wrap page. Say in
 the Step 9 report which of the two happened, and which agents had not
 replied at the last render.
 
-Then render, archive and open the page. The run keeps it as
-`<YYYY-MM-DD-HHMM>-wrap` in the archive folder with the day's JSON beside
-it, adds it to the archive's index page, and prints both links. Nothing in
+Then render, archive and open the page. A day has one wrap page, kept as
+`<YYYY-MM-DD>-wrap` in the archive folder with the day's JSON beside it,
+and a later render replaces it. The archive's index page lists only the
+newest brief and the newest wrap. The run prints both links. Nothing in
 the archive expires. The archive is outside the vault, because HTML does
 not sync through Obsidian.
 

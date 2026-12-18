@@ -1,8 +1,10 @@
 /**
- * The archive of day pages: every brief and wrap page kept under one
- * folder that nothing expires, each with its day's JSON beside it, and an
- * index page that lists them newest first. A small site serves the folder
- * on 127.0.0.1 and the share plugin puts it on the tailnet.
+ * The archive of day pages: one brief page and one wrap page for each day,
+ * kept under one folder that nothing expires, each with its day's JSON
+ * beside it. A page made again for the same day replaces the first, under
+ * the same name. The index page lists only the newest brief and the newest
+ * wrap. A small site serves the folder on 127.0.0.1 and the share plugin
+ * puts it on the tailnet.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -19,13 +21,30 @@ import { type Config, home, pluginScript } from "./io.ts";
 
 /** One archived page. */
 export interface Entry {
-  /** The page's folder in the archive, such as "2026-12-04-0715-brief". */
+  /** The page's folder in the archive, such as "2026-12-04-brief". */
   name: string;
   /** The day the page is about. */
   date: string;
   type: "brief" | "wrap";
   /** One line from the page's summary. */
   summary: string;
+  /** When the page was last made, as "HH:MM" in the configured time zone. */
+  updated?: string;
+}
+
+/** The folder of a day's page. It has no time in it, so the page keeps its address when it is made again. */
+export const pageName = (date: string, type: Entry["type"]) =>
+  `${date}-${type}`;
+
+/** The pages the index lists: the brief and the wrap of the latest day that has one. */
+export function currentPair(entries: readonly Entry[]): Entry[] {
+  const newest = (type: Entry["type"]) =>
+    entries
+      .filter((e) => e.type === type)
+      .sort(
+        (a, b) => b.date.localeCompare(a.date) || b.name.localeCompare(a.name),
+      )[0];
+  return [newest("brief"), newest("wrap")].filter((e) => e !== undefined);
 }
 
 export const DEFAULT_PORT = 8790;
@@ -72,7 +91,9 @@ export function readEntries(dir: string): Entry[] {
 
 /**
  * Copy a rendered page and its day's JSON into the archive, and add it to
- * the list. A page archived again under the same name replaces the first.
+ * the list. A page archived again replaces the first, and takes the place
+ * of every older entry for the same day and kind. Their folders stay on
+ * disk.
  */
 export function addEntry(
   dir: string,
@@ -86,7 +107,11 @@ export function addEntry(
   if (existsSync(dayFile)) cpSync(dayFile, join(target, "day.json"));
   const entries = [
     entry,
-    ...readEntries(dir).filter((e) => e.name !== entry.name),
+    ...readEntries(dir).filter(
+      (e) =>
+        e.name !== entry.name &&
+        !(e.date === entry.date && e.type === entry.type),
+    ),
   ].sort((a, b) => b.name.localeCompare(a.name));
   writeFileSync(
     join(dir, "index.json"),
@@ -143,7 +168,7 @@ export function serveArchive(
       "--name",
       "Day pages",
       "--description",
-      "Every morning brief and evening wrap",
+      "The newest morning brief and evening wrap",
     ],
     { encoding: "utf8", timeout: 60_000 },
   );

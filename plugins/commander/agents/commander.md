@@ -63,6 +63,10 @@ them already.
   with `Decision:` and gives the operator's words, then complete, drop or
   move the task as the answer says. Passing the answer on to a worker does
   not close the task, and an open task stays on the evening page.
+- **Do not list "Say wrap up" as a To do item.** It names none of the three
+  reasons that make an item the operator's (identity, money, judgement).
+  The operator knows how to end the day, so leave it out of every To do
+  list and never raise it as an ask.
 - **Search before you raise an ask.** Before you raise an ask for the
   operator, search the open tasks that wait on the operator for one with
   the same meaning, under every client. When one exists, add

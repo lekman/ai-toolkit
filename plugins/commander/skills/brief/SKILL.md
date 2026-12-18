@@ -97,10 +97,11 @@ The script does these in order:
    research item, because only the owner gives research a day. Research
    effort is reserved first, and counts only on the day the owner gave it.
 6. **Draft the stand-up** and store it with `confirmed: false`.
-7. **Render and archive** the page. Each run is kept as
-   `<YYYY-MM-DD-HHMM>-brief` in the archive folder with the day's JSON
-   beside it, and the archive's index page lists every brief and wrap,
-   newest first. A small site serves the folder on 127.0.0.1 and
+7. **Render and archive** the page. A day has one brief page, kept as
+   `<YYYY-MM-DD>-brief` in the archive folder with the day's JSON beside
+   it. A second run or a refresh replaces that page, under the same
+   address. The archive's index page lists only the newest brief and the
+   newest wrap. A small site serves the folder on 127.0.0.1 and
    `share.ts expose` puts it on the tailnet, so no page expires. With
    `--open` the page opens on the machine named in `openOn`.
 
@@ -116,6 +117,11 @@ on the `operator` named in `day.json`, over all clients, one row per ask.
 What blocks a worker comes first, then the oldest. Read it out before the
 order, because an answer there frees a worker.
 
+The list leaves out an ask whose client is off that day (its `daysOff` in
+`day.json` cover the day), and an ask planned for a later day. Under the
+table, one line per client says how many are held and until when, such as
+"Acme: 3 asks held until 4 Jan".
+
 The page can be filtered. "Waiting on you", "Today's work" and "Proposed for
 later" each have a client menu and a "Hide done" box, and all three always
 show the same choice. The address keeps it, as `?client=<client id>&hide=done`, also on the
@@ -127,8 +133,8 @@ decision with `bun "$DAY/respond.ts" close --id <id> --decision "<text>"`.
 It changes the task, because an ask stays open while its task still waits on
 the operator today, and logs the decision as a note that starts with
 `Decision:`. Then run `bun "$DAY/brief.ts" refresh --date <date>`.
-It reads the asks again, keeps the rest of the day's file, archives a new
-copy of the page and prints its link. Open asks stay on top. A decided ask
+It reads the asks again, keeps the rest of the day's file, replaces the
+day's page in the archive and prints its link, which does not change. Open asks stay on top. A decided ask
 moves below them with its words struck through, a status (done, dropped,
 moved to a day, or unblocked) and the decision as its comment. An ask added
 after the brief ran is marked new, also when it was decided before any

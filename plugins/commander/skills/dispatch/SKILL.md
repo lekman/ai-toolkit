@@ -117,6 +117,16 @@ hc run [--on <machine>] --bg --keep --no-parent --outlive-parent --no-notify \
   The name must match the roster exactly, because the name is the message
   address.
 
+- **A permission rule for the memory folder.** A session writes its memory
+  files under its Claude configuration folder, in
+  `projects/<project>/memory/`. When the worker runs under a second
+  configuration folder (`CLAUDE_CONFIG_DIR`) whose `projects` folder is a
+  link to another folder, its first memory write stops at a permission
+  dialog, and the session waits there until someone answers. Before starting
+  such a worker, check that its settings allow those writes (see
+  [Setup](../../README.md#setup), step 6). The rule is the operator's to
+  add. The commander does not change a session's settings.
+
 Give this command to the operator as a To do item, unless the operator asked
 the commander to start or resume the session. Then run it, and check with
 `find-session.sh` that the session is up.

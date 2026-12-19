@@ -137,7 +137,7 @@ nodes:
     title: Sessions and the operator exchange messages with none lost
     outcome: A message, a timer or an ask that one session sends reaches its receiver once and is closed when it is answered.
     parent: null
-    covers: [SRC-6, SRC-7, SRC-8, SRC-9]
+    covers: [SRC-6, SRC-7, SRC-8, SRC-9, SRC-21, SRC-22]
     non_goals:
       - Changes to the console that shows the messages
       - Messages to people other than the operator
@@ -261,6 +261,45 @@ nodes:
     title: A late ask cannot end a turn without its To do list
     outcome: A turn whose ask is found only in the transcript is sent back when it ends without the list.
     parent: F-6
+    depends_on: []
+    pipeline: pull-request
+    size: S
+
+  - id: F-15
+    issue: 369
+    type: feature
+    title: A session stopped at a dialog reaches the operator
+    outcome: A roster session that waits at a dialog is on the operator's phone within one tick of the nudge loop.
+    parent: E-2
+    covers: [SRC-21, SRC-22]
+    non_goals:
+      - Answering a dialog, or granting a permission, on the operator's behalf
+      - Changing a session's settings so that it no longer asks
+    depends_on: []
+  - id: S-34
+    issue: 370
+    type: story
+    title: The nudge loop reports a session stopped at a dialog at once
+    outcome: Each tick lists the roster sessions whose terminal is blocked, with the dialog's question, and pushes each one without waiting for the threshold.
+    parent: F-15
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-35
+    issue: 371
+    type: story
+    title: The commander session is reminded to keep its nudge loop
+    outcome: A commander session that starts, resumes, is cleared or is compacted is told to check for the loop and to start it when it is missing.
+    parent: F-15
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: T-5
+    issue: 372
+    type: task
+    title: The setup steps name the permission rule for a worker's memory folder
+    outcome: The setup steps and the start command's notes say which allow rule a worker under a second configuration folder needs, and that the operator adds it.
+    parent: F-15
     depends_on: []
     pipeline: pull-request
     size: S

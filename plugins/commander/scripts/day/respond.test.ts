@@ -686,7 +686,14 @@ describe("the script", () => {
     );
     expect(named.out.closed).toEqual([{ id: "b", result: "done" }]);
     expect(task("c").state).toBe("todo");
-    const all = run("answered", "--for", "Builder", "--answer", "DONE", "--all");
+    const all = run(
+      "answered",
+      "--for",
+      "Builder",
+      "--answer",
+      "DONE",
+      "--all",
+    );
     expect(all.out.closed).toEqual([{ id: "c", result: "done" }]);
     // Five runs of the script, each with several calls to the tasks command.
   }, 30_000);

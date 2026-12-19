@@ -283,11 +283,23 @@ describe("Commands", () => {
 
   test("closes passes only when the pull request closes a leaf's issue", async () => {
     const args = ["closes", "--repo", "acme/lending", "--pr", "7"];
-    const bare = setup();
+    const draft = lendingTree();
+    draft.nodes.forEach((n, i) => (n.issue = i + 1));
+    const unapproved = setup(draft, undefined, [
+      draft.nodes.find((n) => n.id === "S-1")?.issue as number,
+    ]);
+    expect(await Commands.run(args, unapproved.io)).toBe(1);
+    expect(unapproved.err[0]).toContain("tree.yaml has no baseline");
+
+    const approval = { approved_by: "operator", approved_on: "2026-12-12" };
+    const numberless = lendingTree();
+    numberless.baseline = approval;
+    const bare = setup(numberless);
     expect(await Commands.run(args, bare.io)).toBe(1);
     expect(bare.err[0]).toContain("no leaf in tree.yaml has an issue number");
 
     const tree = lendingTree();
+    tree.baseline = approval;
     tree.nodes.forEach((n, i) => (n.issue = i + 1));
     const leaf = tree.nodes.find((n) => n.id === "S-1");
     const epic = tree.nodes.find((n) => n.id === "E-1");

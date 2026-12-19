@@ -55,7 +55,9 @@ printf '## Work Breakdown Gate\n\n' >>"$summary"
 out="$("${cli[@]}" check "$WBS_DIR" 2>&1)"
 record check $? "$out"
 
-if ! grep -q '^baseline:' "$WBS_DIR/tree.yaml" 2>/dev/null; then
+# The key may be quoted. drift and closes read the parsed file and refuse a
+# tree with no baseline themselves, so this test only chooses the message.
+if ! grep -Eq "^[\"']?baseline[\"']?[[:space:]]*:" "$WBS_DIR/tree.yaml" 2>/dev/null; then
   record baseline 1 "tree.yaml has no baseline, so the shape is not approved yet. drift and closes apply once it is approved and the issues exist."
 else
   if [ "${DRIFT:-true}" = "true" ]; then

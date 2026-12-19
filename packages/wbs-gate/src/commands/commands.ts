@@ -269,6 +269,12 @@ export class Commands {
       io.err("tree.yaml could not be read; run `wbs-gate check` and fix it");
       return 1;
     }
+    if (!tree.baseline) {
+      io.err(
+        "tree.yaml has no baseline; closes applies after the operator approves the shape and the issues exist",
+      );
+      return 1;
+    }
     const result = Closes.judge(tree, await io.issues.closing(repo, pr), pr);
     if (result.ok) io.out(result.message);
     else io.err(result.message);

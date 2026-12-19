@@ -11,7 +11,8 @@ on:
   pull_request:
     branches: [main]
     # edited and the label events are here because the closes rule reads the
-    # description's closing lines and the exempt labels.
+    # description's closing lines and the exempt labels. A link made in the
+    # sidebar starts no run, so run the job again after changing one.
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions: {}

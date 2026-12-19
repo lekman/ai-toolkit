@@ -384,12 +384,32 @@ task whose `blockedOn.waitingFor` is the operator's name.
   group is one row and counts once: the oldest title, its age, and every
   session that raised it. What blocks a worker comes first, then the
   oldest.
-- A task stays waiting until the operator says it is done or a worker sees
-  the evidence, and that session closes it with `tasks done <id>`. Commander
-  closes an ask in the turn the operator answers it in Commander's chat,
-  and the wrap closes the answered ones that are left. Nothing
-  closes it by a timer. The wrap shows it as done today on the day it is
-  closed.
+- Each task carries who raised it. Its summary names the session and the
+  handoff ids the reply named, as `Handoff: H-0929-3.`, and the note of a
+  second session reads `Also raised by <session> (handoff H-0929-4).`
+- A task stays waiting until an answer or evidence closes it. Nothing
+  closes it by a timer, and the wrap shows it as done today on the day it
+  is closed. It is closed in one of four ways.
+  1. Commander records an answer or a worker's DONE with
+     `bun scripts/day/respond.ts answered --for <id> --answer "<text>"`.
+     `--for` takes a handoff id, a session's name or a task id. The answer
+     becomes the task's note, as `Decision: <text>`. Without `--answer` the
+     command lists the matching asks and writes nothing. When several asks
+     match, it writes nothing and exits 3 until `--id` names the ones the
+     answer covers, or `--all` says it covers each of them.
+  2. The session's later To do list no longer holds the item. The recorder
+     checks this each time it records a list, and `/commander:nudge` runs
+     the same check with `bun scripts/todo-tasks.ts sweep`, from each
+     session's last list in `~/.claude/commander/todo-last.json`. The note
+     reads `Closed: no longer on <session>'s To do list.` A to-do that
+     another worker also raised stays open, and a reply with no To do list
+     closes nothing. The commander passes on asks from every worker, and
+     one of its replies does not hold them all. So its own list closes
+     nothing, and an ask it passed on still closes by the list of the
+     worker that raised it. When that worker's list holds the item again,
+     the task is added again.
+  3. A session that sees the evidence closes it with `tasks done <id>`.
+  4. The wrap closes the answered ones that are left.
 - `TODO_TASKS=off` turns the recording off for a session. What it did, and
   why it skipped a reply, is in `~/.claude/commander/todo-tasks.log`.
 

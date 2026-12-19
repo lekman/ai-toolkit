@@ -135,6 +135,39 @@ Herdr pastes a message into the same box. When the operator wants the
 text relayed, the operator clears the box first, and the commander sends
 the handoff on a tick where the worker is no longer in the list.
 
+## Step 1c: To-dos That Left a Worker's List
+
+A to-do at the end of a worker's reply becomes a task that waits on the
+operator. When the worker's later To do list no longer holds the item, the
+task is closed. The recorder does this when it records the list. Run the
+same check on every tick, so a close that failed is tried again:
+
+```bash
+bun <skill-base-dir>/../../scripts/todo-tasks.ts sweep
+```
+
+It prints a JSON array with one entry for each task it closed: its `id`,
+`title`, `clientId` and the `session` whose list dropped it. Report each
+one in Step 4, and leave it out of the commander's own To do lists from
+then on. The commander's own list closes nothing. Exit code 1 means the task database could not be read; say
+so in Step 4 and go on.
+
+The sweep closes only on that evidence. When a reply in this conversation
+answers a handoff with `DONE`, or the operator's answer to an ask is
+relayed to its worker, close the asks it settles in the same turn, with
+the answer or the worker's line quoted as the note:
+
+```bash
+bun <skill-base-dir>/../../scripts/day/respond.ts answered --for <handoff id> --answer "<text>"
+```
+
+`--for` also takes a session's name or a task id. Without `--answer` it
+lists the open asks and writes nothing. Exit code 3 means several asks
+match: read `matches`, then give `--id` with the ones the text answers.
+Use `--all` only when the worker's final reply ended with no To do list,
+because an ask that the reply still lists is still open. Never close an
+ask without an answer or a `DONE` to quote.
+
 ## Step 2: Decide per Agent
 
 Go through the roster agents in roster order. When an agent's state differs
@@ -265,6 +298,7 @@ Admin needs you: waiting for approval (requires_action)
 Globex is stopped at a dialog (t12): Do you want to create notes.md?
 blocked list incomplete: could not read terminal t14
 unsent text in Acme (t7): "yes, go with option two"
+closed ask 01abc (Acme): no longer on its To do list
 Acme stuck: nudged twice with no change since 10:32. Check the session.
 pushed: Acme stuck
 push failed: decision:H-0929-4 (PUSHOVER_USER_KEY not set)
@@ -281,6 +315,8 @@ a day in the commander's context, so it stays this small.
   (Step 1b). Report it and ask the operator.
 - Never send keys or text to a terminal that Herdr shows as `blocked`, and
   never answer its dialog.
+- Never close an ask without evidence: the worker's later To do list, an
+  answer to quote, or the worker's `DONE` (Step 1c).
 - Do not change the roster. This skill writes `idle.json`, and changes the
   ledger only to mark a waiting handoff `sent` (its `Sent`, `Status` and
   `Updated`) after it sends it.

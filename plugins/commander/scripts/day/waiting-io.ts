@@ -47,9 +47,45 @@ export interface Full {
 
 const IN_FULL = / In full: ([\s\S]+)$/;
 const ALSO = /^Also raised by (.+?)(?: \(|\.|$)/;
+const HANDOFF = / Handoff: ([^.]+)\./;
+const ALSO_HANDOFF = /^Also raised by .+? \(handoff ([^)]+)\)/;
 
-/** The note a dropped duplicate leaves on the task that stays. */
-export const alsoRaisedBy = (session: string) => `Also raised by ${session}.`;
+const idList = (text: string | undefined) =>
+  (text ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+
+/** The note a dropped duplicate leaves on the task that stays, with the handoffs its reply named. */
+export const alsoRaisedBy = (
+  session: string,
+  handoffs: readonly string[] = [],
+) =>
+  handoffs.length
+    ? `Also raised by ${session} (handoff ${handoffs.join(", ")}).`
+    : `Also raised by ${session}.`;
+
+/** The summary of a to-do: who it is for, who raised it, the handoffs the reply named, and the whole ask when the title is cut. */
+export const toDoSummary = (
+  operator: string,
+  session: string,
+  handoffs: readonly string[] = [],
+  full?: string,
+) =>
+  `A to-do for ${operator}, raised by ${session} at the end of a reply.${handoffs.length ? ` Handoff: ${handoffs.join(", ")}.` : ""}${full ? ` In full: ${full}` : ""}`;
+
+/** The handoff ids a to-do carries: those in its summary, and those in each "Also raised by" note. */
+export function handoffsOf(task: Pick<Full, "log" | "summary">): string[] {
+  const summary = (task.summary ?? "").replace(IN_FULL, "");
+  return [
+    ...new Set([
+      ...idList(HANDOFF.exec(summary)?.[1]),
+      ...(task.log ?? []).flatMap((entry) =>
+        idList(ALSO_HANDOFF.exec(entry.note ?? "")?.[1]),
+      ),
+    ]),
+  ];
+}
 
 /** The sessions that raised a task: the one that added it, and each "Also raised by" note. */
 export function raisedBy(task: Full): string[] {
@@ -59,6 +95,18 @@ export function raisedBy(task: Full): string[] {
     .filter((name): name is string => !!name);
   return [...new Set([...(first ? [first] : []), ...also])];
 }
+
+/** A session's name as the task database stores it: lower case, with hyphens. */
+export const sessionKey = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "");
+
+/** Whether two names are one session, however each is spelled. */
+export const sameSession = (a: string, b: string) =>
+  sessionKey(a) === sessionKey(b);
 
 const sameName = (a: string | undefined | null, b: string) =>
   (a ?? "").trim().toLowerCase() === b.trim().toLowerCase();
@@ -106,6 +154,8 @@ export interface Database {
     summary: string;
   }): void;
   log(id: string, note: string, by: string): void;
+  /** Mark a to-do done, with the note that says why. */
+  done?(id: string, note: string, by: string): void;
 }
 
 export const database: Database = {
@@ -149,6 +199,9 @@ export const database: Database = {
   },
   log: (id, note, by) => {
     tasks(["--by", by, "log", id, note]);
+  },
+  done: (id, note, by) => {
+    tasks(["--by", by, "done", "--note", note, id]);
   },
 };
 
@@ -277,6 +330,8 @@ export function recordToDos(
     operator: string;
     /** Today, YYYY-MM-DD. */
     day?: string;
+    /** The handoff ids the reply names. Each task it raises carries them. */
+    handoffs?: readonly string[];
   },
   db: Database = database,
 ): Recorded[] {
@@ -289,6 +344,9 @@ export function recordToDos(
       try {
         for (const task of (input.day && db.active?.(input.day)) || []) {
           if (task.state !== "done" && task.state !== "dropped") continue;
+          // A to-do that left this session's list is raised again when the list holds it again.
+          if (task.notes.includes(droppedNote(sessionKey(input.session))))
+            continue;
           const full = db.show(task.id);
           if (isToDo(full, input.operator)) closedToday.push(asItem(full));
         }
@@ -313,16 +371,24 @@ export function recordToDos(
     const waiting = openOf(clientId);
     const match = waiting.find((w) => sameAsk(askOf(w), item));
     if (match) {
-      if (match.raisedBy.includes(input.session))
+      if (match.raisedBy.some((by) => sameSession(by, input.session)))
         return { item, action: "already there", clientId, id: match.id };
-      db.log(match.id, alsoRaisedBy(input.session), input.session);
+      db.log(
+        match.id,
+        alsoRaisedBy(input.session, input.handoffs),
+        input.session,
+      );
       match.raisedBy.push(input.session);
       return { item, action: "also raised", clientId, id: match.id };
     }
     const closed = closedOf(clientId).find((w) => sameAsk(askOf(w), item));
     if (closed) {
-      if (!closed.raisedBy.includes(input.session)) {
-        db.log(closed.id, alsoRaisedBy(input.session), input.session);
+      if (!closed.raisedBy.some((by) => sameSession(by, input.session))) {
+        db.log(
+          closed.id,
+          alsoRaisedBy(input.session, input.handoffs),
+          input.session,
+        );
         closed.raisedBy.push(input.session);
       }
       return { item, action: "closed today", clientId, id: closed.id };
@@ -333,7 +399,12 @@ export function recordToDos(
       clientId,
       title,
       operator: input.operator,
-      summary: `A to-do for ${input.operator}, raised by ${input.session} at the end of a reply.${title === item ? "" : ` In full: ${item}`}`,
+      summary: toDoSummary(
+        input.operator,
+        input.session,
+        input.handoffs,
+        title === item ? undefined : item,
+      ),
     });
     // Kept in the list so a second, alike item of the same reply is not added again.
     waiting.push({
@@ -347,6 +418,77 @@ export function recordToDos(
     });
     return { item, action: "added", clientId };
   });
+}
+
+/** The note on a to-do that its session's later To do list no longer holds. */
+export const droppedNote = (session: string) =>
+  `Closed: no longer on ${sessionKey(session)}'s To do list.`;
+
+/** One to-do the sweep closed. */
+export interface Swept {
+  id: string;
+  title: string;
+  clientId: string;
+  session: string;
+}
+
+/**
+ * Close the open to-dos of a session that its later To do list no longer
+ * holds. `items` is that list, and the list is the evidence, so the note
+ * names it. A to-do is left open when another session raised it too, when
+ * it was added after the list was written (`listedAt`), or when an item of
+ * the list is the same ask. A session in `relays`, such as the commander,
+ * only passes asks on, so it does not count as another session that raised
+ * one. An empty list closes nothing, because a reply with no To do list is
+ * not read as one.
+ */
+export function sweepToDos(
+  input: {
+    session: string;
+    items: readonly string[];
+    operator: string;
+    clientIds: readonly (string | undefined)[];
+    /** When the list was written, as an ISO time. */
+    listedAt?: string;
+    /** Sessions that pass other sessions' asks on. */
+    relays?: readonly string[];
+  },
+  db: Database = database,
+): Swept[] {
+  if (!input.items.length || !db.done) return [];
+  const closed: Swept[] = [];
+  const seen = new Set<string>();
+  for (const clientId of input.clientIds) {
+    for (const item of db.search(clientId).items) {
+      if (!item.blocked || seen.has(item.id)) continue;
+      seen.add(item.id);
+      const task = db.show(item.id);
+      if (["done", "dropped"].includes(task.state)) continue;
+      const waiting = asWaiting(task, input.operator);
+      if (!waiting || !isToDo(task, input.operator)) continue;
+      const by = waiting.raisedBy.filter(
+        (name) => !(input.relays ?? []).some((r) => sameSession(r, name)),
+      );
+      if (!by.length || !by.every((name) => sameSession(name, input.session)))
+        continue;
+      // A to-do with no time of its own is not known to be older than the list.
+      if (
+        input.listedAt &&
+        !(Date.parse(task.createdAt ?? "") <= Date.parse(input.listedAt))
+      )
+        continue;
+      if (input.items.some((listed) => sameAsk(askOf(waiting), listed)))
+        continue;
+      db.done(task.id, droppedNote(input.session), input.session);
+      closed.push({
+        id: task.id,
+        title: task.title,
+        clientId: task.clientId,
+        session: input.session,
+      });
+    }
+  }
+  return closed;
 }
 
 /**

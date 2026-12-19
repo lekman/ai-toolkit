@@ -137,7 +137,7 @@ nodes:
     title: Sessions and the operator exchange messages with none lost
     outcome: A message, a timer or an ask that one session sends reaches its receiver once and is closed when it is answered.
     parent: null
-    covers: [SRC-6, SRC-7, SRC-8, SRC-9, SRC-21, SRC-22, SRC-23, SRC-24]
+    covers: [SRC-6, SRC-7, SRC-8, SRC-9, SRC-21, SRC-22, SRC-23, SRC-24, SRC-25]
     non_goals:
       - Changes to the console that shows the messages
       - Messages to people other than the operator
@@ -242,7 +242,7 @@ nodes:
     title: Asks that close when they are answered
     outcome: An ask to the operator is always visible to him and is closed by his answer wherever he gives it.
     parent: E-2
-    covers: [SRC-8, SRC-9]
+    covers: [SRC-8, SRC-9, SRC-25]
     non_goals:
       - Answering an ask on the operator's behalf
     depends_on: []
@@ -260,6 +260,15 @@ nodes:
     type: story
     title: A late ask cannot end a turn without its To do list
     outcome: A turn whose ask is found only in the transcript is sent back when it ends without the list.
+    parent: F-6
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-38
+    issue: 379
+    type: story
+    title: A to-do task closes when it is answered or leaves its worker's list
+    outcome: A task raised from a To do list carries its handoff, closes with the answer as its note when the commander records one, and closes when the worker's later list no longer holds it.
     parent: F-6
     depends_on: []
     pipeline: pull-request

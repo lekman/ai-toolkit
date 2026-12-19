@@ -5,12 +5,15 @@ import { renderBrief } from "./render.ts";
 import {
   asWaiting,
   type Database,
+  droppedNote,
   type Full,
+  handoffsOf,
   orderState,
   raisedBy,
   readTracked,
   readWaiting,
   recordToDos,
+  sweepToDos,
   trackedAsks,
 } from "./waiting-io.ts";
 import {
@@ -352,6 +355,168 @@ describe("recording a reply's to-dos", () => {
       "already there",
     );
     expect(logged).toHaveLength(1);
+  });
+
+  it("writes the handoffs a reply names on the task, and on the note of a second session", () => {
+    const summaries: string[] = [];
+    const { db, logged } = fake([full("t1", "Merge acme/app#41 when green")]);
+    db.add = (input) => {
+      summaries.push(input.summary);
+    };
+    recordToDos(
+      {
+        reply: reply(
+          "acme/app#41 is green and waits for a merge.",
+          `Renew the certificate ${"before it runs out ".repeat(10)}.`,
+        ),
+        session: "Commander",
+        clientFor: () => "acme",
+        operator: "Sam",
+        handoffs: ["H-1201-3", "H-1201-4"],
+      },
+      db,
+    );
+    expect(logged).toEqual([
+      ["t1", "Also raised by Commander (handoff H-1201-3, H-1201-4)."],
+    ]);
+    expect(summaries[0]).toStartWith(
+      "A to-do for Sam, raised by Commander at the end of a reply. Handoff: H-1201-3, H-1201-4. In full: Renew",
+    );
+    const task = full("t2", "Renew the certificate", {
+      summary: summaries[0]!,
+      log: [{ note: "Also raised by Builder (handoff H-1202-1)." }],
+    });
+    expect(handoffsOf(task)).toEqual(["H-1201-3", "H-1201-4", "H-1202-1"]);
+    expect(raisedBy(task)).toEqual(["Acme", "Builder"]);
+    expect(asWaiting(task, "Sam")?.ask).toStartWith("Renew the certificate");
+    expect(
+      handoffsOf({ summary: "A to-do for Sam. In full: Handoff: H-1." }),
+    ).toEqual([]);
+  });
+
+  describe("a later To do list", () => {
+    const toDo = (id: string, title: string, more: Partial<Full> = {}) =>
+      full(id, title, {
+        summary: "A to-do for Sam, raised by Acme at the end of a reply.",
+        createdAt: "2026-12-01T09:00:00Z",
+        ...more,
+      });
+    const sweep = (stored: Full[], items: string[], listedAt?: string) => {
+      const { db } = fake(stored);
+      const closed: [string, string, string][] = [];
+      db.done = (id, note, by) => {
+        closed.push([id, note, by]);
+      };
+      const swept = sweepToDos(
+        {
+          session: "acme",
+          items,
+          operator: "Sam",
+          clientIds: ["acme", undefined],
+          ...(listedAt ? { listedAt } : {}),
+        },
+        db,
+      );
+      return { closed, swept };
+    };
+
+    it("closes the session's to-do that the list no longer holds, and names the list", () => {
+      const { closed, swept } = sweep(
+        [
+          toDo("t1", "Renew the certificate."),
+          toDo("t2", "Merge acme/app#41 when green"),
+        ],
+        ["acme/app#41 is green and waits for a merge."],
+        "2026-12-02T10:00:00.000Z",
+      );
+      expect(closed).toEqual([["t1", droppedNote("acme"), "acme"]]);
+      expect(swept).toEqual([
+        {
+          id: "t1",
+          title: "Renew the certificate.",
+          clientId: "acme",
+          session: "acme",
+        },
+      ]);
+    });
+
+    it("leaves open what another session raised, work that waits, and a to-do newer than the list", () => {
+      const { closed } = sweep(
+        [
+          toDo("t1", "Renew the certificate.", {
+            log: [{ note: "Also raised by Builder." }],
+          }),
+          toDo("t2", "Rotate the key", { history: [{ by: "Builder" }] }),
+          toDo("t3", "Build the export", { summary: "Work that waits." }),
+          toDo("t4", "Name the owner", { createdAt: "2026-12-02T10:00:00Z" }),
+          toDo("t5", "Pay the invoice", { createdAt: undefined }),
+          toDo("t6", "Sign the form", { blockedOn: { waitingFor: "Robin" } }),
+        ],
+        ["Something else."],
+        "2026-12-02T09:59:59.500Z",
+      );
+      expect(closed).toEqual([]);
+    });
+
+    it("reads one session's name in two spellings as one, and leaves out a session that passes asks on", () => {
+      const { db } = fake([
+        toDo("t1", "Renew the certificate.", {
+          history: [{ by: "ops-portal" }],
+          log: [
+            { note: "Also raised by Ops Portal." },
+            { note: "Also raised by Chief." },
+          ],
+        }),
+      ]);
+      const closed: string[] = [];
+      db.done = (id, note) => {
+        closed.push(`${id} ${note}`);
+      };
+      const input = {
+        session: "Ops Portal",
+        items: ["Something else."],
+        operator: "Sam",
+        clientIds: ["acme"],
+      };
+      expect(sweepToDos(input, db)).toEqual([]);
+      sweepToDos({ ...input, relays: ["chief"] }, db);
+      expect(closed).toEqual([
+        "t1 Closed: no longer on ops-portal's To do list.",
+      ]);
+    });
+
+    it("closes nothing on an empty list", () => {
+      expect(sweep([toDo("t1", "Renew the certificate.")], []).closed).toEqual(
+        [],
+      );
+    });
+
+    it("raises a to-do again when the list holds it again on the day it was closed", () => {
+      const closed = toDo("t9", "Renew the certificate.", {
+        state: "done",
+        blocked: false,
+        blockedOn: null,
+      });
+      const { db, added } = fake([closed]);
+      db.active = () => [
+        { id: "t9", state: "done", notes: [droppedNote("Acme")] },
+      ];
+      const record = (session: string) =>
+        recordToDos(
+          {
+            reply: reply("Renew the certificate."),
+            session,
+            clientFor: () => "acme",
+            operator: "Sam",
+            day: "2026-12-02",
+          },
+          db,
+        )[0]!.action;
+      // Another session that still passes the ask on does not open it again.
+      expect(record("Commander")).toBe("closed today");
+      expect(record("Acme")).toBe("added");
+      expect(added).toEqual(["Renew the certificate."]);
+    });
   });
 
   it("does nothing for a reply with no To do list, and reads each task once", () => {

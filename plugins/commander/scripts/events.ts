@@ -308,7 +308,11 @@ function recordToDos(event: SeenEvent): void {
       { detached: true, stdio: ["pipe", "ignore", "ignore"] },
     );
     child.stdin?.end(
-      JSON.stringify({ reply: event.payload, session: event.session }),
+      JSON.stringify({
+        handoffs: event.handoffs,
+        reply: event.payload,
+        session: event.session,
+      }),
     );
     child.unref();
   } catch {

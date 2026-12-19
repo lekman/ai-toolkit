@@ -8,8 +8,17 @@
  * Usage: bun todo-tasks.ts < {"reply": "...", "sessionId": "...", "cwd": "..."}
  *        bun todo-tasks.ts < {"reply": "...", "session": "<session name>"}
  *
+ *        bun todo-tasks.ts sweep
+ *
  * The second form is for the hub, where events.ts listen hands over the To
- * do list of a session that runs on another machine.
+ * do list of a session that runs on another machine, with the `handoffs`
+ * its reply named.
+ *
+ * Each task it adds carries the handoff ids the reply names. After the
+ * list is recorded, the session's own open to-dos that the list no longer
+ * holds are closed: see `sweepToDos` in day/waiting-io.ts. The list is
+ * kept in todo-last.json, and `sweep` runs the same check again for every
+ * session there and prints what it closed as JSON, for /commander:nudge.
  *
  * It does nothing unless ~/.claude/commander/day.json names an `operator`.
  * Each item gets its own client, by the rules in todo-logic.ts: a client
@@ -24,7 +33,12 @@
  * did nothing, including a machine whose day.json names no operator, goes
  * to ~/.claude/commander/todo-tasks.log.
  */
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -33,11 +47,19 @@ import { home, readConfig, tasks } from "./day/io.ts";
 import { today } from "./day/model.ts";
 import { ghEventsConfig } from "./day/prs-io.ts";
 import { repoClients } from "./day/prs.ts";
-import { operatorOf, recordToDos } from "./day/waiting-io.ts";
+import {
+  operatorOf,
+  recordToDos,
+  sweepToDos,
+  type Swept,
+} from "./day/waiting-io.ts";
+import { toDoItems } from "./day/waiting.ts";
+import { DEFAULTS, handoffIds } from "./events-logic.ts";
 import { sessionName } from "./roster.ts";
 import {
   type ClientMaps,
   dayClientNames,
+  isCommander,
   itemClient,
   type Roster,
   sessionClient,
@@ -45,7 +67,100 @@ import {
   ticketClients,
 } from "./todo-logic.ts";
 
-if (import.meta.main) {
+/** The last To do list of one session, and when it was written. */
+export interface LastList {
+  at: string;
+  items: string[];
+}
+
+/** How many sessions' last lists are kept. */
+const KEPT = 200;
+
+const lastFile = () => join(home(), "todo-last.json");
+
+/** Each session's last To do list, as this machine recorded it. */
+export function readLast(): Record<string, LastList> {
+  try {
+    return JSON.parse(readFileSync(lastFile(), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+/** Keep a session's To do list as its last one. The oldest lists go when there are too many. */
+export function keepLast(session: string, list: LastList): void {
+  const all = Object.entries({ ...readLast(), [session]: list })
+    .sort((a, b) => b[1].at.localeCompare(a[1].at))
+    .slice(0, KEPT);
+  mkdirSync(home(), { recursive: true });
+  writeFileSync(lastFile(), `${JSON.stringify(Object.fromEntries(all))}\n`);
+}
+
+/** The handoff pattern from events.json, or the default one. */
+function handoffPattern(): string {
+  try {
+    const own = JSON.parse(
+      readFileSync(join(home(), "events.json"), "utf8"),
+    ) as { handoffPattern?: string };
+    return own.handoffPattern ?? DEFAULTS.handoffPattern;
+  } catch {
+    return DEFAULTS.handoffPattern;
+  }
+}
+
+const clientIds = () => tasks<TaskClient[]>(["clients"]).map((c) => c.id);
+
+/** The roster, or an empty one when this machine has none. */
+function readRoster(): Roster {
+  try {
+    return JSON.parse(
+      readFileSync(join(homedir(), ".claude", "commander.json"), "utf8"),
+    );
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Close a worker's to-dos that its list no longer holds. The commander's
+ * own list closes nothing: it passes on asks from every worker, and one
+ * reply does not hold them all.
+ */
+function sweep(
+  roster: Roster,
+  session: string,
+  list: LastList,
+  operator: string,
+  clients: readonly string[],
+): Swept[] {
+  if (isCommander(roster, session)) return [];
+  return sweepToDos({
+    session,
+    items: list.items,
+    operator,
+    clientIds: clients,
+    listedAt: list.at,
+    relays: roster.commander ? [roster.commander] : [],
+  });
+}
+
+if (import.meta.main && process.argv[2] === "sweep") {
+  const closed: Swept[] = [];
+  try {
+    const operator = operatorOf(readConfig());
+    if (operator) {
+      const clients = clientIds();
+      const roster = readRoster();
+      for (const [session, list] of Object.entries(readLast()))
+        closed.push(...sweep(roster, session, list, operator, clients));
+    }
+    console.log(JSON.stringify(closed, null, 2));
+  } catch (error) {
+    console.log(JSON.stringify(closed, null, 2));
+    console.error(`todo-tasks sweep: ${(error as Error).message}`);
+    process.exit(1);
+  }
+} else if (import.meta.main) {
   const note = (line: string) => {
     try {
       mkdirSync(home(), { recursive: true });
@@ -63,6 +178,7 @@ if (import.meta.main) {
       session?: string;
       sessionId?: string;
       cwd?: string;
+      handoffs?: string[];
     };
     const config = readConfig();
     const operator = operatorOf(config);
@@ -82,14 +198,8 @@ if (import.meta.main) {
       note("skipped: the session has no name");
       process.exit(0);
     }
-    let roster: Roster = {};
-    try {
-      roster = JSON.parse(
-        readFileSync(join(homedir(), ".claude", "commander.json"), "utf8"),
-      );
-    } catch {
-      // No roster: items fall back to the default client or name their own.
-    }
+    // With no roster, items fall back to the default client or name their own.
+    const roster = readRoster();
     const obsidian = obsidianClients();
     const names: Record<string, string> = {};
     for (const name of [
@@ -110,17 +220,36 @@ if (import.meta.main) {
       input.cwd ?? "",
       config.homeClientId ?? obsidian.default_client,
     );
+    const reply = input.reply ?? "";
+    const listedAt = new Date().toISOString();
     const done = recordToDos({
-      reply: input.reply ?? "",
+      reply,
       session,
       clientFor: (item) => itemClient(item, maps, fallback),
       operator,
       day: today(config.timezone),
+      handoffs: input.handoffs ?? handoffIds(reply, handoffPattern()),
     });
     if (done.length)
       note(
         `${session}: ${done.map((d) => `${d.action}${d.clientId ? ` ${d.clientId}` : ""}${d.id ? ` ${d.id}` : ""}`).join(", ")}`,
       );
+    const items = toDoItems(reply);
+    if (items.length) {
+      const list = { at: listedAt, items };
+      keepLast(session, list);
+      const swept = sweep(
+        roster,
+        session,
+        list,
+        operator,
+        maps.clients.map((c) => c.id),
+      );
+      if (swept.length)
+        note(
+          `${session}: closed, no longer on its list: ${swept.map((s) => s.id).join(", ")}`,
+        );
+    }
   } catch (error) {
     note(`failed: ${(error as Error).message}`);
   }

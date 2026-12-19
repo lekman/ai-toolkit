@@ -21,12 +21,14 @@ fi
 
 # The value after --name. In a plain argv, only an exact "--name" token
 # counts. When the terminal runs a shell with -c, the command string after
-# -c is searched instead. Anything else gives null.
+# -c is searched instead. Anything else gives null. In that string the
+# command is "claude" or a launcher named "claude-<word>", such as one that
+# sets CLAUDE_CONFIG_DIR for a second account and then runs claude.
 read -r -d '' program <<'JQ' || true
 def shell_name:
-  (capture("(^|[ ;&])(\\S*/)?claude [^;&|]*--name '(?<n>[^']*)'") | .n)
-  // (capture("(^|[ ;&])(\\S*/)?claude [^;&|]*--name \"(?<n>[^\"]*)\"") | .n)
-  // (capture("(^|[ ;&])(\\S*/)?claude [^;&|]*--name (?<n>[^ '\";&|]+)") | .n);
+  (capture("(^|[ ;&])(\\S*/)?claude(-[A-Za-z0-9_-]+)? [^;&|]*--name '(?<n>[^']*)'") | .n)
+  // (capture("(^|[ ;&])(\\S*/)?claude(-[A-Za-z0-9_-]+)? [^;&|]*--name \"(?<n>[^\"]*)\"") | .n)
+  // (capture("(^|[ ;&])(\\S*/)?claude(-[A-Za-z0-9_-]+)? [^;&|]*--name (?<n>[^ '\";&|]+)") | .n);
 def claude_name:
   (.foreground.argv // []) as $a
   | ($a | index("--name")) as $i

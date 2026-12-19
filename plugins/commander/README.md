@@ -559,7 +559,9 @@ tells Commander within seconds, on every machine, with no polling and no
 model. [scripts/events.ts](scripts/events.ts) runs on three hooks:
 `PreToolUse` for `AskUserQuestion`, `UserPromptSubmit` and `Stop`. It hands
 the hook's input to a detached child and returns at once, so the session
-never waits and a failure never stops it.
+never waits and a failure never stops it. The input goes through a file
+that only the user can read and that is removed at once, because a pipe
+closes when the hook exits, before the child has read it.
 
 The child sorts the call by rule, with the rules in
 [scripts/events-logic.ts](scripts/events-logic.ts):
@@ -638,6 +640,68 @@ question or reply text.
 - `COMMANDER_EVENTS=off` turns it off for a session or a script.
 - It needs `hc` and Bun on the machine, and runs only in a Herdr terminal
   unless the tasks server can be reached.
+
+**Setup on the hub.** Two things must be in place, or no event reaches
+Commander:
+
+1. `<account folder>/commander/events.json` names the client that the
+   tasks server files the hub's messages under. Without it every send ends
+   as `not sent: no client id`.
+
+   ```json
+   { "clientId": "home" }
+   ```
+
+2. The listener runs all the time. Nothing in the plugin starts it. On
+   macOS, save this as
+   `~/Library/LaunchAgents/com.example.commander-events.plist`, with your
+   own label, and load it with
+   `launchctl bootstrap gui/$(id -u) <the file>`. It starts the newest
+   installed version of the plugin, so run
+   `launchctl kickstart -k gui/$(id -u)/com.example.commander-events`
+   after a plugin update. A second configuration folder that links its
+   `commander` folder to the first one needs no listener of its own.
+
+   ```xml
+   <?xml version="1.0" encoding="UTF-8"?>
+   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+   <plist version="1.0">
+   <dict>
+     <key>Label</key><string>com.example.commander-events</string>
+     <key>ProgramArguments</key>
+     <array>
+       <string>/bin/zsh</string><string>-lc</string>
+       <string>export PATH="$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"; exec bun "$(ls -d ~/.claude/plugins/cache/*/commander/*/scripts | sort -V | tail -1)/events.ts" listen</string>
+     </array>
+     <key>RunAtLoad</key><true/>
+     <key>KeepAlive</key><true/>
+     <key>StandardErrorPath</key><string>/tmp/commander-events.log</string>
+   </dict>
+   </plist>
+   ```
+
+To check the whole path, end a turn in a worker with a To do list and read
+the last lines of `<account folder>/commander/decisions/events.jsonl` on
+both machines. The worker's line ends with `written to the Herdr label`
+and the hub's with `sent to Commander`. A line that holds only `failed`
+gives the error that stopped the hook's child. `JSON Parse error` there
+means the child could not read its input.
+
+## Text Typed Into a Worker and Not Sent
+
+The operator talks to Commander, and Commander talks to the workers. Text
+that the operator typed into a worker's input box and did not send is
+therefore a message nobody got. [scripts/unsent.ts](scripts/unsent.ts)
+lists the roster sessions that wait for a prompt and hold such text, and
+the nudge loop reports them on every tick (Step 1b of
+[skills/nudge/SKILL.md](skills/nudge/SKILL.md)).
+
+Claude Code shows its own suggestion for the next prompt in an empty input
+box. On a plain screen it reads like typed text. Claude Code draws the
+suggestion dim and typed text plain, so the script watches each such
+terminal for two seconds with `hc attach --observe`, which gives the
+styles and never types, and keeps only text that is not dim. It never
+sends or clears the text.
 
 ## Questions and Messages Across Accounts
 

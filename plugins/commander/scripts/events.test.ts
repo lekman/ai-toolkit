@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -32,7 +32,7 @@ await Bun.write(
   JSON.stringify({ clientId: "home", machine: "hub" }),
 );
 
-const { alert, onSeen, readConfig, retryPending, snapshotLines } =
+const { alert, handOver, onSeen, readConfig, retryPending, snapshotLines } =
   await import("./events.ts");
 
 afterAll(() => {
@@ -111,6 +111,64 @@ describe("a failed send", () => {
     expect(await onSeen(event, readConfig())).toBe(false);
     await retryPending(readConfig(), new Date(Date.now() + 200_000));
     expect(received).toHaveLength(1);
+  });
+});
+
+describe("handOver", () => {
+  it("gives the child the whole input after the caller has gone on", async () => {
+    // The child stands in for `events.ts run`: it copies its input to a file.
+    const out = join(config, "handed-over.txt");
+    const child = join(config, "child.ts");
+    await Bun.write(
+      child,
+      `await Bun.write(${JSON.stringify(out)}, await Bun.stdin.text());`,
+    );
+    const input = JSON.stringify({ text: "x".repeat(200_000) });
+    handOver(input, child);
+    for (let tries = 0; tries < 100 && !existsSync(out); tries++)
+      await Bun.sleep(50);
+    expect(readFileSync(out, "utf8")).toBe(input);
+  });
+});
+
+describe("the hook command", () => {
+  it("returns at once, and its child records the stop it was given", async () => {
+    // Outside a Herdr terminal the child sends a waiting event to the tasks
+    // server itself, so the message shows that it read the hook's input.
+    const folder = mkdtempSync(join(tmpdir(), "events-hook-"));
+    await Bun.write(
+      join(folder, "commander", "events.json"),
+      JSON.stringify({ clientId: "home" }),
+    );
+    const run = Bun.spawn(
+      [process.execPath, join(import.meta.dir, "events.ts"), "hook"],
+      {
+        env: {
+          ...process.env,
+          CLAUDE_CONFIG_DIR: folder,
+          HC_TERMINAL_ID: "",
+          HOME: folder,
+        },
+        stdin: new Blob([
+          JSON.stringify({
+            hook_event_name: "Stop",
+            last_assistant_message: "Done.\n\nTo do\n1. Approve it. (identity)",
+            session_id: "s1",
+          }),
+        ]),
+      },
+    );
+    expect(await run.exited).toBe(0);
+    const file = join(folder, "commander", "decisions", "events.jsonl");
+    for (let tries = 0; tries < 100 && !existsSync(file); tries++)
+      await Bun.sleep(50);
+    for (let tries = 0; tries < 100 && received.length === 0; tries++)
+      await Bun.sleep(50);
+    const line = readFileSync(file, "utf8");
+    rmSync(folder, { force: true, recursive: true });
+    expect(line).not.toContain("JSON Parse error");
+    expect(line).toContain('"event":"stop"');
+    expect(JSON.stringify(received)).toContain("Approve it.");
   });
 });
 

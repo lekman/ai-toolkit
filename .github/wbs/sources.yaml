@@ -114,3 +114,13 @@ sources:
       The nudge loop always runs in the commander session, also after a
       restart, a clear or a compaction.
     from: "Commander brief H-1219-36, 19 December 2026"
+  - id: SRC-23
+    text: >-
+      Every ask a worker makes of the operator reaches the commander within
+      one tick of the nudge loop.
+    from: "Commander brief H-1219-45, 19 December 2026: two workers ended turns with To do lists and the commander got no event"
+  - id: SRC-24
+    text: >-
+      Text the operator typed into a worker's input box and did not send is
+      seen by the commander.
+    from: "Commander brief H-1219-45, 19 December 2026"

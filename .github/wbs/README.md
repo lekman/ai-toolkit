@@ -4,10 +4,11 @@ This folder holds the work breakdown of this repository's open work, as the
 [Work Breakdown Shape Gate](../../practices/factory/wbs/README.md) describes.
 It was written on 19 December 2026 from the open issues and the open tasks.
 
-The shape is **not approved**. `tree.yaml` holds titles and one-sentence
-outcomes only: 5 epics, 14 features, 33 stories and 4 tasks. It passes the
-scripted checks (Part A). No grader has scored it, and no issue has been
-created from it.
+The operator approved the shape on 19 December 2026, and `tree.yaml` is the
+baseline: 5 epics, 14 features, 33 stories and 4 tasks, each with its issue
+number. The approval came before any grader scored the tree. The issues,
+from 312 to 367, hold titles and one-sentence outcomes only. Their details
+are not written, so each carries the `needs-ready-check` label.
 
 | File           | Holds                                       |
 | -------------- | ------------------------------------------- |
@@ -15,21 +16,21 @@ created from it.
 | `tree.yaml`    | The tree.                                   |
 | `shape.md`     | The shape view, written by `wbs-gate view`. |
 
-## What the Operator Decides
+## Working With the Gate
 
-1. Whether the 20 source items are the right list. Work that sits in other
-   repositories was left out, and so was the parked video work in issue 100.
-2. Whether the five epics are the right cut. Epic 5 groups fixes to guards
-   and reports, which is weaker than a result for a user.
-3. The measures on each epic. Each one is a first guess, and two have no
-   reading for today.
-4. Three features rest on one sentence of source each and were split by
-   judgement: the detail gate (F-3), the learning loop (F-8) and running the
-   installed plugin version (F-11).
+A pull request to this repository must close the issue of a story or task in
+the tree, with a line such as `Closes #334` in its description. Work that is
+not in the tree goes into the tree first: add the node here, create its
+issue, and record the number. A change to a node's title or parent is made
+here and on the issue together, because the gate fails when they differ.
 
-## After Approval
+The repository has the issue types Task, Bug and Feature only, so epics and
+stories have a label and no type.
 
-Grade the tree (stages 4 and 5), record the approval as `baseline`, create
-the issues (stage 7), and change `mode` to `block` in
-`.github/workflows/wbs.yml`. [wbs-gate](../../packages/wbs-gate/README.md)
-lists the steps under The Gate in CI.
+## Still Open
+
+1. The measures on each epic are first guesses, and two have no reading for
+   today.
+2. Epic 5 groups fixes to guards and reports, which is weaker than a result
+   for a user.
+3. The detail gate has not run. No issue has acceptance criteria yet.

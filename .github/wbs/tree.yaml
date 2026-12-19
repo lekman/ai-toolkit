@@ -1,8 +1,12 @@
 delivery: ai-toolkit open work, December 2026
 version: 1
+baseline:
+  approved_on: "2026-12-19"
+  approved_by: Tobias Lekman
 nodes:
   # Epic 1: the gate itself
   - id: E-1
+    issue: 312
     type: epic
     title: Only planned work merges in a repository that follows the gate
     outcome: A repository's merged pull requests each deliver a story or task of a tree its operator approved.
@@ -22,6 +26,7 @@ nodes:
       read_on: "31 March 2027"
 
   - id: F-1
+    issue: 317
     type: feature
     title: The gate's CI check
     outcome: A repository's pull request shows whether the tree is sound, matches its issues and is closed by this change.
@@ -31,6 +36,7 @@ nodes:
       - Grading the tree's shape in CI
     depends_on: []
   - id: S-1
+    issue: 331
     type: story
     title: One reusable workflow runs check, drift and the closing rule
     outcome: A repository that calls the workflow gets a failed job when a pull request closes no leaf, unless it carries an exempt label.
@@ -39,6 +45,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: S-2
+    issue: 334
     type: story
     title: ai-toolkit's own check blocks
     outcome: A pull request to ai-toolkit that closes no leaf of its approved tree cannot merge.
@@ -47,6 +54,7 @@ nodes:
     pipeline: pull-request
     size: S
   - id: S-3
+    issue: 335
     type: story
     title: Drift reads a large tree in a few calls
     outcome: The drift check finishes on a tree of 300 nodes with under 20 API calls.
@@ -56,6 +64,7 @@ nodes:
     size: M
 
   - id: F-2
+    issue: 318
     type: feature
     title: Issues from an approved tree
     outcome: An operator who approved a tree gets one issue per node, with type, label and parent, from one command.
@@ -65,6 +74,7 @@ nodes:
       - Writing acceptance criteria into the issues
     depends_on: []
   - id: S-4
+    issue: 332
     type: story
     title: The command prints the issues it would create
     outcome: A person reads which issues a run would create or change before anything is written.
@@ -73,6 +83,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: S-5
+    issue: 333
     type: story
     title: The command creates the issues and records the baseline
     outcome: After one run each node has an issue with its parent linked, and tree.yaml holds every issue number and the approval.
@@ -82,6 +93,7 @@ nodes:
     size: M
 
   - id: F-3
+    issue: 319
     type: feature
     title: The detail gate
     outcome: A story reaches the build only after its acceptance criteria and verification have been graded.
@@ -91,6 +103,7 @@ nodes:
       - Grading the code that implements a story
     depends_on: [F-2]
   - id: S-6
+    issue: 336
     type: story
     title: A detail rubric says what a ready story holds
     outcome: A writer and a grader read the same rules for criteria, verification lines and risk class.
@@ -99,6 +112,7 @@ nodes:
     pipeline: pull-request
     size: S
   - id: S-7
+    issue: 337
     type: story
     title: A script checks the detail file by rule
     outcome: A detail file with a criterion that has no verification line fails a command with the criterion named.
@@ -107,6 +121,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: S-8
+    issue: 338
     type: story
     title: Graders score the details that need judgement
     outcome: Each story's details carry scores with a quotation and a reason, and a failing story goes back to its writer.
@@ -117,6 +132,7 @@ nodes:
 
   # Epic 2: messages between sessions
   - id: E-2
+    issue: 313
     type: epic
     title: Sessions and the operator exchange messages with none lost
     outcome: A message, a timer or an ask that one session sends reaches its receiver once and is closed when it is answered.
@@ -136,6 +152,7 @@ nodes:
       read_on: "14 days after release"
 
   - id: F-4
+    issue: 320
     type: feature
     title: Reliable inbox delivery
     outcome: A message sent to a session is shown to exactly one live session and shown again when that session died before finishing it.
@@ -145,6 +162,7 @@ nodes:
       - A new transport for messages
     depends_on: []
   - id: S-9
+    issue: 339
     type: story
     title: A message is marked done apart from shown
     outcome: A message that a dead session was shown and never finished is shown to the next session of that name.
@@ -153,6 +171,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: S-10
+    issue: 340
     type: story
     title: A repeated send with the same source key stores nothing
     outcome: A sender that retries with one source key leaves one message in the inbox.
@@ -161,6 +180,7 @@ nodes:
     pipeline: pull-request
     size: S
   - id: S-11
+    issue: 341
     type: story
     title: Only the first of two sessions with one name takes a message
     outcome: Two sessions that share a name never both receive the same message.
@@ -169,6 +189,7 @@ nodes:
     pipeline: pull-request
     size: S
   - id: S-12
+    issue: 342
     type: story
     title: The watcher has no time limit and stays out of headless runs
     outcome: An idle session is woken by a message after any wait, and a headless run exits when its work is done.
@@ -178,6 +199,7 @@ nodes:
     size: M
 
   - id: F-5
+    issue: 321
     type: feature
     title: Durable timers
     outcome: A session sets a follow-up that fires as an inbox message after the session has ended.
@@ -187,6 +209,7 @@ nodes:
       - Timers that run a command
     depends_on: [F-4]
   - id: S-13
+    issue: 343
     type: story
     title: A session sets, lists and cancels a timer
     outcome: A session sees the timers it set and can cancel one before it fires.
@@ -195,6 +218,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: S-14
+    issue: 344
     type: story
     title: A due timer becomes one inbox message
     outcome: The receiver gets one message within a minute of the timer's time, whether or not the setting session still runs.
@@ -203,6 +227,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: T-1
+    issue: 364
     type: task
     title: The sessions standard and notify ask use timers
     outcome: The check-in in the sessions standard and the wait behind notify ask no longer depend on a running session.
@@ -212,6 +237,7 @@ nodes:
     size: S
 
   - id: F-6
+    issue: 322
     type: feature
     title: Asks that close when they are answered
     outcome: An ask to the operator is always visible to him and is closed by his answer wherever he gives it.
@@ -221,6 +247,7 @@ nodes:
       - Answering an ask on the operator's behalf
     depends_on: []
   - id: S-15
+    issue: 345
     type: story
     title: An answer given in the asking session closes the ask
     outcome: The operator answers in the session that asked and the ask no longer shows as waiting.
@@ -229,6 +256,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: S-16
+    issue: 346
     type: story
     title: A late ask cannot end a turn without its To do list
     outcome: A turn whose ask is found only in the transcript is sent back when it ends without the list.
@@ -239,6 +267,7 @@ nodes:
 
   # Epic 3: the operator decides once
   - id: E-3
+    issue: 314
     type: epic
     title: The operator decides a thing once
     outcome: A decision or a correction the operator gave is applied the next time the same question comes up.
@@ -258,6 +287,7 @@ nodes:
       read_on: "30 days after release"
 
   - id: F-7
+    issue: 323
     type: feature
     title: Commander answers from recorded decisions
     outcome: An agent with a routine question gets an answer that cites the operator's recorded decision.
@@ -267,6 +297,7 @@ nodes:
       - Granting a permission that a session's own settings ask the operator for
     depends_on: []
   - id: S-17
+    issue: 347
     type: story
     title: A decision register the operator approves
     outcome: Each recorded decision has a scope, a rule, a reason and an expiry, and none applies before the operator approved it.
@@ -275,6 +306,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: S-18
+    issue: 348
     type: story
     title: Agents ask Commander first
     outcome: An agent's question gets Commander's answer with the decision it rests on, or goes on to the operator.
@@ -283,6 +315,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: S-19
+    issue: 349
     type: story
     title: Reserved questions always reach the operator
     outcome: A question about money, a credential, production or a deletion is passed on even when a recorded decision seems to cover it.
@@ -292,6 +325,7 @@ nodes:
     size: S
 
   - id: F-8
+    issue: 324
     type: feature
     title: The learning loop, first version
     outcome: A correction the operator gives twice is proposed to him as a rule.
@@ -301,6 +335,7 @@ nodes:
       - Changing a standard without the operator's approval
     depends_on: []
   - id: S-20
+    issue: 350
     type: story
     title: Corrections are captured in one list
     outcome: The operator sees each correction he gave a session, with the session and the day.
@@ -309,6 +344,7 @@ nodes:
     pipeline: exploration
     size: M
   - id: S-21
+    issue: 351
     type: story
     title: A repeated correction becomes a proposed rule
     outcome: The operator approves or rejects a rule written from corrections that say the same thing.
@@ -319,6 +355,7 @@ nodes:
 
   # Epic 4: the day's plan
   - id: E-4
+    issue: 315
     type: epic
     title: The day's plan lives in the task database only
     outcome: Every planning skill reads and writes the task database, and an item's state follows its pull request.
@@ -338,6 +375,7 @@ nodes:
       read_on: "14 days after the last skill moves"
 
   - id: F-9
+    issue: 325
     type: feature
     title: Planning skills on the task database
     outcome: The four skills that used Dashboard.md give the same answers from the task database.
@@ -347,6 +385,7 @@ nodes:
       - Changing what the skills decide
     depends_on: []
   - id: S-22
+    issue: 352
     type: story
     title: /planner:next picks from the task database
     outcome: The skill starts the next item for the active client without reading Dashboard.md.
@@ -355,6 +394,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: S-23
+    issue: 353
     type: story
     title: /planner:triage reorders in the task database
     outcome: A confirmed triage changes the days and order of items in the task database.
@@ -363,6 +403,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: S-24
+    issue: 354
     type: story
     title: /commander:plan-check reads today's clients from the task database
     outcome: The plan check goes to the owner session of every client with an item planned for today.
@@ -371,6 +412,7 @@ nodes:
     pipeline: pull-request
     size: S
   - id: S-25
+    issue: 355
     type: story
     title: /obsidian:add adds an item to the task database
     outcome: A task the operator dictates appears as an item for the active client on today's plan.
@@ -380,6 +422,7 @@ nodes:
     size: S
 
   - id: F-10
+    issue: 326
     type: feature
     title: Item state follows the pull request
     outcome: An item is done when its change is merged and nothing will release it.
@@ -389,6 +432,7 @@ nodes:
       - Changing how a released change is marked done
     depends_on: []
   - id: S-26
+    issue: 356
     type: story
     title: A repository or path is marked as having no release
     outcome: One setting lists where a merge is the last step of a change.
@@ -397,6 +441,7 @@ nodes:
     pipeline: pull-request
     size: S
   - id: S-27
+    issue: 357
     type: story
     title: A merge there completes the item
     outcome: An item whose pull requests all merged in such a place moves to done without a person.
@@ -406,6 +451,7 @@ nodes:
     size: S
 
   - id: F-11
+    issue: 327
     type: feature
     title: Skills run the installed plugin version
     outcome: A skill never runs a script from an older plugin version left in the cache.
@@ -415,6 +461,7 @@ nodes:
       - Changes to how the app resolves a plugin
     depends_on: []
   - id: S-28
+    issue: 358
     type: story
     title: A skill's script refuses to run from an old version
     outcome: A script started from a cached version older than the installed one stops and names the version to use.
@@ -423,6 +470,7 @@ nodes:
     pipeline: pull-request
     size: M
   - id: T-2
+    issue: 365
     type: task
     title: A check lists plugins with old versions in the cache
     outcome: One command prints every plugin whose cache holds a version older than the installed one.
@@ -433,6 +481,7 @@ nodes:
 
   # Epic 5: guards and upkeep
   - id: E-5
+    issue: 316
     type: epic
     title: The repository's guards report what is true
     outcome: A guard or a report in this repository says a change is safe only when it is.
@@ -452,6 +501,7 @@ nodes:
       read_on: "14 days after the last fix is released"
 
   - id: F-12
+    issue: 328
     type: feature
     title: The stack guard judges the right repository
     outcome: The guard's answer is about the repository the command acts on, whatever text the command holds.
@@ -461,6 +511,7 @@ nodes:
       - New stack rules
     depends_on: []
   - id: S-29
+    issue: 359
     type: story
     title: The guard reads gh --repo
     outcome: A pull request opened with --repo from another checkout is judged against the repository it names.
@@ -469,6 +520,7 @@ nodes:
     pipeline: pull-request
     size: S
   - id: S-30
+    issue: 360
     type: story
     title: The guard reads a command with text outside ASCII
     outcome: A command whose text holds an ellipsis or a dash is scanned without an error.
@@ -478,6 +530,7 @@ nodes:
     size: S
 
   - id: F-13
+    issue: 329
     type: feature
     title: Merge readiness that counts what has not run
     outcome: A pull request reads as ready only when every check ran and a review happened.
@@ -487,6 +540,7 @@ nodes:
       - Changing which checks a ruleset requires
     depends_on: []
   - id: S-31
+    issue: 361
     type: story
     title: A pending run with no jobs counts as pending
     outcome: green.sh reports a pull request as not ready while a workflow run for its head commit has not started.
@@ -495,6 +549,7 @@ nodes:
     pipeline: pull-request
     size: S
   - id: S-32
+    issue: 362
     type: story
     title: A rate limited review does not count as a review
     outcome: green.sh reports a pull request as not reviewed when the review bot's check ended neutral.
@@ -504,6 +559,7 @@ nodes:
     size: S
 
   - id: F-14
+    issue: 330
     type: feature
     title: Upkeep
     outcome: The open small faults in reports, dependencies and documents are closed.
@@ -513,6 +569,7 @@ nodes:
       - Dependency upgrades with no alert
     depends_on: []
   - id: S-33
+    issue: 363
     type: story
     title: The unused report leaves out new and unlisted plugins
     outcome: A plugin installed this week or outside the list does not appear as unused.
@@ -521,6 +578,7 @@ nodes:
     pipeline: pull-request
     size: S
   - id: T-3
+    issue: 366
     type: task
     title: The zod alert in packages/rag/core is closed
     outcome: The repository has no open high Dependabot alert on zod.
@@ -529,6 +587,7 @@ nodes:
     pipeline: pull-request
     size: S
   - id: T-4
+    issue: 367
     type: task
     title: The graphs practice names the plugin's current owner
     outcome: The install command in the structural graphs practice points at the repository that holds the plugin today.

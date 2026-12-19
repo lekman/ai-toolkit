@@ -1,9 +1,9 @@
 # This repository's own work breakdown gate, on the tree in .github/wbs.
 #
-# Report mode until the operator approves the shape and the issues exist:
-# findings show as warnings and in the job summary, and the job passes. To
-# make it block, change `mode` to `block` and add "Work breakdown gate" to
-# the required checks of the main ruleset.
+# Block mode: the job fails when the tree breaks a Part A rule, when an issue
+# differs from the approved tree, or when the pull request closes no story or
+# task of the tree. Pull requests with the label of Dependabot or
+# release-please are exempt from the last rule.
 
 name: Work Breakdown Gate
 
@@ -29,7 +29,7 @@ jobs:
       pull-requests: read
     uses: ./.github/workflows/wbs-gate.yml
     with:
-      mode: report
+      mode: block
       # The merge commit of this pull request, so a change to wbs-gate is
       # tested by the gate it changes.
       toolkit-ref: ${{ github.sha }}

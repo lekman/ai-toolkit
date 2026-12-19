@@ -653,8 +653,11 @@ message) moves by `alertChange` (default 0.2, a fifth), or after
 shape: `id`, `at`, `project`, `session`, `event` (`question`, `prompt`,
 `stop` or `alert`), `decided_by: "hook"`, `class: null`, `rule`, `input`
 (kind, machine, terminal, address, handoff ids, item count) and `outcome`
-(written, sent, repeat, wakes nobody, or why it was not sent). A worker
-records what it wrote, and the hub records what it sent. Records hold no
+(written, sent, repeat, wakes nobody, from the commander itself, or why it
+was not sent). A worker records what it wrote, and the hub records what it
+sent. The hub sends nothing for the commander's own turns: a session whose
+name is the roster's `commander`, or whose address is the one in `to`. Its
+To do list is still recorded as tasks. Records hold no
 question or reply text.
 
 - `COMMANDER_EVENTS=off` turns it off for a session or a script.

@@ -20,6 +20,10 @@
 # session is not up after 90 s, the old conversation is resumed in the same terminal, but only
 # when it has a transcript and the terminal's foreground program is a shell. Otherwise the log
 # gives the command for a person to run.
+# A terminal that was started with claude as its program ends when /exit ends the session. The
+# session then starts again in a new kept shell terminal, in the same folder and Herdr space.
+# While a session starts, the "Code Mode (experimental)" prompt is answered with Esc, which is
+# its own default, "No, start without it".
 # A real run that stops or restarts the session that starts it must go through run-detached.sh.
 set -uo pipefail
 
@@ -85,7 +89,18 @@ background_dialog() { hc read "$1" 2>/dev/null | background_dialog_open; }
 # shellcheck disable=SC2329
 exited_or_asked() { at_shell "$1" "$2" || background_dialog "$1"; }
 # shellcheck disable=SC2329
-back() { hc get "$1" 2>/dev/null | jq -e '(.foreground.argv[0] // "" | test("(^|/)claude$")) and .status.app == "claude-code"' >/dev/null; }
+back() { claude_back "$1"; }
+# The terminal ends with its session: it is not kept, and its program is not an interactive
+# shell. A shell that was given a command (-c, -lc) or a script ends with it. A terminal
+# whose program Herdr does not give is not predicted to end.
+ends_with_session() {
+  hc get "$1" 2>/dev/null | jq -e '
+    (.argv // []) as $a
+    | (($a[0] // "") | sub("^.*/"; "") | ltrimstr("-")
+       | IN("zsh", "bash", "sh", "fish", "dash", "ksh", "nu")) as $shell
+    | ($a[1:] | all(.[]; startswith("-") and (test("^-[a-zA-Z]*c") | not))) as $interactive
+    | (.keep != true) and ($a | length > 0) and (($shell and $interactive) | not)' >/dev/null
+}
 
 log "Plan: $plan  (dry run: $dry, idle only: $idle_only, background work: $background)  installed claude: $installed"
 self_affected=$(jq '[.sessions[] | select(.self and (.action | IN("restart", "stop")))] | length' "$plan")
@@ -160,7 +175,11 @@ while IFS= read -r s; do
     log "[$label] would type into $term: /exit and Enter (hc keys)"
     if [ "$session_background" = stop ]; then log "[$label] if /exit asks about background work, would choose \"Exit and stop tasks\""
     else log "[$label] if /exit asks about background work, would press Esc and skip it"; fi
-    log "[$label] would send to $term: $cmd"
+    if ends_with_session "$term"; then
+      log "[$label] $term ends when its session exits, so a real run would start a new kept terminal in the same space and send there: $cmd"
+    else
+      log "[$label] would send to $term: $cmd"
+    fi
     continue
   fi
 
@@ -178,7 +197,17 @@ while IFS= read -r s; do
   log "[$label] sending /exit to $term"
   # hc send wraps text in an <hc> tag, so claude would read /exit as a message. hc keys types the keys as they are.
   hc_raw keys "$term" / e x i t enter >/dev/null || { bad "[$label] could not type /exit"; continue; }
-  wait_for 60 "$term shell prompt" exited_or_asked "$term" "$pid" || continue
+  if ! wait_for 60 "$term shell prompt" exited_or_asked "$term" "$pid"; then
+    # A dialog this script does not know must not stay open: the next Enter that reaches
+    # the terminal would confirm its first choice.
+    if hc read "$term" 2>/dev/null | esc_dialog_open; then
+      hc_raw keys "$term" esc >/dev/null \
+        && log "[$label] /exit opened a dialog this script does not know; pressed Esc, and the session keeps running" \
+        || bad "[$label] /exit opened a dialog this script does not know, and Esc could not be pressed: it is still open in $term"
+    fi
+    log "[$label] the last lines of $term: $(hc read "$term" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -4 | tr '\n' '|')"
+    continue
+  fi
   if ! at_shell "$term" "$pid"; then
     if ! background_dialog "$term"; then
       # The dialog closed without an exit, for example a person pressed Esc. The launch
@@ -196,9 +225,28 @@ while IFS= read -r s; do
       continue
     fi
   fi
-  sleep 1
+  # The session is gone. Its terminal now shows a shell, or it has ended; give Herdr a moment to say which.
+  settled=0
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 1
+    if terminal_finished "$term" || shell_prompt "$term"; then settled=1; break; fi
+  done
+  if [ "$settled" = 0 ]; then
+    # Text is typed only into a shell.
+    bad "[$label] the session exited, but $term shows neither a shell nor an ended terminal, so nothing was typed. To bring the session back, run: $cmd"
+    continue
+  fi
+  if terminal_finished "$term"; then
+    # The terminal was started with claude as its program, so it ended with the session.
+    old=$term
+    term=$(new_shell_terminal "$cwd" "$(jq -r '.space // ""' <<<"$s")" "$(jq -r '.where // ""' <<<"$s")") \
+      || { bad "[$label] $old ended with its session and a new terminal could not be started. To bring the session back, run: $cmd"; continue; }
+    log "[$label] $old ended with its session; starting it again in new terminal $term"
+    wait_for 30 "$term shell prompt" shell_prompt "$term" \
+      || { log "[$label] to bring the session back, run: $cmd"; continue; }
+  fi
   log "[$label] starting: $cmd"
-  hc_raw send "$term" "$cmd" >/dev/null || { bad "[$label] could not send the launch command"; continue; }
+  hc_raw send "$term" "$cmd" >/dev/null || { bad "[$label] could not send the launch command to $term. To bring the session back, run: $cmd"; continue; }
   if ! wait_for 90 "$term to report claude-code" back "$term"; then
     # A fresh start that did not come up: bring the old conversation back.
     if [ "$fresh" = true ] && [ "$tr" = true ] && shell_prompt "$term"; then

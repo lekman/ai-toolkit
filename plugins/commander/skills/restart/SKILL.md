@@ -56,6 +56,21 @@ How a restart works:
   never chosen, because it keeps the old session running beside the resumed
   one. A session running a background command reports itself as working, so
   `idle` skips it before `/exit`.
+- The run knows that dialog by its text at the bottom of the screen. When
+  `/exit` opens a dialog it does not know, whose last line says
+  "esc to cancel", it presses Esc, leaves the session running and logs the
+  screen's last lines. A dialog is never left open, because the next Enter
+  that reaches the terminal would confirm its first choice.
+- A terminal that was started with `claude` as its program, such as
+  `hc run -- zsh -lc "claude …"` without `--keep`, ends when `/exit` ends
+  the session. The run then starts a new kept shell terminal in the same
+  folder and Herdr space, and starts the session there. The log names both
+  terminals, and a dry run says which sessions this applies to.
+- When `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` is set, Claude Code opens a
+  "Code Mode (experimental)" prompt at start and does not start the
+  session until it is answered. The run presses Esc, which is the prompt's
+  own default, "No, start without it". `/commander:restore` does the same.
+  To stop the prompt, remove that variable from the account's settings.
 - A machine can run several Claude accounts, each in its own folder
   (`~/.claude`, `~/.claude-b`, and so on, set with `CLAUDE_CONFIG_DIR`). The
   scripts read every `~/.claude*/sessions/` folder and look for a transcript

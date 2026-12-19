@@ -130,3 +130,13 @@ sources:
       records the answer or the worker's DONE, or when the worker's later
       To do list no longer holds the item.
     from: "Commander brief H-1219-46, 19 December 2026: answered asks still showed as open, and six were closed by hand"
+  - id: SRC-26
+    text: >-
+      A restart brings back a session whose terminal ended with it, passes
+      the Code Mode prompt at start, and never exits a session that has
+      scheduled tasks unless it was told to stop them.
+    from: "Commander brief H-1219-48, 19 December 2026: an idle restart lost six sessions and exited the commander"
+  - id: SRC-27
+    text: >-
+      The commander gets no event for its own turns.
+    from: "Commander brief H-1219-48, 19 December 2026"

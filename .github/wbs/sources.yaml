@@ -124,3 +124,9 @@ sources:
       Text the operator typed into a worker's input box and did not send is
       seen by the commander.
     from: "Commander brief H-1219-45, 19 December 2026"
+  - id: SRC-25
+    text: >-
+      A task raised from a worker's To do list closes when the commander
+      records the answer or the worker's DONE, or when the worker's later
+      To do list no longer holds the item.
+    from: "Commander brief H-1219-46, 19 December 2026: answered asks still showed as open, and six were closed by hand"

@@ -10,8 +10,10 @@ import {
   alsoRaisedBy,
   asWaiting,
   type Full,
+  handoffsOf,
   isToDo,
   raisedBy,
+  sameSession,
 } from "./waiting-io.ts";
 import {
   type Ask,
@@ -46,6 +48,27 @@ export interface Closed {
   note: string;
   /** For a duplicate: the notes that go on the task that stays. */
   keep?: { id: string; notes: string[] };
+}
+
+/**
+ * The open asks that `key` names: the ask with that task id, or each to-do
+ * that carries that handoff id or that the session of that name raised.
+ */
+export function asksFor(
+  open: readonly Full[],
+  key: string,
+  operator: string,
+): Full[] {
+  const wanted = key.trim().toLowerCase();
+  const same = (value: string) => value.trim().toLowerCase() === wanted;
+  const byId = open.filter((task) => same(task.id));
+  if (byId.length) return byId;
+  return open.filter(
+    (task) =>
+      isToDo(task, operator) &&
+      (handoffsOf(task).some(same) ||
+        raisedBy(task).some((by) => sameSession(by, key))),
+  );
 }
 
 /** How an answered ask is closed: a to-do is done, and work only stops waiting. */

@@ -9,6 +9,8 @@
  *   bun respond.ts close --id ID[,ID] --decision TEXT [--as done|dropped|unblock]
  *                        [--to YYYY-MM-DD] [--from AGENT]
  *   bun respond.ts move [--date YYYY-MM-DD] [--keep ID[,ID]]
+ *   bun respond.ts answered --for HANDOFF|SESSION|ID [--answer TEXT]
+ *                           [--id ID[,ID] | --all] [--from AGENT] [--dry-run]
  *
  * A run needs the day's brief. It closes each ask that the evidence answers
  * (see `answered` in respond-rules.ts) with a "Decision:" note, sends each
@@ -22,6 +24,14 @@
  * off to a later day. With --from, an ask that agent did not raise is
  * refused, so an agent can only answer for its own asks.
  *
+ * `answered` closes the asks that an answer or a worker's DONE settles. It
+ * finds the open asks that --for names: a task id, or each to-do that
+ * carries that handoff id or that the session of that name raised. Without
+ * --answer it lists them and writes nothing. With --answer and one match,
+ * it closes that ask with the answer as its note. With several matches it
+ * writes nothing and exits 3, until --id names the ones the answer covers
+ * or --all says it covers each of them.
+ *
  * `move` carries out the brief's proposed moves that still stand, except the
  * tasks in --keep. Run it only when the operator has agreed the moves.
  *
@@ -29,7 +39,8 @@
  * what a run would do.
  *
  * It prints one JSON object. Exit codes: 0 done; 1 the task database could
- * not be read; 2 usage, or no brief for the day.
+ * not be read; 2 usage, or no brief for the day; 3 `answered` found
+ * several asks and was not told which to close.
  */
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -58,6 +69,7 @@ import { today } from "./model.ts";
 import { landedReader } from "./prs-io.ts";
 import {
   answered,
+  asksFor,
   byAgent,
   type Closed,
   type Closing,
@@ -74,6 +86,7 @@ import {
   asWaiting,
   database,
   type Full,
+  handoffsOf,
   operatorOf,
   raisedBy,
 } from "./waiting-io.ts";
@@ -425,6 +438,52 @@ if (import.meta.main) {
           operator,
         ),
       );
+    } else if (command === "answered") {
+      const key = text("for");
+      if (!key) usage("answered needs --for.");
+      const answer = text("answer");
+      const only = ids(flag("id"));
+      const warnings: string[] = [];
+      const found = asksFor(
+        readOpen(operator, date, () => false, warnings),
+        key!,
+        operator,
+      ).filter((task) => !only.length || only.includes(task.id));
+      const matches = found.map((task) => ({
+        id: task.id,
+        title: task.title,
+        clientId: task.clientId,
+        raisedBy: raisedBy(task),
+        handoffs: handoffsOf(task),
+      }));
+      const unsure =
+        !!answer && found.length > 1 && !only.length && flag("all") !== true;
+      const dry = flag("dry-run") === true;
+      print({
+        matches,
+        closed:
+          answer && !unsure && dry
+            ? found.map((task) => ({ id: task.id, result: "dry run" }))
+            : answer && !unsure
+              ? close(
+                  {
+                    ids: found.map((task) => task.id),
+                    decision: answer,
+                    from: text("from"),
+                  },
+                  config,
+                  operator,
+                )
+              : [],
+        ...(unsure
+          ? {
+              needs:
+                "Several asks match. Give --id with the ones the answer covers, or --all.",
+            }
+          : {}),
+        warnings,
+      });
+      if (unsure) process.exit(3);
     } else {
       if (!readDay(date).brief)
         usage(`No brief is stored for ${date}. Run the brief first.`);

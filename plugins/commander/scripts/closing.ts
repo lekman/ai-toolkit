@@ -313,6 +313,7 @@ function recordToDos(input: StopInput & { session_id?: string; cwd?: string }) {
     );
     child.stdin?.end(
       JSON.stringify({
+        at: new Date().toISOString(),
         reply,
         sessionId: input.session_id ?? process.env.CLAUDE_CODE_SESSION_ID,
         cwd: input.cwd ?? process.cwd(),

@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { type Gh, type Landed, landedReader } from "./prs-io.ts";
 import {
   answered,
+  asksFor,
   byAgent,
   decisionNote,
   githubRefs,
@@ -618,7 +619,96 @@ const morning = () => [
   ask("w", "Write the guide", { blocked: false, blockedOn: null }),
 ];
 
+describe("the asks an answer is for", () => {
+  const HANDOFF =
+    "A to-do for Sam, raised by Builder at the end of a reply. Handoff: H-0310-2.";
+  const open = [
+    ask("a", "Choose the report format", { summary: HANDOFF }),
+    ask("b", "Rotate the key", { history: [{ by: "Reporter" }] }),
+    ask("c", "Name the owner", {
+      history: [{ by: "Reporter" }],
+      log: [{ note: "Also raised by Builder (handoff H-0310-2, H-0311-1)." }],
+    }),
+    ask("w", "Build the export", { summary: "Work that waits on Sam." }),
+  ];
+  const found = (key: string) => asksFor(open, key, "Sam").map((t) => t.id);
+
+  it("finds to-dos by the handoff id they carry", () => {
+    expect(found("H-0310-2")).toEqual(["a", "c"]);
+    expect(found("h-0311-1")).toEqual(["c"]);
+    expect(found("H-0310-22")).toEqual([]);
+  });
+
+  it("finds to-dos by a session that raised them", () => {
+    expect(found("reporter")).toEqual(["b", "c"]);
+    expect(found("Builder")).toEqual(["a", "c"]);
+  });
+
+  it("finds any ask by its task id, and work that waits only by its id", () => {
+    expect(found("w")).toEqual(["w"]);
+    expect(found("Nobody")).toEqual([]);
+  });
+});
+
 describe("the script", () => {
+  it("closes the asks of a handoff with the answer as the note", () => {
+    const carried = (id: string, title: string, handoff: string) =>
+      ask(id, title, {
+        summary: `A to-do for Sam, raised by Builder at the end of a reply. Handoff: ${handoff}.`,
+      });
+    const { run, task } = setUp([
+      carried("a", "Choose the report format", "H-0310-2"),
+      carried("b", "Rotate the key", "H-0310-3"),
+      carried("c", "Name the owner", "H-0310-3"),
+    ]);
+    const listed = run("answered", "--for", "H-0310-2");
+    expect(listed.out.matches.map((m: { id: string }) => m.id)).toEqual(["a"]);
+    expect(listed.out.closed).toEqual([]);
+    expect(task("a").state).toBe("todo");
+
+    const dry = run(
+      "answered",
+      "--for",
+      "H-0310-2",
+      "--answer",
+      "a table",
+      "--dry-run",
+    );
+    expect(dry.out.closed).toEqual([{ id: "a", result: "dry run" }]);
+    expect(task("a").state).toBe("todo");
+
+    const one = run("answered", "--for", "H-0310-2", "--answer", "a table");
+    expect(one.out.closed).toEqual([{ id: "a", result: "done" }]);
+    expect(task("a").state).toBe("done");
+    expect(task("a").log!.at(-1)!.note).toBe("Decision: a table");
+
+    // Two asks carry the handoff, so nothing is written until one is named.
+    expect(run("answered", "--for", "H-0310-3", "--answer", "x").code).toBe(3);
+    expect(task("b").state).toBe("todo");
+    expect(task("c").state).toBe("todo");
+    const named = run(
+      "answered",
+      "--for",
+      "H-0310-3",
+      "--answer",
+      "rotated",
+      "--id",
+      "b",
+    );
+    expect(named.out.closed).toEqual([{ id: "b", result: "done" }]);
+    expect(task("c").state).toBe("todo");
+    const all = run(
+      "answered",
+      "--for",
+      "Builder",
+      "--answer",
+      "DONE",
+      "--all",
+    );
+    expect(all.out.closed).toEqual([{ id: "c", result: "done" }]);
+    // Six runs of the script, each with several calls to the tasks command.
+  }, 30_000);
+
   it("closes what is answered, then lists the rest once", () => {
     const { run, task, day } = setUp(morning());
     const { out, err, code } = run();

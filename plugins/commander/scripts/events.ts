@@ -9,7 +9,8 @@
  *   bun events.ts alert --source S --title T --message M [--value N]
  *
  * hook    Starts a detached child with the hook's input and returns at once,
- *         so the session never waits. The child applies the rules in
+ *         so the session never waits. The input reaches the child through
+ *         a file that is removed at once. The child applies the rules in
  *         events-logic.ts and writes the event as the `commander.event`
  *         label on the session's own Herdr terminal. Herdr carries the
  *         label to every machine that links to this one, so a machine that
@@ -44,12 +45,16 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
+  openSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -506,18 +511,38 @@ export async function alert(
   return result.outcome;
 }
 
+/**
+ * Start a detached child that runs `script run` with `input` on its
+ * standard input, and return at once. The input goes through a file that
+ * only this user can read, and the file is removed here: the child keeps
+ * it open. A pipe would be closed when this process exits, before the
+ * child has read it, and the child would then read nothing.
+ */
+export function handOver(input: string, script: string): void {
+  const folder = mkdtempSync(join(tmpdir(), "commander-event-"));
+  try {
+    const file = join(folder, "input.json");
+    writeFileSync(file, input, { mode: 0o600 });
+    const descriptor = openSync(file, "r");
+    try {
+      spawn(process.execPath, [script, "run"], {
+        detached: true,
+        stdio: [descriptor, "ignore", "ignore"],
+      }).unref();
+    } finally {
+      closeSync(descriptor);
+    }
+  } finally {
+    rmSync(folder, { force: true, recursive: true });
+  }
+}
+
 if (import.meta.main) {
   const [command, ...argv] = process.argv.slice(2);
   if (process.env.COMMANDER_EVENTS === "off") process.exit(0);
   if (command === "hook") {
     try {
-      const raw = await Bun.stdin.text();
-      const child = spawn(process.execPath, [import.meta.path, "run"], {
-        detached: true,
-        stdio: ["pipe", "ignore", "ignore"],
-      });
-      child.stdin?.end(raw);
-      child.unref();
+      handOver(await Bun.stdin.text(), import.meta.path);
     } catch {
       // An event that is not written never stops the session.
     }

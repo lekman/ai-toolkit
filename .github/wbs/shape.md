@@ -2,13 +2,13 @@
 
 Tree version 1. Generated from `tree.yaml`; do not edit by hand.
 
-| Epic | Title                                                          | Features | Leaves | Sizes    | Passed     |
-| ---- | -------------------------------------------------------------- | -------- | ------ | -------- | ---------- |
-| E-1  | Only planned work merges in a repository that follows the gate | 3        | 8      | 2S 6M 0L | not graded |
-| E-2  | Sessions and the operator exchange messages with none lost     | 4        | 12     | 7S 5M 0L | not graded |
-| E-3  | The operator decides a thing once                              | 2        | 5      | 1S 4M 0L | not graded |
-| E-4  | The day's plan lives in the task database only                 | 3        | 8      | 5S 3M 0L | not graded |
-| E-5  | The repository's guards report what is true                    | 3        | 7      | 7S 0M 0L | not graded |
+| Epic | Title                                                          | Features | Leaves | Sizes     | Passed     |
+| ---- | -------------------------------------------------------------- | -------- | ------ | --------- | ---------- |
+| E-1  | Only planned work merges in a repository that follows the gate | 3        | 8      | 2S 6M 0L  | not graded |
+| E-2  | Sessions and the operator exchange messages with none lost     | 5        | 15     | 10S 5M 0L | not graded |
+| E-3  | The operator decides a thing once                              | 2        | 5      | 1S 4M 0L  | not graded |
+| E-4  | The day's plan lives in the task database only                 | 3        | 8      | 5S 3M 0L  | not graded |
+| E-5  | The repository's guards report what is true                    | 3        | 7      | 7S 0M 0L  | not graded |
 
 ## E-1 Only planned work merges in a repository that follows the gate
 
@@ -46,6 +46,10 @@ A message, a timer or an ask that one session sends reaches its receiver once an
   - **S-34** The nudge loop reports a session stopped at a dialog at once (story, pull-request, S)
   - **S-35** The commander session is reminded to keep its nudge loop (story, pull-request, S)
   - **T-5** The setup steps name the permission rule for a worker's memory folder (task, pull-request, S)
+- **F-16** A worker's ask reaches the commander, not only the worker's screen (feature)
+  - **S-36** The event hook hands its input to its child whole (story, pull-request, S)
+  - **S-37** The nudge loop reports text typed into a worker and not sent (story, pull-request, S)
+  - **T-6** The setup steps start the hub's event listener (task, pull-request, S)
 
 ## E-3 The operator decides a thing once
 

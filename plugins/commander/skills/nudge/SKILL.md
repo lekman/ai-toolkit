@@ -103,6 +103,34 @@ question in it is the operator's to answer. The operator answers in the
 session, or adds a permission rule to that session's settings so it does not
 ask again.
 
+## Step 1b: Text Typed Into a Worker and Not Sent
+
+The operator sometimes types an answer into a worker's input box and does
+not send it. The worker then waits, and nothing else shows it. List these
+sessions on every tick:
+
+```bash
+bun <skill-base-dir>/../../scripts/unsent.ts
+```
+
+It prints a JSON array with one entry for each roster session that waits
+for a prompt and whose input box holds typed text: its roster `name`, its
+terminal `address` and the `text`. The suggestion that Claude Code shows in
+an empty box is not listed. The script takes about two seconds when any
+box holds text, because it watches those terminals to read the text style.
+
+Exit code 3 means Herdr or one terminal could not be read, so an entry may
+be missing. Report it under Step 4. The next tick reads again.
+
+For each entry, tell the operator in the report under Step 4, with the
+text, and ask in the commander session whether it is to be sent. The
+commander is the one that relays to a worker, so a yes means the commander
+sends the text to the worker as a handoff of its own.
+
+**Never send or clear the text.** Do not press Enter or any other key in
+that terminal: the operator may still be writing. Send that worker no
+nudge on this tick, because Herdr pastes a message into the same box.
+
 ## Step 2: Decide per Agent
 
 Go through the roster agents in roster order. When an agent's state differs
@@ -232,6 +260,7 @@ nudged Globex: /planner:next
 Admin needs you: waiting for approval (requires_action)
 Globex is stopped at a dialog (t12): Do you want to create notes.md?
 blocked list incomplete: could not read terminal t14
+unsent text in Acme (t7): "yes, go with option two"
 Acme stuck: nudged twice with no change since 10:32. Check the session.
 pushed: Acme stuck
 push failed: decision:H-0929-4 (PUSHOVER_USER_KEY not set)
@@ -244,6 +273,8 @@ a day in the commander's context, so it stays this small.
 
 - Nudge only roster agents, at most once per agent every 30 minutes.
 - Never nudge an agent in `requires_action`.
+- Never send or clear text that sits unsent in a worker's input box
+  (Step 1b). Report it and ask the operator.
 - Never send keys or text to a terminal that Herdr shows as `blocked`, and
   never answer its dialog.
 - Do not change the roster. This skill writes `idle.json`, and changes the

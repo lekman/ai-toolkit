@@ -15,6 +15,9 @@ operator's coordinating session handed over: issues 369 to 372, a session
 stopped at a dialog reaches the operator. The operator had not seen these
 shapes when they were added. The pull request that added them lists them.
 
+A second feature and its three leaves were added the same way on the same
+day: issues 374 to 377, a worker's ask reaches the commander.
+
 | File           | Holds                                       |
 | -------------- | ------------------------------------------- |
 | `sources.yaml` | The 20 source items the tree must satisfy.  |

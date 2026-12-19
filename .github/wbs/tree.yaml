@@ -137,7 +137,7 @@ nodes:
     title: Sessions and the operator exchange messages with none lost
     outcome: A message, a timer or an ask that one session sends reaches its receiver once and is closed when it is answered.
     parent: null
-    covers: [SRC-6, SRC-7, SRC-8, SRC-9, SRC-21, SRC-22]
+    covers: [SRC-6, SRC-7, SRC-8, SRC-9, SRC-21, SRC-22, SRC-23, SRC-24]
     non_goals:
       - Changes to the console that shows the messages
       - Messages to people other than the operator
@@ -300,6 +300,45 @@ nodes:
     title: The setup steps name the permission rule for a worker's memory folder
     outcome: The setup steps and the start command's notes say which allow rule a worker under a second configuration folder needs, and that the operator adds it.
     parent: F-15
+    depends_on: []
+    pipeline: pull-request
+    size: S
+
+  - id: F-16
+    issue: 374
+    type: feature
+    title: A worker's ask reaches the commander, not only the worker's screen
+    outcome: A worker that ends a turn waiting on the operator wakes the commander within seconds, and text the operator typed into a worker and did not send is in the next nudge report.
+    parent: E-2
+    covers: [SRC-23, SRC-24]
+    non_goals:
+      - Sending or clearing text that the operator typed into a worker
+      - Answering a worker for the operator
+    depends_on: []
+  - id: S-36
+    issue: 375
+    type: story
+    title: The event hook hands its input to its child whole
+    outcome: A worker's question or closing To do list is written as its event, where before the hook's child read nothing and every event was lost.
+    parent: F-16
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-37
+    issue: 376
+    type: story
+    title: The nudge loop reports text typed into a worker and not sent
+    outcome: Each tick lists the roster sessions whose input box holds typed text, and leaves out the suggestion that Claude Code shows there.
+    parent: F-16
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: T-6
+    issue: 377
+    type: task
+    title: The setup steps start the hub's event listener
+    outcome: The setup steps say how to keep the listener running on the hub and which setting it needs to send.
+    parent: F-16
     depends_on: []
     pipeline: pull-request
     size: S

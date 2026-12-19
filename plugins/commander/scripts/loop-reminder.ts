@@ -40,9 +40,13 @@ if (import.meta.main) {
     join(homedir(), ".claude", "commander.json");
   const { commander } = rosterNames(roster);
   if (!commander) process.exit(0);
-  const name =
-    sessionRecord(String(input.session_id ?? ""))?.name ?? nameFromProcess();
-  const text = loopReminder(commander, name ?? null);
+  // The record's name can be a title Claude Code chose itself, so the name
+  // the session was started with counts as well. Either one is enough.
+  const text =
+    loopReminder(
+      commander,
+      sessionRecord(String(input.session_id ?? ""))?.name ?? null,
+    ) ?? loopReminder(commander, nameFromProcess());
   if (!text) process.exit(0);
   console.log(
     JSON.stringify({

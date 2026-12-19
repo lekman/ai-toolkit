@@ -70,9 +70,12 @@ bun <skill-base-dir>/../../scripts/blocked.ts
 
 It prints a JSON array with one entry for each roster session whose terminal
 is `blocked`: its roster `name`, its terminal `address`, the dialog's
-`question`, and `lines`, the last lines of its screen. Exit code 3 means
-Herdr or one terminal could not be read, so the list may be incomplete.
-Report that under Step 4 and go on with what was printed.
+`question`, and `lines`, the last lines of its screen.
+
+Exit code 3 means Herdr or one terminal could not be read, so a blocked
+session may be missing from the list. On such a tick, report it under
+Step 4, push what was printed, send no nudge to any agent (skip Step 3),
+and clear no `blocked` key. The next tick reads again.
 
 For each entry:
 
@@ -84,7 +87,8 @@ For each entry:
      --message "<question>"
    ```
 
-   The key sends once. Clear it when the session is no longer in the list
+   The key sends once. Clear it when the script exited 0 and the session
+   is no longer in the list
    (`$NOTIFY clear --prefix "agent:<name>:blocked"`), so the next dialog
    pushes again.
 

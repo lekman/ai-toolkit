@@ -59,6 +59,32 @@ describe("the hook", () => {
     expect(out.hookSpecificOutput.additionalContext).toContain("CronList");
   });
 
+  it("adds context when only the start command names the commander", () => {
+    const r = spawnSync(
+      "bash",
+      [
+        "-c",
+        // A stand-in "claude" process above the hook, started with --name.
+        `exec -a claude bash -c 'bun "$0" <<<"$1"; exit 0' "$SCRIPT" "$INPUT" --name Commander`,
+      ],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          CLAUDE_CONFIG_DIR: join(dir, "config"),
+          COMMANDER_ROSTER: roster,
+          HOME: dir,
+          INPUT: JSON.stringify({
+            hook_event_name: "SessionStart",
+            session_id: "s-untitled",
+          }),
+          SCRIPT: join(import.meta.dir, "loop-reminder.ts"),
+        },
+      },
+    );
+    expect(r.stdout).toContain("CronList");
+  });
+
   it("prints nothing in a worker session", () => {
     const r = run({ hook_event_name: "SessionStart", session_id: "s-worker" });
     expect(r.status).toBe(0);

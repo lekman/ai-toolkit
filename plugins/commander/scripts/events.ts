@@ -91,6 +91,7 @@ import {
   WAKES,
   type WorkerEvent,
 } from "./events-logic.ts";
+import { rosterMatch, rosterNames } from "./roster.ts";
 
 const home = () => join(configDir(), "commander");
 
@@ -340,6 +341,15 @@ function markSeen(id: string, now: Date): void {
   );
 }
 
+/** Whether a session is the commander of this machine's roster. COMMANDER_ROSTER replaces ~/.claude/commander.json. */
+function isRosterCommander(session: string): boolean {
+  const { commander } = rosterNames(
+    process.env.COMMANDER_ROSTER ??
+      join(homedir(), ".claude", "commander.json"),
+  );
+  return !!commander && rosterMatch(session, [commander]) !== null;
+}
+
 /** Hand a waiting event's To do list over once, whatever happens to the send. */
 function recordToDosOnce(event: SeenEvent, now: Date): void {
   const handed = readState<string>("todo.json");
@@ -389,6 +399,26 @@ export async function onSeen(
     return true;
   }
   recordToDosOnce(event, now);
+  // The commander's own turns do not wake the commander. Its To do list is
+  // still recorded above.
+  if (
+    address(event.session) === address(config.to ?? DEFAULTS.to) ||
+    isRosterCommander(event.session)
+  ) {
+    markSeen(event.id, now);
+    if (pending[event.id]) {
+      delete pending[event.id];
+      writeState("pending.json", pending);
+    }
+    record(
+      eventRecord(
+        event,
+        { ...fields, outcome: "seen, from the commander itself" },
+        now,
+      ),
+    );
+    return true;
+  }
   const result = await send(
     messageText(event),
     address(event.session) ?? "worker",

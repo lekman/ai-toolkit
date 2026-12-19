@@ -197,7 +197,7 @@ at_shell() { # terminal
     | IN("zsh", "bash", "sh", "fish", "dash", "ksh", "nu")' >/dev/null
 }
 # shellcheck disable=SC2329
-back() { hc get "$1" 2>/dev/null | jq -e '(.foreground.argv[0] // "" | test("(^|/)claude$")) and .status.app == "claude-code"' >/dev/null; }
+back() { claude_back "$1"; }
 wait_until() { # seconds, command...
   local end=$((SECONDS + $1)); shift
   while [ $SECONDS -lt $end ]; do "$@" && return 0; sleep 2; done

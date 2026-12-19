@@ -1,5 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -79,6 +85,27 @@ describe("onSeen", () => {
       '"address":"laptop/t2"',
     );
     expect(records().at(-1)?.outcome).toBe("sent to Commander");
+  });
+
+  it("sends nothing for the commander's own turn, by its address or its roster name", async () => {
+    const own = { ...seen("waiting", new Date()), session: "Commander" };
+    expect(await onSeen(own, readConfig())).toBe(true);
+    expect(await onSeen(own, readConfig())).toBe(false);
+    expect(records().at(-1)?.outcome).toBe("seen, from the commander itself");
+
+    const roster = join(config, "roster.json");
+    writeFileSync(roster, JSON.stringify({ commander: "Chief" }));
+    process.env.COMMANDER_ROSTER = roster;
+    try {
+      const chief = { ...seen("waiting", new Date()), session: "Chief" };
+      await onSeen(chief, readConfig());
+      expect(records().at(-1)?.outcome).toBe("seen, from the commander itself");
+      // A worker is still sent on.
+      await onSeen(seen("waiting", new Date()), readConfig());
+      expect(received).toHaveLength(1);
+    } finally {
+      delete process.env.COMMANDER_ROSTER;
+    }
   });
 
   it("records an idle event and sends nothing", async () => {

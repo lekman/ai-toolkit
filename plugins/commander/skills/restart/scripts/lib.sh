@@ -37,11 +37,56 @@ hc_raw() { env -u HC_SCOPE -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET hc "$@"; }
 
 # True when the screen on stdin shows /exit's "Background work is running" dialog, open and
 # waiting: its footer is the last line and its first choice is just above. Matching only the
-# bottom of the screen keeps a conversation that quotes the dialog from matching.
+# bottom of the screen keeps a conversation that quotes the dialog from matching. The footer
+# is matched in any case: Claude Code 2.1.346 writes "esc to cancel", and older versions
+# wrote "Esc to cancel".
 background_dialog_open() {
   local tail8
   tail8=$(grep -v '^[[:space:]]*$' | tail -8)
-  grep -q 'Exit and stop tasks' <<<"$tail8" && tail -1 <<<"$tail8" | grep -q 'Esc to cancel'
+  grep -q 'Exit and stop tasks' <<<"$tail8" && tail -1 <<<"$tail8" | grep -qi 'esc to cancel'
+}
+
+# True when the last line of the screen on stdin is the footer of a dialog that Esc closes
+# with nothing chosen.
+esc_dialog_open() {
+  grep -v '^[[:space:]]*$' | tail -1 | grep -qi 'esc to cancel'
+}
+
+# True when the screen on stdin shows the "Code Mode (experimental)" prompt that Claude Code
+# opens at start when CLAUDE_CODE_EXPERIMENTAL_CODE_MODE is set: its footer is the last line.
+# Until it is answered the session does not start, and Herdr does not report claude-code.
+code_mode_prompt_open() {
+  local tail25
+  tail25=$(grep -v '^[[:space:]]*$' | tail -25)
+  grep -q 'Code Mode' <<<"$tail25" && tail -1 <<<"$tail25" | grep -qi 'esc to start without it'
+}
+
+# True when a terminal runs claude and Herdr reports it as claude-code. When the Code Mode
+# prompt is open it presses Esc, which is the prompt's own default, "No, start without it",
+# and returns 1, so a caller that waits looks again. Turning Code Mode on stays a person's
+# choice in the session.
+claude_back() { # terminal
+  if hc read "$1" 2>/dev/null | code_mode_prompt_open; then
+    hc_raw keys "$1" esc >/dev/null 2>&1
+    return 1
+  fi
+  hc get "$1" 2>/dev/null \
+    | jq -e '(.foreground.argv[0] // "" | test("(^|/)claude$")) and .status.app == "claude-code"' >/dev/null
+}
+
+# True when a terminal's program has ended and nothing replaced it. Such a terminal takes no
+# text. It happens when the terminal was started with claude as its program and without --keep.
+terminal_finished() { hc get "$1" 2>/dev/null | jq -e '.state == "finished"' >/dev/null; }
+
+# Starts a kept shell terminal in a folder and prints its address. Arguments: folder, the
+# Herdr space id or "", the "Space / Tab" label or "". The labels put it where the old
+# terminal was listed.
+new_shell_terminal() {
+  local labels=()
+  [ -n "$2" ] && labels+=(--label "herdr.space=$2")
+  [ -n "$3" ] && labels+=(--label "where=$3")
+  hc_raw run --bg --json --keep --no-parent --outlive-parent --no-notify --cwd "$1" \
+    ${labels[@]+"${labels[@]}"} 2>/dev/null | jq -r '.address // empty' | grep .
 }
 
 # Herdr is available when hc is installed and its core answers.

@@ -178,6 +178,49 @@ test("finds the open dialog at the bottom of the screen", () => {
   expect(open(dialog)).toBe(true);
 });
 
+test("finds the dialog as Claude Code 2.1.346 writes its footer", () => {
+  expect(
+    open(dialog.replace("Enter to confirm · Esc", "enter to confirm · esc")),
+  ).toBe(true);
+});
+
+const check = (name: string, screen: string) =>
+  Bun.spawnSync(["bash", "-c", `. "${HERE}/lib.sh" && ${name}`], {
+    stdin: new TextEncoder().encode(screen),
+  }).exitCode === 0;
+
+const codeMode = `────────
+  Code Mode (experimental)
+  In Code Mode, Claude works by writing and running JavaScript that calls its tools.
+  This is an early experiment.
+
+  ❯ No, start without it
+    Yes, turn on Code Mode
+
+  Tell us how it goes with /feedback
+
+  enter to confirm · esc to start without it
+`;
+
+test("finds the Code Mode prompt at the bottom of the screen", () => {
+  expect(check("code_mode_prompt_open", codeMode)).toBe(true);
+  expect(
+    check("code_mode_prompt_open", `${codeMode}⏺ Started.\n❯ \n  auto mode\n`),
+  ).toBe(false);
+  expect(check("code_mode_prompt_open", dialog)).toBe(false);
+});
+
+test("finds a dialog that Esc closes by its footer alone", () => {
+  expect(
+    check(
+      "esc_dialog_open",
+      "  A new question\n  ❯ 1. Leave\n  enter to confirm · esc to cancel\n",
+    ),
+  ).toBe(true);
+  expect(check("esc_dialog_open", codeMode)).toBe(false);
+  expect(check("esc_dialog_open", "❯ \n  auto mode on\n")).toBe(false);
+});
+
 test("ignores a conversation that quotes the dialog", () => {
   const quoted = `${dialog}⏺ The restart skipped it.
 ────────

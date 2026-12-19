@@ -137,7 +137,20 @@ nodes:
     title: Sessions and the operator exchange messages with none lost
     outcome: A message, a timer or an ask that one session sends reaches its receiver once and is closed when it is answered.
     parent: null
-    covers: [SRC-6, SRC-7, SRC-8, SRC-9, SRC-21, SRC-22, SRC-23, SRC-24, SRC-25]
+    covers:
+      [
+        SRC-6,
+        SRC-7,
+        SRC-8,
+        SRC-9,
+        SRC-21,
+        SRC-22,
+        SRC-23,
+        SRC-24,
+        SRC-25,
+        SRC-26,
+        SRC-27,
+      ]
     non_goals:
       - Changes to the console that shows the messages
       - Messages to people other than the operator
@@ -319,7 +332,7 @@ nodes:
     title: A worker's ask reaches the commander, not only the worker's screen
     outcome: A worker that ends a turn waiting on the operator wakes the commander within seconds, and text the operator typed into a worker and did not send is in the next nudge report.
     parent: E-2
-    covers: [SRC-23, SRC-24]
+    covers: [SRC-23, SRC-24, SRC-27]
     non_goals:
       - Sending or clearing text that the operator typed into a worker
       - Answering a worker for the operator
@@ -348,6 +361,45 @@ nodes:
     title: The setup steps start the hub's event listener
     outcome: The setup steps say how to keep the listener running on the hub and which setting it needs to send.
     parent: F-16
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-39
+    issue: 382
+    type: story
+    title: The commander gets no event for its own turns
+    outcome: The hub sends nothing for a turn of the roster's commander, and still records that turn's To do list as tasks.
+    parent: F-16
+    depends_on: []
+    pipeline: pull-request
+    size: S
+
+  - id: F-17
+    issue: 381
+    type: feature
+    title: A restart loses no session
+    outcome: Every session a restart exits is running again when the restart ends, so it still receives its messages, and a session the restart must not exit keeps running.
+    parent: E-2
+    covers: [SRC-26]
+    non_goals:
+      - Turning Code Mode on for a session
+      - Stopping a session's scheduled tasks without being told to
+    depends_on: []
+  - id: S-40
+    issue: 383
+    type: story
+    title: A restart starts a session again when its terminal ended with it
+    outcome: A session whose terminal ended at /exit starts again in a new kept terminal in the same folder and space.
+    parent: F-17
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-41
+    issue: 384
+    type: story
+    title: A restart leaves no dialog open
+    outcome: A session with scheduled tasks is skipped with its dialog closed, a dialog the run does not know is closed with Esc, and the Code Mode prompt at start is passed.
+    parent: F-17
     depends_on: []
     pipeline: pull-request
     size: S

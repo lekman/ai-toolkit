@@ -235,3 +235,38 @@ test("a real run types nothing when the process holds another session", async ()
   restart(child, "id-Earlier");
   expect(typed()).toBe("");
 });
+
+test("a real run starts the session in a new terminal when its terminal ended with it", async () => {
+  const { child } = await launcher();
+  sessionFile(child, "Builder");
+  foreground(child);
+  // A fake Herdr with state: /exit ends the session and its terminal, `run`
+  // makes a shell terminal t2, and a line sent to t2 starts claude there.
+  executable(
+    join(bin, "hc"),
+    `#!/bin/bash
+echo "$*" >>"${root}/calls.txt"
+case "$1" in
+  ls) echo '{"terminals":[{"address":"t1"}]}' ;;
+  get) cat "${root}/get-$2.json" ;;
+  read) : ;;
+  keys) kill ${child}; echo '{"state":"finished","foreground":null,"status":null}' >"${root}/get-t1.json" ;;
+  run) echo '{"state":"live","foreground":{"argv":["-zsh"]},"status":null}' >"${root}/get-t2.json"
+       echo '{"address":"t2"}' ;;
+  send) [ "$2" = t2 ] || { echo '{"error":{"kind":"finished"}}'; exit 1; }
+        echo '{"state":"live","foreground":{"argv":["claude"],"pid":1},"status":{"app":"claude-code","state":"idle"}}' >"${root}/get-t2.json" ;;
+esac
+`,
+  );
+  const { all } = restart(child, "id-Builder");
+  expect(all).toContain(
+    "t1 ended with its session; starting it again in new terminal t2",
+  );
+  expect(all).toContain("back in Herdr terminal t2");
+  expect(all).not.toContain("PROBLEM");
+  const calls = typed();
+  expect(calls).toContain(`run --bg --json --keep`);
+  expect(calls).toContain(`--cwd ${root}`);
+  expect(calls).toMatch(/send t2 cd .* claude --name Builder/);
+  expect(calls).not.toContain("send t1");
+}, 60_000);

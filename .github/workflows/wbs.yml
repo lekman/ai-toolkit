@@ -1,0 +1,35 @@
+# This repository's own work breakdown gate, on the tree in .github/wbs.
+#
+# Report mode until the operator approves the shape and the issues exist:
+# findings show as warnings and in the job summary, and the job passes. To
+# make it block, change `mode` to `block` and add "Work breakdown gate" to
+# the required checks of the main ruleset.
+
+name: Work Breakdown Gate
+
+on:
+  pull_request:
+    branches: [main]
+    # edited and the label events are here because the closes rule reads the
+    # description's closing lines and the exempt labels. A link made in the
+    # sidebar starts no run, so run the job again after changing one.
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: wbs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: ./.github/workflows/wbs-gate.yml
+    with:
+      mode: report
+      # The merge commit of this pull request, so a change to wbs-gate is
+      # tested by the gate it changes.
+      toolkit-ref: ${{ github.sha }}

@@ -27,3 +27,23 @@ export interface RestIssue {
   title: string;
   type?: null | { name: string };
 }
+
+/** The GraphQL answer for the issues a pull request closes. */
+export interface ClosingResponse {
+  data?: {
+    repository?: null | {
+      pullRequest?: null | {
+        closingIssuesReferences?: {
+          nodes: { number: number; repository: { nameWithOwner: string } }[];
+        };
+      };
+    };
+  };
+}
+
+/** Whether a pull request closes a leaf of the tree, and why. */
+export interface ClosesResult {
+  /** One line a person can act on. */
+  message: string;
+  ok: boolean;
+}

@@ -5,6 +5,7 @@ import type { CommandIo, IFiles } from "../src/commands";
 import type { IIssueReader, IssueSnapshot } from "../src/drift";
 
 import { Commands } from "../src/commands";
+import { GhIssueReader } from "../src/drift";
 import { Eligibility, Records } from "../src/grading";
 import { allScores, lendingSources, lendingTree } from "./fixtures";
 
@@ -25,13 +26,17 @@ class MemoryFiles implements IFiles {
 function setup(
   tree = lendingTree(),
   issues = new Map<number, IssueSnapshot>(),
+  closing: number[] = [],
 ) {
   const files = new MemoryFiles();
   files.write("wbs/tree.yaml", stringify(tree));
   files.write("wbs/sources.yaml", stringify(lendingSources()));
   const out: string[] = [];
   const err: string[] = [];
-  const reader: IIssueReader = { read: async () => issues };
+  const reader: IIssueReader = {
+    closing: async () => closing,
+    read: async () => issues,
+  };
   const io: CommandIo = {
     err: (l) => err.push(l),
     files,
@@ -276,12 +281,78 @@ describe("Commands", () => {
     expect(out[0]).toBe("drift E-1: issue #1 was not found");
   });
 
+  test("closes passes only when the pull request closes a leaf's issue", async () => {
+    const args = ["closes", "--repo", "acme/lending", "--pr", "7"];
+    const draft = lendingTree();
+    draft.nodes.forEach((n, i) => (n.issue = i + 1));
+    const unapproved = setup(draft, undefined, [
+      draft.nodes.find((n) => n.id === "S-1")?.issue as number,
+    ]);
+    expect(await Commands.run(args, unapproved.io)).toBe(1);
+    expect(unapproved.err[0]).toContain("tree.yaml has no baseline");
+
+    const approval = { approved_by: "operator", approved_on: "2026-12-12" };
+    const numberless = lendingTree();
+    numberless.baseline = approval;
+    const bare = setup(numberless);
+    expect(await Commands.run(args, bare.io)).toBe(1);
+    expect(bare.err[0]).toContain("no leaf in tree.yaml has an issue number");
+
+    const tree = lendingTree();
+    tree.baseline = approval;
+    tree.nodes.forEach((n, i) => (n.issue = i + 1));
+    const leaf = tree.nodes.find((n) => n.id === "S-1");
+    const epic = tree.nodes.find((n) => n.id === "E-1");
+
+    const hit = setup(tree, undefined, [leaf?.issue as number]);
+    expect(await Commands.run(args, hit.io)).toBe(0);
+    expect(hit.out[0]).toContain(`closes #${leaf?.issue} (story: `);
+
+    const none = setup(tree);
+    expect(await Commands.run(args, none.io)).toBe(1);
+    expect(none.err[0]).toContain("it closes no issue");
+
+    const parent = setup(tree, undefined, [epic?.issue as number]);
+    expect(await Commands.run(args, parent.io)).toBe(1);
+    expect(parent.err[0]).toContain("is epic E-1, which has children");
+
+    const stranger = setup(tree, undefined, [9001]);
+    expect(await Commands.run(args, stranger.io)).toBe(1);
+    expect(stranger.err[0]).toContain("#9001 is not in the tree");
+  });
+
+  test("closing references in another repository are left out", () => {
+    const node = (number: number, nameWithOwner: string) => ({
+      number,
+      repository: { nameWithOwner },
+    });
+    const response = {
+      data: {
+        repository: {
+          pullRequest: {
+            closingIssuesReferences: {
+              nodes: [node(3, "Acme/Lending"), node(4, "acme/other")],
+            },
+          },
+        },
+      },
+    };
+    expect(GhIssueReader.closingNumbers(response, "acme/lending")).toEqual([3]);
+    expect(GhIssueReader.closingNumbers({}, "acme/lending")).toEqual([]);
+  });
+
   test("usage errors exit 2", async () => {
     const { io } = setup();
     expect(await Commands.run([], io)).toBe(2);
     expect(await Commands.run(["check", "--nope"], io)).toBe(2);
     expect(await Commands.run(["seed", "--out"], io)).toBe(2);
     expect(await Commands.run(["drift"], io)).toBe(2);
+    expect(await Commands.run(["closes", "--repo", "acme/lending"], io)).toBe(
+      2,
+    );
+    expect(
+      await Commands.run(["closes", "--repo", "acme", "--pr", "1"], io),
+    ).toBe(2);
     expect(await Commands.run(["grades", "--from", "g1.jsonl"], io)).toBe(2);
   });
 

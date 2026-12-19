@@ -10,7 +10,7 @@ import type {
 import type { CheckResult, RawDelivery, Tree } from "../tree";
 import type { CommandIo } from "./interfaces";
 
-import { Drift } from "../drift";
+import { Closes, Drift } from "../drift";
 import {
   Calibration,
   Differences,
@@ -35,6 +35,7 @@ export const USAGE = `Usage:
   wbs-gate calibration [dir] [--count N] [--seed N] [--force] [--graded-tree F]
   wbs-gate differences [dir] --sheets F,F [--force]
   wbs-gate drift [dir] --repo owner/name
+  wbs-gate closes [dir] --repo owner/name --pr N
 
   dir            the folder with tree.yaml and sources.yaml (default wbs)
   --record       append failures to checks.jsonl in dir
@@ -58,8 +59,10 @@ export const USAGE = `Usage:
                  from writers and graders
   --writer-model the model the writers used, to compare with the graders'
   --repo         the repository that holds the issues of an approved tree
+  --pr           closes: the pull request that must close the issue of a
+                 story or task in the tree
 
-Exit codes: 0 done; 1 a check failed, drift found or a file is wrong; 2 usage.`;
+Exit codes: 0 done; 1 a check failed, drift found, no leaf closed or a file\nis wrong; 2 usage.`;
 
 const VALUE_FLAGS = new Set([
   "count",
@@ -69,6 +72,7 @@ const VALUE_FLAGS = new Set([
   "model",
   "out",
   "planted",
+  "pr",
   "repo",
   "round",
   "run",
@@ -98,6 +102,8 @@ export class Commands {
           return Commands.calibration(p, io);
         case "check":
           return Commands.check(p, io);
+        case "closes":
+          return await Commands.closes(p, io);
         case "differences":
           return Commands.differences(p, io);
         case "drift":
@@ -251,6 +257,28 @@ export class Commands {
     io.files.write(path, Differences.render(found, compared));
     io.out(`wrote ${path}: ${found.length} real differences in ${compared}`);
     return 0;
+  }
+
+  private static async closes(p: Parsed, io: CommandIo): Promise<number> {
+    const repo = Commands.value(p, "repo");
+    if (!repo || !/^[^/\s]+\/[^/\s]+$/.test(repo) || !p.flags.has("pr"))
+      throw new UsageError("closes needs --repo owner/name and --pr N");
+    const pr = Commands.integer(p, "pr", 0, 1);
+    const tree = Checks.run(Commands.load(p.dir, io)).tree;
+    if (!tree) {
+      io.err("tree.yaml could not be read; run `wbs-gate check` and fix it");
+      return 1;
+    }
+    if (!tree.baseline) {
+      io.err(
+        "tree.yaml has no baseline; closes applies after the operator approves the shape and the issues exist",
+      );
+      return 1;
+    }
+    const result = Closes.judge(tree, await io.issues.closing(repo, pr), pr);
+    if (result.ok) io.out(result.message);
+    else io.err(result.message);
+    return result.ok ? 0 : 1;
   }
 
   private static async drift(p: Parsed, io: CommandIo): Promise<number> {

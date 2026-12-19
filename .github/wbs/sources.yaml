@@ -1,0 +1,105 @@
+# The open ai-toolkit work on 19 December 2026, as numbered source items.
+# Stage 0 of the work breakdown shape gate. The operator confirms this list
+# before the tree is graded.
+sources:
+  - id: SRC-1
+    text: >-
+      In a repository that follows the gate, CI fails a pull request that
+      closes no story or task of the approved tree. Release and dependency
+      pull requests are exempt by label.
+    from: "Operator decision, 19 December 2026"
+  - id: SRC-2
+    text: Any repository turns the gate's CI check on with one reusable workflow.
+    from: "Operator decision, 19 December 2026"
+  - id: SRC-3
+    text: >-
+      The drift check stays inside the CI token's API limit on a tree of
+      several hundred nodes. Today it makes two calls per node.
+    from: "Finding while building the CI check, 19 December 2026"
+  - id: SRC-4
+    text: >-
+      Stage 7 creates the issues from an approved tree with a wbs-gate
+      command, so a repository does not write its own script for it.
+    from: "practices/factory/wbs/README.md, Process, stage 7"
+  - id: SRC-5
+    text: >-
+      A detail gate grades acceptance criteria and verification after the
+      shape is approved and before the build starts.
+    from: "practices/factory/wbs/README.md, introduction"
+  - id: SRC-6
+    text: >-
+      A message between sessions is not lost and not taken twice, and a
+      headless run exits when its work is done.
+    from: "Task: inbox reliability, plan approved 28 November 2026"
+  - id: SRC-7
+    text: >-
+      A follow-up that a session sets still fires after that session ends,
+      as a message in the receiver's inbox.
+    from: "Task: durable timers, draft design"
+  - id: SRC-8
+    text: >-
+      An answer the operator gives inside the asking session is recorded as
+      the answer to that ask.
+    from: "Task: record the asking session and flag answers given in it"
+  - id: SRC-9
+    text: >-
+      A turn that asks the operator something late cannot end without its
+      To do list.
+    from: "Task: commander closing.ts, late ask in the transcript fallback"
+  - id: SRC-10
+    text: >-
+      Commander answers a routine question from a decision the operator
+      recorded, and passes on a question that is new or reserved for the
+      operator.
+    from: "Task: Commander as decision maker"
+  - id: SRC-11
+    text: >-
+      A correction the operator gives a session is captured and proposed as
+      a rule for the operator to approve.
+    from: "Task: learning loop, first version"
+  - id: SRC-12
+    text: >-
+      The skills /planner:next, /planner:triage, /commander:plan-check and
+      /obsidian:add read and write the task database and no longer
+      Dashboard.md.
+    from: "Task: move four skills from Dashboard.md to the task database"
+  - id: SRC-13
+    text: >-
+      An item whose pull request merges in a repository with no release for
+      that change becomes done.
+    from: "Task: gh-events, done on merge"
+  - id: SRC-14
+    text: >-
+      A skill runs the scripts of the plugin version that is installed, and
+      never those of an older version left in the cache.
+    from: "Issue #58"
+  - id: SRC-15
+    text: >-
+      The stack guard judges the repository that gh --repo names, and reads
+      a command that holds text outside ASCII.
+    from: "Task: stack guard, two bugs found 29 November 2026"
+  - id: SRC-16
+    text: >-
+      green.sh reports a workflow run that is pending with no jobs as
+      pending.
+    from: "Issue #66"
+  - id: SRC-17
+    text: >-
+      A pull request whose review bot was rate limited does not read as
+      reviewed.
+    from: "Pull request #309 merged with no review, 18 December 2026"
+  - id: SRC-18
+    text: >-
+      The plugins-offload report leaves new plugins and plugins outside its
+      list out of the unused list.
+    from: "Task: plugins-offload, unused report"
+  - id: SRC-19
+    text: >-
+      The high Dependabot alert on zod in packages/rag/core is fixed, or
+      dismissed with a reason.
+    from: "Task: Dependabot alert on zod"
+  - id: SRC-20
+    text: >-
+      The structural graphs practice names the current owner of the
+      Understand Anything plugin.
+    from: "Handover note, 19 December 2026"

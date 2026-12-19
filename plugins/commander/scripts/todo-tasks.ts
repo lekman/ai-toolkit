@@ -19,6 +19,9 @@
  * holds are closed: see `sweepToDos` in day/waiting-io.ts. The list is
  * kept in todo-last.json, and `sweep` runs the same check again for every
  * session there and prints what it closed as JSON, for /commander:nudge.
+ * It exits 1 when the task database could not be read, and 3 when the
+ * check was not whole: a search was cut short, or the roster could not be
+ * read.
  *
  * It does nothing unless ~/.claude/commander/day.json names an `operator`.
  * Each item gets its own client, by the rules in todo-logic.ts: a client
@@ -35,6 +38,7 @@
  */
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -48,6 +52,7 @@ import { today } from "./day/model.ts";
 import { ghEventsConfig } from "./day/prs-io.ts";
 import { repoClients } from "./day/prs.ts";
 import {
+  database,
   operatorOf,
   recordToDos,
   sweepToDos,
@@ -87,13 +92,21 @@ export function readLast(): Record<string, LastList> {
   }
 }
 
-/** Keep a session's To do list as its last one. The oldest lists go when there are too many. */
-export function keepLast(session: string, list: LastList): void {
-  const all = Object.entries({ ...readLast(), [session]: list })
+/**
+ * Keep a session's To do list as its last one, and say whether it was kept.
+ * A list older than the one already kept is not, because events can arrive
+ * out of order. The oldest lists go when there are too many.
+ */
+export function keepLast(session: string, list: LastList): boolean {
+  const before = readLast();
+  const kept = before[session];
+  if (kept && Date.parse(kept.at) > Date.parse(list.at)) return false;
+  const all = Object.entries({ ...before, [session]: list })
     .sort((a, b) => b[1].at.localeCompare(a[1].at))
     .slice(0, KEPT);
   mkdirSync(home(), { recursive: true });
   writeFileSync(lastFile(), `${JSON.stringify(Object.fromEntries(all))}\n`);
+  return true;
 }
 
 /** The handoff pattern from events.json, or the default one. */
@@ -110,14 +123,17 @@ function handoffPattern(): string {
 
 const clientIds = () => tasks<TaskClient[]>(["clients"]).map((c) => c.id);
 
-/** The roster, or an empty one when this machine has none. */
-function readRoster(): Roster {
+/**
+ * The roster, an empty one when this machine has none, or null when the
+ * file is there and cannot be read. Without it the commander is not known.
+ */
+function readRoster(): null | Roster {
+  const file = join(homedir(), ".claude", "commander.json");
+  if (!existsSync(file)) return {};
   try {
-    return JSON.parse(
-      readFileSync(join(homedir(), ".claude", "commander.json"), "utf8"),
-    );
+    return JSON.parse(readFileSync(file, "utf8"));
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -127,34 +143,53 @@ function readRoster(): Roster {
  * reply does not hold them all.
  */
 function sweep(
-  roster: Roster,
+  roster: null | Roster,
   session: string,
   list: LastList,
   operator: string,
   clients: readonly string[],
+  warnings: string[],
 ): Swept[] {
+  if (!roster) {
+    warnings.push(
+      "The roster could not be read, so no to-do was closed by a list.",
+    );
+    return [];
+  }
   if (isCommander(roster, session)) return [];
-  return sweepToDos({
-    session,
-    items: list.items,
-    operator,
-    clientIds: clients,
-    listedAt: list.at,
-    relays: roster.commander ? [roster.commander] : [],
-  });
+  return sweepToDos(
+    {
+      session,
+      items: list.items,
+      operator,
+      clientIds: clients,
+      listedAt: list.at,
+      relays: roster.commander ? [roster.commander] : [],
+    },
+    database,
+    warnings,
+  );
 }
 
 if (import.meta.main && process.argv[2] === "sweep") {
   const closed: Swept[] = [];
   try {
     const operator = operatorOf(readConfig());
+    const warnings: string[] = [];
     if (operator) {
       const clients = clientIds();
       const roster = readRoster();
       for (const [session, list] of Object.entries(readLast()))
-        closed.push(...sweep(roster, session, list, operator, clients));
+        closed.push(
+          ...sweep(roster, session, list, operator, clients, warnings),
+        );
     }
     console.log(JSON.stringify(closed, null, 2));
+    if (warnings.length) {
+      for (const warning of new Set(warnings))
+        console.error(`todo-tasks sweep: ${warning}`);
+      process.exit(3);
+    }
   } catch (error) {
     console.log(JSON.stringify(closed, null, 2));
     console.error(`todo-tasks sweep: ${(error as Error).message}`);
@@ -179,6 +214,8 @@ if (import.meta.main && process.argv[2] === "sweep") {
       sessionId?: string;
       cwd?: string;
       handoffs?: string[];
+      /** When the reply was written, as an ISO time. */
+      at?: string;
     };
     const config = readConfig();
     const operator = operatorOf(config);
@@ -199,7 +236,8 @@ if (import.meta.main && process.argv[2] === "sweep") {
       process.exit(0);
     }
     // With no roster, items fall back to the default client or name their own.
-    const roster = readRoster();
+    const known = readRoster();
+    const roster = known ?? {};
     const obsidian = obsidianClients();
     const names: Record<string, string> = {};
     for (const name of [
@@ -221,7 +259,9 @@ if (import.meta.main && process.argv[2] === "sweep") {
       config.homeClientId ?? obsidian.default_client,
     );
     const reply = input.reply ?? "";
-    const listedAt = new Date().toISOString();
+    const listedAt = Number.isNaN(Date.parse(input.at ?? ""))
+      ? new Date().toISOString()
+      : input.at!;
     const done = recordToDos({
       reply,
       session,
@@ -237,18 +277,23 @@ if (import.meta.main && process.argv[2] === "sweep") {
     const items = toDoItems(reply);
     if (items.length) {
       const list = { at: listedAt, items };
-      keepLast(session, list);
-      const swept = sweep(
-        roster,
-        session,
-        list,
-        operator,
-        maps.clients.map((c) => c.id),
-      );
+      const warnings: string[] = [];
+      // A list older than the one kept says nothing about what is open now.
+      const swept = keepLast(session, list)
+        ? sweep(
+            known,
+            session,
+            list,
+            operator,
+            maps.clients.map((c) => c.id),
+            warnings,
+          )
+        : [];
       if (swept.length)
         note(
           `${session}: closed, no longer on its list: ${swept.map((s) => s.id).join(", ")}`,
         );
+      for (const warning of new Set(warnings)) note(`${session}: ${warning}`);
     }
   } catch (error) {
     note(`failed: ${(error as Error).message}`);

@@ -149,8 +149,9 @@ bun <skill-base-dir>/../../scripts/todo-tasks.ts sweep
 It prints a JSON array with one entry for each task it closed: its `id`,
 `title`, `clientId` and the `session` whose list dropped it. Report each
 one in Step 4, and leave it out of the commander's own To do lists from
-then on. The commander's own list closes nothing. Exit code 1 means the task database could not be read; say
-so in Step 4 and go on.
+then on. The commander's own list closes nothing. Exit code 1 means the task database could not be read, and
+exit code 3 that the check was not whole, with the reason on stderr. Say
+so in Step 4 and go on; the next tick tries again.
 
 The sweep closes only on that evidence. When a reply in this conversation
 answers a handoff with `DONE`, or the operator's answer to an ask is

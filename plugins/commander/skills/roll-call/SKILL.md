@@ -110,10 +110,12 @@ A row is open when its status is `queued`, `sent`, `working`, `blocked` or
   `done`, `blocked` or `decision`. It arrives pasted through Herdr as a
   turn, or as a `<cross-session-message>` from the relay. Update the
   row and the date.
-  When the row moves to `done`, close the asks that handoff raised and
+  Before a row moves to `done`, close the asks that handoff raised and
   the reply settles, with the reply's line as the note:
   `bun <skill-base-dir>/../../scripts/day/respond.ts answered --for <id> --answer "<line>"`.
   Exit code 3 means several asks match; see Step 1c of `/commander:nudge`.
+  When the command fails with exit code 1, leave the row as it is and say
+  so in the report, so the next roll call tries again.
 - The agent is **missing** → mark the row `orphaned`. The work may be lost.
 - The agent is **idle**, no reply, and it runs on this machine → the worker
   finished its turn without reporting. Say so; do not mark it done.

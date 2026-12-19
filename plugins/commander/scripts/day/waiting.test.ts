@@ -379,6 +379,25 @@ describe("recording a reply's to-dos", () => {
     expect(logged).toEqual([
       ["t1", "Also raised by Commander (handoff H-1201-3, H-1201-4)."],
     ]);
+    // The same session with a handoff the task does not carry yet: one note, once.
+    const again = fake([
+      full("t1", "Merge acme/app#41 when green", {
+        log: [{ note: "Also raised by Acme (handoff H-1201-3)." }],
+      }),
+    ]);
+    recordToDos(
+      {
+        reply: reply("acme/app#41 is green and waits for a merge."),
+        session: "Acme",
+        clientFor: () => "acme",
+        operator: "Sam",
+        handoffs: ["H-1201-3", "H-1201-5"],
+      },
+      again.db,
+    );
+    expect(again.logged).toEqual([
+      ["t1", "Also raised by Acme (handoff H-1201-5)."],
+    ]);
     expect(summaries[0]).toStartWith(
       "A to-do for Sam, raised by Commander at the end of a reply. Handoff: H-1201-3, H-1201-4. In full: Renew",
     );
@@ -483,6 +502,37 @@ describe("recording a reply's to-dos", () => {
       expect(closed).toEqual([
         "t1 Closed: no longer on ops-portal's To do list.",
       ]);
+    });
+
+    it("keeps a to-do open that another session raised between the read and the write, and says when a search was cut", () => {
+      const first = toDo("t1", "Renew the certificate.");
+      const { db } = fake([first, toDo("t2", "Something else.")]);
+      let reads = 0;
+      db.show = () =>
+        reads++ === 0
+          ? first
+          : { ...first, log: [{ note: "Also raised by Builder." }] };
+      const closed: string[] = [];
+      db.done = (id) => {
+        closed.push(id);
+      };
+      const warnings: string[] = [];
+      sweepToDos(
+        {
+          session: "Acme",
+          items: ["Something else."],
+          operator: "Sam",
+          clientIds: ["zeta"],
+        },
+        {
+          ...db,
+          search: () => ({ items: [{ ...first } as never], cut: true }),
+        },
+        warnings,
+      );
+      expect(closed).toEqual([]);
+      expect(reads).toBe(2);
+      expect(warnings).toHaveLength(1);
     });
 
     it("closes nothing on an empty list", () => {

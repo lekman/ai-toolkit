@@ -666,6 +666,17 @@ describe("the script", () => {
     expect(listed.out.closed).toEqual([]);
     expect(task("a").state).toBe("todo");
 
+    const dry = run(
+      "answered",
+      "--for",
+      "H-0310-2",
+      "--answer",
+      "a table",
+      "--dry-run",
+    );
+    expect(dry.out.closed).toEqual([{ id: "a", result: "dry run" }]);
+    expect(task("a").state).toBe("todo");
+
     const one = run("answered", "--for", "H-0310-2", "--answer", "a table");
     expect(one.out.closed).toEqual([{ id: "a", result: "done" }]);
     expect(task("a").state).toBe("done");
@@ -695,7 +706,7 @@ describe("the script", () => {
       "--all",
     );
     expect(all.out.closed).toEqual([{ id: "c", result: "done" }]);
-    // Five runs of the script, each with several calls to the tasks command.
+    // Six runs of the script, each with several calls to the tasks command.
   }, 30_000);
 
   it("closes what is answered, then lists the rest once", () => {

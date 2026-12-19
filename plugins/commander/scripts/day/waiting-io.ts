@@ -365,14 +365,30 @@ export function recordToDos(
     }
     return found;
   };
+  /** Write the handoffs this reply names on a task of this session that does not carry them yet. */
+  const noteNewHandoffs = (id: string) => {
+    if (!id || !input.handoffs?.length) return;
+    try {
+      const held = handoffsOf(db.show(id)).map((h) => h.toLowerCase());
+      const fresh = input.handoffs.filter(
+        (h) => !held.includes(h.toLowerCase()),
+      );
+      if (fresh.length)
+        db.log(id, alsoRaisedBy(input.session, fresh), input.session);
+    } catch {
+      // The task is found by its session's name without the note.
+    }
+  };
   return items.map((item): Recorded => {
     const clientId = input.clientFor(item);
     if (!clientId) return { item, action: "no client" };
     const waiting = openOf(clientId);
     const match = waiting.find((w) => sameAsk(askOf(w), item));
     if (match) {
-      if (match.raisedBy.some((by) => sameSession(by, input.session)))
+      if (match.raisedBy.some((by) => sameSession(by, input.session))) {
+        noteNewHandoffs(match.id);
         return { item, action: "already there", clientId, id: match.id };
+      }
       db.log(
         match.id,
         alsoRaisedBy(input.session, input.handoffs),
@@ -454,31 +470,44 @@ export function sweepToDos(
     relays?: readonly string[];
   },
   db: Database = database,
+  warnings: string[] = [],
 ): Swept[] {
   if (!input.items.length || !db.done) return [];
+  /** The task as an ask the list may close, or null when it stays open. */
+  const dropped = (task: Full): null | Waiting => {
+    if (["done", "dropped"].includes(task.state)) return null;
+    const waiting = asWaiting(task, input.operator);
+    if (!waiting || !isToDo(task, input.operator)) return null;
+    const by = waiting.raisedBy.filter(
+      (name) => !(input.relays ?? []).some((r) => sameSession(r, name)),
+    );
+    if (!by.length || !by.every((name) => sameSession(name, input.session)))
+      return null;
+    // A to-do with no time of its own is not known to be older than the list.
+    if (
+      input.listedAt &&
+      !(Date.parse(task.createdAt ?? "") <= Date.parse(input.listedAt))
+    )
+      return null;
+    return input.items.some((listed) => sameAsk(askOf(waiting), listed))
+      ? null
+      : waiting;
+  };
   const closed: Swept[] = [];
   const seen = new Set<string>();
   for (const clientId of input.clientIds) {
-    for (const item of db.search(clientId).items) {
+    const found = db.search(clientId);
+    if (found.cut)
+      warnings.push(
+        `More open items exist for ${clientId ?? "all clients"} than one search returns, so a to-do that left ${input.session}'s list may still be open.`,
+      );
+    for (const item of found.items) {
       if (!item.blocked || seen.has(item.id)) continue;
       seen.add(item.id);
+      if (!dropped(db.show(item.id))) continue;
+      // Read once more just before the write, so a session that raised it in between keeps it open.
       const task = db.show(item.id);
-      if (["done", "dropped"].includes(task.state)) continue;
-      const waiting = asWaiting(task, input.operator);
-      if (!waiting || !isToDo(task, input.operator)) continue;
-      const by = waiting.raisedBy.filter(
-        (name) => !(input.relays ?? []).some((r) => sameSession(r, name)),
-      );
-      if (!by.length || !by.every((name) => sameSession(name, input.session)))
-        continue;
-      // A to-do with no time of its own is not known to be older than the list.
-      if (
-        input.listedAt &&
-        !(Date.parse(task.createdAt ?? "") <= Date.parse(input.listedAt))
-      )
-        continue;
-      if (input.items.some((listed) => sameAsk(askOf(waiting), listed)))
-        continue;
+      if (!dropped(task)) continue;
       db.done(task.id, droppedNote(input.session), input.session);
       closed.push({
         id: task.id,

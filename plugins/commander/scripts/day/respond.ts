@@ -10,7 +10,7 @@
  *                        [--to YYYY-MM-DD] [--from AGENT]
  *   bun respond.ts move [--date YYYY-MM-DD] [--keep ID[,ID]]
  *   bun respond.ts answered --for HANDOFF|SESSION|ID [--answer TEXT]
- *                           [--id ID[,ID] | --all] [--from AGENT]
+ *                           [--id ID[,ID] | --all] [--from AGENT] [--dry-run]
  *
  * A run needs the day's brief. It closes each ask that the evidence answers
  * (see `answered` in respond-rules.ts) with a "Decision:" note, sends each
@@ -458,20 +458,23 @@ if (import.meta.main) {
       }));
       const unsure =
         !!answer && found.length > 1 && !only.length && flag("all") !== true;
+      const dry = flag("dry-run") === true;
       print({
         matches,
         closed:
-          answer && !unsure
-            ? close(
-                {
-                  ids: found.map((task) => task.id),
-                  decision: answer,
-                  from: text("from"),
-                },
-                config,
-                operator,
-              )
-            : [],
+          answer && !unsure && dry
+            ? found.map((task) => ({ id: task.id, result: "dry run" }))
+            : answer && !unsure
+              ? close(
+                  {
+                    ids: found.map((task) => task.id),
+                    decision: answer,
+                    from: text("from"),
+                  },
+                  config,
+                  operator,
+                )
+              : [],
         ...(unsure
           ? {
               needs:

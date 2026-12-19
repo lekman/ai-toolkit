@@ -309,6 +309,7 @@ function recordToDos(event: SeenEvent): void {
     );
     child.stdin?.end(
       JSON.stringify({
+        at: event.at,
         handoffs: event.handoffs,
         reply: event.payload,
         session: event.session,

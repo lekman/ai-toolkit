@@ -80,52 +80,72 @@ const STYLE = /^\u001B\[([0-9;]*)m/;
 // eslint-disable-next-line no-control-regex
 const OTHER_ESCAPE = /^\u001B(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007]*\u0007|.)/;
 
+/** Text without its escape sequences. */
+const plain = (text: string): string => text.replace(ESCAPES, "");
+
 /**
- * The text a person typed on the first line of the input box, from a
- * screen that still holds its style sequences, or an empty string. Claude
- * Code draws its own suggestion for the next prompt dim, and typed text
- * plain, so dim text is left out. Text drawn in reverse is the cursor and
- * is left out too.
+ * The text a person typed in the input box, on one line, from a screen
+ * that still holds its style sequences, or an empty string. The box is
+ * found as inputBoxText finds it. Claude Code draws its own suggestion for
+ * the next prompt dim, and typed text plain, so dim text is left out. Text
+ * drawn in reverse is the cursor and is left out too.
  */
-export function typedText(styled: string): string {
-  const at = styled.lastIndexOf("❯");
-  if (at === -1) return "";
-  let rest = styled.slice(at + 1);
-  const end = rest.search(/[\r\n]/);
-  if (end !== -1) rest = rest.slice(0, end);
+export function typedText(styled: string, width = 400): string {
+  const lines = styled.split(/\r?\n/);
+  const isRule = (line: string) => RULE.test(plain(line).trim());
+  const below = lines.findLastIndex(isRule);
+  if (below < 1) return "";
+  const above = lines.findLastIndex(
+    (line, index) => index < below && isRule(line),
+  );
+  if (above === -1) return "";
+  const box = lines.slice(above + 1, below);
+  if (!PROMPT.test(plain(box[0] ?? "").trimStart())) return "";
+
   let dim = false;
   let reverse = false;
-  let typed = "";
-  while (rest) {
-    const style = STYLE.exec(rest);
-    if (style) {
-      const codes = style[1] === "" ? ["0"] : style[1].split(";");
-      for (let index = 0; index < codes.length; index++) {
-        const code = codes[index];
-        // 38, 48 and 58 start a colour, and the numbers after them are its
-        // parts, not styles.
-        if (code === "38" || code === "48" || code === "58") {
-          index += codes[index + 1] === "2" ? 4 : 2;
-        } else if (code === "0") {
-          dim = false;
-          reverse = false;
-        } else if (code === "2") dim = true;
-        else if (code === "22") dim = false;
-        else if (code === "7") reverse = true;
-        else if (code === "27") reverse = false;
+  const typed: string[] = [];
+  for (const [row, line] of box.entries()) {
+    let rest = line;
+    let kept = "";
+    // The first prompt mark on the first line starts the box. Marks after
+    // it are part of what was typed.
+    let pastPrompt = row > 0;
+    while (rest) {
+      const style = STYLE.exec(rest);
+      if (style) {
+        const codes = style[1] === "" ? ["0"] : style[1].split(";");
+        for (let index = 0; index < codes.length; index++) {
+          const code = codes[index];
+          // 38, 48 and 58 start a colour, and the numbers after them are
+          // its parts, not styles.
+          if (code === "38" || code === "48" || code === "58") {
+            index += codes[index + 1] === "2" ? 4 : 2;
+          } else if (code === "0") {
+            dim = false;
+            reverse = false;
+          } else if (code === "2") dim = true;
+          else if (code === "22") dim = false;
+          else if (code === "7") reverse = true;
+          else if (code === "27") reverse = false;
+        }
+        rest = rest.slice(style[0].length);
+        continue;
       }
-      rest = rest.slice(style[0].length);
-      continue;
+      const other = OTHER_ESCAPE.exec(rest);
+      if (other) {
+        rest = rest.slice(other[0].length);
+        continue;
+      }
+      if (!pastPrompt) pastPrompt = rest[0] === "❯" || rest[0] === ">";
+      else if (!dim && !reverse) kept += rest[0];
+      rest = rest.slice(1);
     }
-    const other = OTHER_ESCAPE.exec(rest);
-    if (other) {
-      rest = rest.slice(other[0].length);
-      continue;
-    }
-    if (!dim && !reverse) typed += rest[0];
-    rest = rest.slice(1);
+    kept = kept.replaceAll("\u00A0", " ").trim();
+    if (kept) typed.push(kept);
   }
-  return typed.replaceAll("\u00A0", " ").trim();
+  const text = typed.join(" ");
+  return text.length > width ? `${text.slice(0, width)}…` : text;
 }
 
 /**

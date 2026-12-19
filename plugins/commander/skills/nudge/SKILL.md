@@ -120,16 +120,20 @@ an empty box is not listed. The script takes about two seconds when any
 box holds text, because it watches those terminals to read the text style.
 
 Exit code 3 means Herdr or one terminal could not be read, so an entry may
-be missing. Report it under Step 4. The next tick reads again.
+be missing. On such a tick, report it under Step 4 with what was printed,
+and send no nudge and no handoff to any agent (skip Step 3), because a
+message could land in a box that holds text. The next tick reads again.
 
 For each entry, tell the operator in the report under Step 4, with the
-text, and ask in the commander session whether it is to be sent. The
-commander is the one that relays to a worker, so a yes means the commander
-sends the text to the worker as a handoff of its own.
+text, and ask in the commander session what the operator wants done with
+it.
 
 **Never send or clear the text.** Do not press Enter or any other key in
-that terminal: the operator may still be writing. Send that worker no
-nudge on this tick, because Herdr pastes a message into the same box.
+that terminal: the operator may still be writing. Send that worker
+nothing while it is in the list, neither a nudge nor a handoff, because
+Herdr pastes a message into the same box. When the operator wants the
+text relayed, the operator clears the box first, and the commander sends
+the handoff on a tick where the worker is no longer in the list.
 
 ## Step 2: Decide per Agent
 

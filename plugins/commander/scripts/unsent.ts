@@ -93,14 +93,16 @@ for (const address of waitingAddresses(listed.terminals)) {
 // The box of each of these holds text. Keep the ones where a person typed it.
 const withText = unsentRoster(details, screens, names);
 const styled = await Promise.all(withText.map((u) => styledScreen(u.address)));
-const unsent = withText.filter((u, index) => {
+const unsent = withText.flatMap((u, index) => {
   const screen = styled[index];
   if (screen === null) {
     console.error(`unsent: could not watch terminal ${u.address}`);
     incomplete = true;
-    return false;
+    return [];
   }
-  return typedText(screen) !== "";
+  // Report the typed characters only, not a suggestion that follows them.
+  const text = typedText(screen);
+  return text ? [{ ...u, text }] : [];
 });
 
 console.log(JSON.stringify(unsent, null, 2));

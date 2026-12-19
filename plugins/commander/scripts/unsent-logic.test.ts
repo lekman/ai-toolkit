@@ -110,6 +110,18 @@ describe("typedText", () => {
   it("gives an empty string for an empty box, and for no box", () => {
     expect(typedText(styled("❯\u00A0"))).toBe("");
     expect(typedText("no box here")).toBe("");
+    expect(typedText(styled("  Do you want to proceed? ❯ Yes"))).toBe("");
+  });
+
+  it("keeps a prompt mark that is part of the typed text", () => {
+    expect(typedText(styled("❯\u00A0explain ❯"))).toBe("explain ❯");
+  });
+
+  it("reads the lines after the first one", () => {
+    expect(typedText(styled("❯\u00A0\r\n  explain this"))).toBe("explain this");
+    expect(typedText(styled("❯ yes, option two\r\n  and tell me"))).toBe(
+      "yes, option two and tell me",
+    );
   });
 
   it("leaves out the cursor, drawn in reverse", () => {

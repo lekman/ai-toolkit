@@ -684,7 +684,8 @@ To check the whole path, end a turn in a worker with a To do list and read
 the last lines of `<account folder>/commander/decisions/events.jsonl` on
 both machines. The worker's line ends with `written to the Herdr label`
 and the hub's with `sent to Commander`. A line that holds only `failed`
-means the hook's child could not read its input.
+gives the error that stopped the hook's child. `JSON Parse error` there
+means the child could not read its input.
 
 ## Text Typed Into a Worker and Not Sent
 

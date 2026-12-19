@@ -195,6 +195,7 @@ $WBS calibration ../project/wbs        # writes calibration-sheet.md with empty 
 $WBS differences ../project/wbs --sheets a.md,b.md # the scorers' filled sheets
 $WBS report ../project/wbs --sheets a.md,b.md      # adds the agreement and the rulings
 $WBS drift ../project/wbs --repo owner/name   # after stage 7
+$WBS closes ../project/wbs --repo owner/name --pr 123 # does it close a leaf?
 ```
 
 ## Measurement
@@ -267,6 +268,10 @@ pass line as the scorers.
    the scorers fill the sheet, run `differences`, and have the referee rule.
 5. Run `view` and `report`. Commit the folder, without the seeded copy.
 6. Stop at stage 6. The operator reads `shape.md` and `report.md`.
+7. Turn the check on in the repository's CI in report mode, as
+   [wbs-gate](../../../packages/wbs-gate/README.md) describes under The Gate
+   in CI. It fails a pull request that closes no story or task of the tree.
+   Make it block once the shape is approved and the issues exist.
 
 ## Known Limits
 

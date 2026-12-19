@@ -7,8 +7,10 @@ It checks a delivery's `tree.yaml` and `sources.yaml` against Part A of the
 [shape rubric](../../practices/factory/wbs/shape-rubric.md), turns the
 graders' records into the shape view and the report, plants seeded defects
 in a copy of the tree, writes the calibration sheet, lists where scorer agents and graders really
-differ, and reports drift
-between an approved tree and its issues.
+differ, reports drift
+between an approved tree and its issues, and tells whether a pull request
+closes a story or task of the tree. [The Gate in CI](#the-gate-in-ci) runs
+the last three rules on every pull request.
 
 Private for now. Run it from a checkout:
 
@@ -27,6 +29,7 @@ bun packages/wbs-gate/src/cli.ts check path/to/wbs
 | `calibration` | Writes `calibration-sheet.md` for ten random groups, whether the graders passed them or not, and `calibration-sheet.html`, the same groups one per phone screen. The sheet starts with the scale and the eight questions. Each group shows the parent with the text of the source items it covers and its own dependencies by title, and each child with its outcome, non-goals, dependencies by title and leaves with their sizes and dependencies. A question that cannot apply is filled as N/A with the reason. Each scorer agent fills its own copy with its model, a score, 0 to 3 or N/A, and a note per question, and a confidence per group. N/A is left out of agreement. It draws only groups graded by as many graders as the process gives them (two when every child is a task, else three) and unchanged since each grader's latest round. Each grade carries a hash of what the grader read for its group: the parent, the children, the leaves under them with their sizes, and the text of the source items they cover. `grades` stamps the tree it reads now, or with `--run` the tree `--graded-tree` names. For older grades without a hash, `--graded-tree` gives the tree they were graded on, or one per range of rounds (`1-4=a.yaml,5-10=b.yaml`), and it must cover their rounds. Two exceptions keep groups drawable: with no grades at all, every group is drawable; a grade with no hash and no graded tree for its round leaves its group drawable and listed as not checked. It prints each group it skips and why. The same seed picks the same groups from those it may draw. Refuses to replace a sheet that holds scores. | the sheet holds scores                                       |
 | `differences` | Writes `calibration-differences.md` from the filled sheets in `--sheets`, two or more, and `grades.jsonl`. It lists each group and question where one side scores below 2 and another does not, or where the graders are two or more points apart, with every score and note and an empty ruling for the referee. It warns when a sheet has empty rows or a passing score with no quote, names no model, names one that also graded, or shares its model with another sheet. Refuses to replace a file that holds rulings.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |                                                              |
 | `drift`       | Compares an approved tree (one with `baseline`) with its issues, read through the GitHub CLI.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | anything differs                                             |
+| `closes`      | Reads the issues that pull request `--pr` of `--repo` closes when it merges, and passes when one of them is the issue of a leaf: a story or a task with no children. It prints the leaf it found, or why none counts: the pull request closes no issue, it closes only a parent, or the issue is not in the tree.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | no leaf issue is closed                                      |
 
 Exit code 2 is a usage error.
 
@@ -39,10 +42,69 @@ Exit code 2 is a usage error.
 | `src/seeding/`  | The seeded defect planter and its random number generator.               |
 | `src/drift/`    | Drift between the baseline and the issues; `drift.system.ts` calls `gh`. |
 | `src/commands/` | The command line; `commands.system.ts` reads and writes the files.       |
+| `ci/`           | `gate.sh`, which the reusable workflow runs.                             |
 
 The two JSON schemas live with the practice, in
 [practices/factory/wbs](../../practices/factory/wbs/README.md), and are
 bundled into the build.
+
+## The Gate in CI
+
+A repository that keeps an approved tree turns the gate on with one workflow
+file. The reusable workflow checks out this package and runs three rules on
+the pull request:
+
+| Rule     | Fails when                                            |
+| -------- | ----------------------------------------------------- |
+| `check`  | The tree breaks a Part A rule.                        |
+| `drift`  | An issue differs from the approved tree.              |
+| `closes` | The pull request closes no story or task of the tree. |
+
+```yaml
+# .github/workflows/wbs.yml
+name: Work Breakdown Gate
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+permissions: {}
+jobs:
+  gate:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: lekman/ai-toolkit/.github/workflows/wbs-gate.yml@main
+    with:
+      mode: report
+```
+
+The `edited` and label events matter, because `closes` reads the closing
+lines of the description and the exempt labels. Pin `@main` and
+`toolkit-ref` to one commit when the repository pins its actions.
+
+| Input           | Default                             | What it does                                                                                                     |
+| --------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `dir`           | `.github/wbs`                       | The folder with `tree.yaml` and `sources.yaml`.                                                                  |
+| `mode`          | `block`                             | `block` fails the job on a finding. `report` lists each finding as a warning and in the job summary, and passes. |
+| `drift`         | `true`                              | Runs the drift rule. It makes two API calls per node, so turn it off on a tree of several hundred nodes.         |
+| `exempt-labels` | `dependencies,autorelease: pending` | Labels, separated by commas, that lift the `closes` rule. The defaults are Dependabot's and release-please's.    |
+| `toolkit-ref`   | `main`                              | The commit, tag or branch of this repository to run `wbs-gate` from.                                             |
+| `runs-on`       | `ubuntu-latest`                     | The runner label.                                                                                                |
+
+A pull request closes an issue through a closing line in its description,
+such as `Closes #123`, or through a link made in the sidebar. A tree with no
+`baseline` is not approved yet, so `drift` and `closes` cannot run. In block
+mode that fails the job, and in report mode it is one warning.
+
+Start in report mode. To make the gate block:
+
+1. Have the operator approve the shape, create the issues and record the
+   `baseline` in `tree.yaml` (stage 7).
+2. Read the job summaries of a week of pull requests, and fix what they
+   report.
+3. Change `mode` to `block`, or remove the line.
+4. Add the job, `gate / Work breakdown gate`, to the required checks of the
+   branch ruleset. Until then a failed job does not stop a merge.
 
 ```sh
 bun test          # tests on the invented lending example

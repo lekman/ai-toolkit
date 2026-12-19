@@ -1,0 +1,538 @@
+delivery: ai-toolkit open work, December 2026
+version: 1
+nodes:
+  # Epic 1: the gate itself
+  - id: E-1
+    type: epic
+    title: Only planned work merges in a repository that follows the gate
+    outcome: A repository's merged pull requests each deliver a story or task of a tree its operator approved.
+    parent: null
+    covers: [SRC-1, SRC-2, SRC-3, SRC-4, SRC-5]
+    non_goals:
+      - The gate that stops a task session from starting without an approved leaf, which the session supervisor owns
+      - Work breakdown files or CI checks in a repository whose work is tracked in another system
+    value_measure:
+      measure: Share of merged pull requests, exempt ones left out, that close a leaf of the approved tree
+      today: "Not measured; the check did not exist"
+      target: "95 percent in each repository that follows the gate"
+      read_on: "60 days after the check blocks in that repository"
+    adoption_measure:
+      measure: Repositories that call the reusable workflow in block mode
+      target: "4"
+      read_on: "31 March 2027"
+
+  - id: F-1
+    type: feature
+    title: The gate's CI check
+    outcome: A repository's pull request shows whether the tree is sound, matches its issues and is closed by this change.
+    parent: E-1
+    covers: [SRC-1, SRC-2, SRC-3]
+    non_goals:
+      - Grading the tree's shape in CI
+    depends_on: []
+  - id: S-1
+    type: story
+    title: One reusable workflow runs check, drift and the closing rule
+    outcome: A repository that calls the workflow gets a failed job when a pull request closes no leaf, unless it carries an exempt label.
+    parent: F-1
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: S-2
+    type: story
+    title: ai-toolkit's own check blocks
+    outcome: A pull request to ai-toolkit that closes no leaf of its approved tree cannot merge.
+    parent: F-1
+    depends_on: [S-1, S-5]
+    pipeline: pull-request
+    size: S
+  - id: S-3
+    type: story
+    title: Drift reads a large tree in a few calls
+    outcome: The drift check finishes on a tree of 300 nodes with under 20 API calls.
+    parent: F-1
+    depends_on: []
+    pipeline: pull-request
+    size: M
+
+  - id: F-2
+    type: feature
+    title: Issues from an approved tree
+    outcome: An operator who approved a tree gets one issue per node, with type, label and parent, from one command.
+    parent: E-1
+    covers: [SRC-4]
+    non_goals:
+      - Writing acceptance criteria into the issues
+    depends_on: []
+  - id: S-4
+    type: story
+    title: The command prints the issues it would create
+    outcome: A person reads which issues a run would create or change before anything is written.
+    parent: F-2
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: S-5
+    type: story
+    title: The command creates the issues and records the baseline
+    outcome: After one run each node has an issue with its parent linked, and tree.yaml holds every issue number and the approval.
+    parent: F-2
+    depends_on: [S-4]
+    pipeline: pull-request
+    size: M
+
+  - id: F-3
+    type: feature
+    title: The detail gate
+    outcome: A story reaches the build only after its acceptance criteria and verification have been graded.
+    parent: E-1
+    covers: [SRC-5]
+    non_goals:
+      - Grading the code that implements a story
+    depends_on: [F-2]
+  - id: S-6
+    type: story
+    title: A detail rubric says what a ready story holds
+    outcome: A writer and a grader read the same rules for criteria, verification lines and risk class.
+    parent: F-3
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-7
+    type: story
+    title: A script checks the detail file by rule
+    outcome: A detail file with a criterion that has no verification line fails a command with the criterion named.
+    parent: F-3
+    depends_on: [S-6]
+    pipeline: pull-request
+    size: M
+  - id: S-8
+    type: story
+    title: Graders score the details that need judgement
+    outcome: Each story's details carry scores with a quotation and a reason, and a failing story goes back to its writer.
+    parent: F-3
+    depends_on: [S-6]
+    pipeline: pull-request
+    size: M
+
+  # Epic 2: messages between sessions
+  - id: E-2
+    type: epic
+    title: Sessions and the operator exchange messages with none lost
+    outcome: A message, a timer or an ask that one session sends reaches its receiver once and is closed when it is answered.
+    parent: null
+    covers: [SRC-6, SRC-7, SRC-8, SRC-9]
+    non_goals:
+      - Changes to the console that shows the messages
+      - Messages to people other than the operator
+    value_measure:
+      measure: Messages between sessions that are lost or taken twice in the always-on tests
+      today: "4 known gaps"
+      target: "0"
+      read_on: "30 days after the inbox changes are released"
+    adoption_measure:
+      measure: Running sessions on the plugin version that holds the inbox changes
+      target: "100 percent"
+      read_on: "14 days after release"
+
+  - id: F-4
+    type: feature
+    title: Reliable inbox delivery
+    outcome: A message sent to a session is shown to exactly one live session and shown again when that session died before finishing it.
+    parent: E-2
+    covers: [SRC-6]
+    non_goals:
+      - A new transport for messages
+    depends_on: []
+  - id: S-9
+    type: story
+    title: A message is marked done apart from shown
+    outcome: A message that a dead session was shown and never finished is shown to the next session of that name.
+    parent: F-4
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: S-10
+    type: story
+    title: A repeated send with the same source key stores nothing
+    outcome: A sender that retries with one source key leaves one message in the inbox.
+    parent: F-4
+    depends_on: [S-9]
+    pipeline: pull-request
+    size: S
+  - id: S-11
+    type: story
+    title: Only the first of two sessions with one name takes a message
+    outcome: Two sessions that share a name never both receive the same message.
+    parent: F-4
+    depends_on: [S-9]
+    pipeline: pull-request
+    size: S
+  - id: S-12
+    type: story
+    title: The watcher has no time limit and stays out of headless runs
+    outcome: An idle session is woken by a message after any wait, and a headless run exits when its work is done.
+    parent: F-4
+    depends_on: []
+    pipeline: pull-request
+    size: M
+
+  - id: F-5
+    type: feature
+    title: Durable timers
+    outcome: A session sets a follow-up that fires as an inbox message after the session has ended.
+    parent: E-2
+    covers: [SRC-7]
+    non_goals:
+      - Timers that run a command
+    depends_on: [F-4]
+  - id: S-13
+    type: story
+    title: A session sets, lists and cancels a timer
+    outcome: A session sees the timers it set and can cancel one before it fires.
+    parent: F-5
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: S-14
+    type: story
+    title: A due timer becomes one inbox message
+    outcome: The receiver gets one message within a minute of the timer's time, whether or not the setting session still runs.
+    parent: F-5
+    depends_on: [S-13]
+    pipeline: pull-request
+    size: M
+  - id: T-1
+    type: task
+    title: The sessions standard and notify ask use timers
+    outcome: The check-in in the sessions standard and the wait behind notify ask no longer depend on a running session.
+    parent: F-5
+    depends_on: [S-14]
+    pipeline: pull-request
+    size: S
+
+  - id: F-6
+    type: feature
+    title: Asks that close when they are answered
+    outcome: An ask to the operator is always visible to him and is closed by his answer wherever he gives it.
+    parent: E-2
+    covers: [SRC-8, SRC-9]
+    non_goals:
+      - Answering an ask on the operator's behalf
+    depends_on: []
+  - id: S-15
+    type: story
+    title: An answer given in the asking session closes the ask
+    outcome: The operator answers in the session that asked and the ask no longer shows as waiting.
+    parent: F-6
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: S-16
+    type: story
+    title: A late ask cannot end a turn without its To do list
+    outcome: A turn whose ask is found only in the transcript is sent back when it ends without the list.
+    parent: F-6
+    depends_on: []
+    pipeline: pull-request
+    size: S
+
+  # Epic 3: the operator decides once
+  - id: E-3
+    type: epic
+    title: The operator decides a thing once
+    outcome: A decision or a correction the operator gave is applied the next time the same question comes up.
+    parent: null
+    covers: [SRC-10, SRC-11]
+    non_goals:
+      - Decisions about money, credentials, production or anything hard to undo, which stay with the operator
+      - The list in the console where the operator audits what was decided for him
+    value_measure:
+      measure: Asks that reach the operator each working day
+      today: "Not measured"
+      target: "Half of the count measured in the first week"
+      read_on: "60 days after the decision register is in use"
+    adoption_measure:
+      measure: Asks from agents that go to Commander first
+      target: "90 percent"
+      read_on: "30 days after release"
+
+  - id: F-7
+    type: feature
+    title: Commander answers from recorded decisions
+    outcome: An agent with a routine question gets an answer that cites the operator's recorded decision.
+    parent: E-3
+    covers: [SRC-10]
+    non_goals:
+      - Granting a permission that a session's own settings ask the operator for
+    depends_on: []
+  - id: S-17
+    type: story
+    title: A decision register the operator approves
+    outcome: Each recorded decision has a scope, a rule, a reason and an expiry, and none applies before the operator approved it.
+    parent: F-7
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: S-18
+    type: story
+    title: Agents ask Commander first
+    outcome: An agent's question gets Commander's answer with the decision it rests on, or goes on to the operator.
+    parent: F-7
+    depends_on: [S-17]
+    pipeline: pull-request
+    size: M
+  - id: S-19
+    type: story
+    title: Reserved questions always reach the operator
+    outcome: A question about money, a credential, production or a deletion is passed on even when a recorded decision seems to cover it.
+    parent: F-7
+    depends_on: [S-18]
+    pipeline: pull-request
+    size: S
+
+  - id: F-8
+    type: feature
+    title: The learning loop, first version
+    outcome: A correction the operator gives twice is proposed to him as a rule.
+    parent: E-3
+    covers: [SRC-11]
+    non_goals:
+      - Changing a standard without the operator's approval
+    depends_on: []
+  - id: S-20
+    type: story
+    title: Corrections are captured in one list
+    outcome: The operator sees each correction he gave a session, with the session and the day.
+    parent: F-8
+    depends_on: []
+    pipeline: exploration
+    size: M
+  - id: S-21
+    type: story
+    title: A repeated correction becomes a proposed rule
+    outcome: The operator approves or rejects a rule written from corrections that say the same thing.
+    parent: F-8
+    depends_on: [S-20]
+    pipeline: pull-request
+    size: M
+
+  # Epic 4: the day's plan
+  - id: E-4
+    type: epic
+    title: The day's plan lives in the task database only
+    outcome: Every planning skill reads and writes the task database, and an item's state follows its pull request.
+    parent: null
+    covers: [SRC-12, SRC-13, SRC-14]
+    non_goals:
+      - Removing Dashboard.md from the vault
+      - New planning skills
+    value_measure:
+      measure: Planning skills that still read or write Dashboard.md
+      today: "4"
+      target: "0"
+      read_on: "31 January 2027"
+    adoption_measure:
+      measure: Days in a week planned with the moved skills and no edit to Dashboard.md
+      target: "5 of 5"
+      read_on: "14 days after the last skill moves"
+
+  - id: F-9
+    type: feature
+    title: Planning skills on the task database
+    outcome: The four skills that used Dashboard.md give the same answers from the task database.
+    parent: E-4
+    covers: [SRC-12]
+    non_goals:
+      - Changing what the skills decide
+    depends_on: []
+  - id: S-22
+    type: story
+    title: /planner:next picks from the task database
+    outcome: The skill starts the next item for the active client without reading Dashboard.md.
+    parent: F-9
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: S-23
+    type: story
+    title: /planner:triage reorders in the task database
+    outcome: A confirmed triage changes the days and order of items in the task database.
+    parent: F-9
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: S-24
+    type: story
+    title: /commander:plan-check reads today's clients from the task database
+    outcome: The plan check goes to the owner session of every client with an item planned for today.
+    parent: F-9
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-25
+    type: story
+    title: /obsidian:add adds an item to the task database
+    outcome: A task the operator dictates appears as an item for the active client on today's plan.
+    parent: F-9
+    depends_on: []
+    pipeline: pull-request
+    size: S
+
+  - id: F-10
+    type: feature
+    title: Item state follows the pull request
+    outcome: An item is done when its change is merged and nothing will release it.
+    parent: E-4
+    covers: [SRC-13]
+    non_goals:
+      - Changing how a released change is marked done
+    depends_on: []
+  - id: S-26
+    type: story
+    title: A repository or path is marked as having no release
+    outcome: One setting lists where a merge is the last step of a change.
+    parent: F-10
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-27
+    type: story
+    title: A merge there completes the item
+    outcome: An item whose pull requests all merged in such a place moves to done without a person.
+    parent: F-10
+    depends_on: [S-26]
+    pipeline: pull-request
+    size: S
+
+  - id: F-11
+    type: feature
+    title: Skills run the installed plugin version
+    outcome: A skill never runs a script from an older plugin version left in the cache.
+    parent: E-4
+    covers: [SRC-14]
+    non_goals:
+      - Changes to how the app resolves a plugin
+    depends_on: []
+  - id: S-28
+    type: story
+    title: A skill's script refuses to run from an old version
+    outcome: A script started from a cached version older than the installed one stops and names the version to use.
+    parent: F-11
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: T-2
+    type: task
+    title: A check lists plugins with old versions in the cache
+    outcome: One command prints every plugin whose cache holds a version older than the installed one.
+    parent: F-11
+    depends_on: []
+    pipeline: pull-request
+    size: S
+
+  # Epic 5: guards and upkeep
+  - id: E-5
+    type: epic
+    title: The repository's guards report what is true
+    outcome: A guard or a report in this repository says a change is safe only when it is.
+    parent: null
+    covers: [SRC-15, SRC-16, SRC-17, SRC-18, SRC-19, SRC-20]
+    non_goals:
+      - Changing a ruleset or a paid review plan, which the operator decides
+      - New guards
+    value_measure:
+      measure: Known cases where a guard or report gave a wrong answer
+      today: "5"
+      target: "0"
+      read_on: "31 January 2027"
+    adoption_measure:
+      measure: Machines on the plugin versions that hold the fixes
+      target: "All of the operator's machines"
+      read_on: "14 days after the last fix is released"
+
+  - id: F-12
+    type: feature
+    title: The stack guard judges the right repository
+    outcome: The guard's answer is about the repository the command acts on, whatever text the command holds.
+    parent: E-5
+    covers: [SRC-15]
+    non_goals:
+      - New stack rules
+    depends_on: []
+  - id: S-29
+    type: story
+    title: The guard reads gh --repo
+    outcome: A pull request opened with --repo from another checkout is judged against the repository it names.
+    parent: F-12
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-30
+    type: story
+    title: The guard reads a command with text outside ASCII
+    outcome: A command whose text holds an ellipsis or a dash is scanned without an error.
+    parent: F-12
+    depends_on: []
+    pipeline: pull-request
+    size: S
+
+  - id: F-13
+    type: feature
+    title: Merge readiness that counts what has not run
+    outcome: A pull request reads as ready only when every check ran and a review happened.
+    parent: E-5
+    covers: [SRC-16, SRC-17]
+    non_goals:
+      - Changing which checks a ruleset requires
+    depends_on: []
+  - id: S-31
+    type: story
+    title: A pending run with no jobs counts as pending
+    outcome: green.sh reports a pull request as not ready while a workflow run for its head commit has not started.
+    parent: F-13
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-32
+    type: story
+    title: A rate limited review does not count as a review
+    outcome: green.sh reports a pull request as not reviewed when the review bot's check ended neutral.
+    parent: F-13
+    depends_on: []
+    pipeline: pull-request
+    size: S
+
+  - id: F-14
+    type: feature
+    title: Upkeep
+    outcome: The open small faults in reports, dependencies and documents are closed.
+    parent: E-5
+    covers: [SRC-18, SRC-19, SRC-20]
+    non_goals:
+      - Dependency upgrades with no alert
+    depends_on: []
+  - id: S-33
+    type: story
+    title: The unused report leaves out new and unlisted plugins
+    outcome: A plugin installed this week or outside the list does not appear as unused.
+    parent: F-14
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: T-3
+    type: task
+    title: The zod alert in packages/rag/core is closed
+    outcome: The repository has no open high Dependabot alert on zod.
+    parent: F-14
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: T-4
+    type: task
+    title: The graphs practice names the plugin's current owner
+    outcome: The install command in the structural graphs practice points at the repository that holds the plugin today.
+    parent: F-14
+    depends_on: []
+    pipeline: pull-request
+    size: S

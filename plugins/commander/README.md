@@ -267,7 +267,9 @@ Start now. | Wait for <operator>.
   ledger row per handoff. It never asks a worker to pass work on.
 - **Found by name.** [scripts/find-session.sh](scripts/find-session.sh)
   finds a session's terminal by its Claude name (`--name`), not by its Herdr
-  space. A session started from another session's terminal lands in that
+  space. It reads the name from `claude` and from a launcher named
+  `claude-<word>`, such as one that sets `CLAUDE_CONFIG_DIR` for a second
+  account. A session started from another session's terminal lands in that
   session's space, so the space can name the wrong session. When the
   commander starts or resumes a worker, it uses `hc run --no-parent` with a
   `where` label for the worker's own space.

@@ -35,7 +35,11 @@ describe("claudeName", () => {
     expect(
       claudeName({
         foreground: {
-          argv: ["zsh", "-lc", "env X=1 claude --name \"Ops Portal\" --remote-control \"Ops Portal\""],
+          argv: [
+            "zsh",
+            "-lc",
+            'env X=1 claude --name "Ops Portal" --remote-control "Ops Portal"',
+          ],
         },
       }),
     ).toBe("Ops Portal");
@@ -50,9 +54,9 @@ describe("claudeName", () => {
   });
 
   it("falls back to the title", () => {
-    expect(claudeName({ foreground: { argv: ["claude"] }, title: "Halcyon" })).toBe(
-      "Halcyon",
-    );
+    expect(
+      claudeName({ foreground: { argv: ["claude"] }, title: "Halcyon" }),
+    ).toBe("Halcyon");
     expect(claudeName({})).toBeNull();
   });
 });
@@ -82,7 +86,11 @@ describe("dialogTail", () => {
 describe("dialogQuestion", () => {
   it("takes the last line that asks a question", () => {
     expect(
-      dialogQuestion(["│ Do you want to create notes.md?", "❯ 1. Yes", "  2. No"]),
+      dialogQuestion([
+        "│ Do you want to create notes.md?",
+        "❯ 1. Yes",
+        "  2. No",
+      ]),
     ).toBe("Do you want to create notes.md?");
   });
 
@@ -96,15 +104,25 @@ describe("blockedRoster", () => {
   it("gives each blocked roster session with its dialog", () => {
     const found = blockedRoster(
       [
-        { address: "t1", foreground: { argv: ["claude", "--name", "halcyon-2"] } },
-        { address: "t2", foreground: { argv: ["claude", "--name", "Stranger"] } },
+        {
+          address: "t1",
+          foreground: { argv: ["claude", "--name", "halcyon-2"] },
+        },
+        {
+          address: "t2",
+          foreground: { argv: ["claude", "--name", "Stranger"] },
+        },
         { foreground: { argv: ["claude", "--name", "Halcyon"] } },
       ],
       { t1: "Do you want to proceed?\n❯ 1. Yes\n", t2: "Other?" },
       names,
     );
     expect(found).toEqual([
-      { address: "t1", lines: ["Do you want to proceed?", "❯ 1. Yes"], name: "Halcyon" },
+      {
+        address: "t1",
+        lines: ["Do you want to proceed?", "❯ 1. Yes"],
+        name: "Halcyon",
+      },
     ]);
   });
 });

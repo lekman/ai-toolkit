@@ -191,7 +191,7 @@ Each key sends once per state, because the state change in Step 2 clears it.
 
 | When                                                                     | Key                            | Title                                 |
 | ------------------------------------------------------------------------ | ------------------------------ | ------------------------------------- |
-| Herdr shows the terminal as `blocked` (Step 1a), with no wait             | `agent:<name>:blocked`         | `<name> is stopped at a dialog`       |
+| Herdr shows the terminal as `blocked` (Step 1a), with no wait            | `agent:<name>:blocked`         | `<name> is stopped at a dialog`       |
 | `requires_action` since `state_since` for the threshold or more          | `agent:<name>:requires_action` | `<name> is waiting for your approval` |
 | Reported `stuck`, and `last_nudge` was the threshold or more ago         | `agent:<name>:stuck`           | `<name> looks stuck`                  |
 | `idle` with a `sent` row, and `last_nudge` was the threshold or more ago | `agent:<name>:no-reply`        | `<name> has not replied to <id>`      |

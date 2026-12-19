@@ -2,13 +2,13 @@
 
 Tree version 1. Generated from `tree.yaml`; do not edit by hand.
 
-| Epic | Title | Features | Leaves | Sizes | Passed |
-| ---- | ----- | -------- | ------ | ----- | ------ |
-| E-1 | Only planned work merges in a repository that follows the gate | 3 | 8 | 2S 6M 0L | not graded |
-| E-2 | Sessions and the operator exchange messages with none lost | 4 | 12 | 7S 5M 0L | not graded |
-| E-3 | The operator decides a thing once | 2 | 5 | 1S 4M 0L | not graded |
-| E-4 | The day's plan lives in the task database only | 3 | 8 | 5S 3M 0L | not graded |
-| E-5 | The repository's guards report what is true | 3 | 7 | 7S 0M 0L | not graded |
+| Epic | Title                                                          | Features | Leaves | Sizes    | Passed     |
+| ---- | -------------------------------------------------------------- | -------- | ------ | -------- | ---------- |
+| E-1  | Only planned work merges in a repository that follows the gate | 3        | 8      | 2S 6M 0L | not graded |
+| E-2  | Sessions and the operator exchange messages with none lost     | 4        | 12     | 7S 5M 0L | not graded |
+| E-3  | The operator decides a thing once                              | 2        | 5      | 1S 4M 0L | not graded |
+| E-4  | The day's plan lives in the task database only                 | 3        | 8      | 5S 3M 0L | not graded |
+| E-5  | The repository's guards report what is true                    | 3        | 7      | 7S 0M 0L | not graded |
 
 ## E-1 Only planned work merges in a repository that follows the gate
 

@@ -9,7 +9,9 @@ import { loopReminder } from "./loop-reminder.ts";
 describe("loopReminder", () => {
   it("speaks to the commander session only", () => {
     expect(loopReminder("Commander", "Commander")).toContain("CronList");
-    expect(loopReminder("Commander", "commander")).toContain("/commander:nudge");
+    expect(loopReminder("Commander", "commander")).toContain(
+      "/commander:nudge",
+    );
     expect(loopReminder("Commander", "Halcyon")).toBeNull();
     expect(loopReminder("Commander", "commander-2")).toBeNull();
     expect(loopReminder("Commander", null)).toBeNull();
@@ -47,7 +49,10 @@ describe("the hook", () => {
     });
 
   it("adds context in the commander session", () => {
-    const r = run({ hook_event_name: "SessionStart", session_id: "s-commander" });
+    const r = run({
+      hook_event_name: "SessionStart",
+      session_id: "s-commander",
+    });
     expect(r.status).toBe(0);
     const out = JSON.parse(r.stdout);
     expect(out.hookSpecificOutput.hookEventName).toBe("SessionStart");

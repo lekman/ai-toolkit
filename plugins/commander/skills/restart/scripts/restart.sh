@@ -90,9 +90,16 @@ background_dialog() { hc read "$1" 2>/dev/null | background_dialog_open; }
 exited_or_asked() { at_shell "$1" "$2" || background_dialog "$1"; }
 # shellcheck disable=SC2329
 back() { claude_back "$1"; }
-# The terminal ends with its session: its program is not a plain shell, and it is not kept.
+# The terminal ends with its session: it is not kept, and its program is not an interactive
+# shell. A shell that was given a command (-c, -lc) or a script ends with it. A terminal
+# whose program Herdr does not give is not predicted to end.
 ends_with_session() {
-  hc get "$1" 2>/dev/null | jq -e '(.keep != true) and ((.argv // []) | length > 1)' >/dev/null
+  hc get "$1" 2>/dev/null | jq -e '
+    (.argv // []) as $a
+    | (($a[0] // "") | sub("^.*/"; "") | ltrimstr("-")
+       | IN("zsh", "bash", "sh", "fish", "dash", "ksh", "nu")) as $shell
+    | ($a[1:] | all(.[]; startswith("-") and (test("^-[a-zA-Z]*c") | not))) as $interactive
+    | (.keep != true) and ($a | length > 0) and (($shell and $interactive) | not)' >/dev/null
 }
 
 log "Plan: $plan  (dry run: $dry, idle only: $idle_only, background work: $background)  installed claude: $installed"
@@ -219,10 +226,16 @@ while IFS= read -r s; do
     fi
   fi
   # The session is gone. Its terminal now shows a shell, or it has ended; give Herdr a moment to say which.
-  for _ in 1 2 3 4 5; do
+  settled=0
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
     sleep 1
-    if terminal_finished "$term" || shell_prompt "$term"; then break; fi
+    if terminal_finished "$term" || shell_prompt "$term"; then settled=1; break; fi
   done
+  if [ "$settled" = 0 ]; then
+    # Text is typed only into a shell.
+    bad "[$label] the session exited, but $term shows neither a shell nor an ended terminal, so nothing was typed. To bring the session back, run: $cmd"
+    continue
+  fi
   if terminal_finished "$term"; then
     # The terminal was started with claude as its program, so it ended with the session.
     old=$term

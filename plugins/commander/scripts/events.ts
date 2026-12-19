@@ -343,11 +343,17 @@ function markSeen(id: string, now: Date): void {
 
 /** Whether a session is the commander of this machine's roster. COMMANDER_ROSTER replaces ~/.claude/commander.json. */
 function isRosterCommander(session: string): boolean {
-  const { commander } = rosterNames(
+  const { commander, names } = rosterNames(
     process.env.COMMANDER_ROSTER ??
       join(homedir(), ".claude", "commander.json"),
   );
-  return !!commander && rosterMatch(session, [commander]) !== null;
+  if (!commander) return false;
+  // The longest roster name the session falls under: "Chief-api" is the
+  // agent of that name, and "Chief-2" is a second session of the commander.
+  const best = names
+    .filter((name) => rosterMatch(session, [name]) !== null)
+    .sort((a, b) => b.length - a.length)[0];
+  return best === commander;
 }
 
 /** Hand a waiting event's To do list over once, whatever happens to the send. */

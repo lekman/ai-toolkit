@@ -1,6 +1,6 @@
 ---
 name: nudge
-description: Find roster worker sessions that have been idle for 10 minutes or more while they still have work, and nudge each one once, with a back-off. Asks for a status on an unanswered handoff, or tells an idle worker with agreed dashboard work to run /planner:next. Escalates to the operator's phone through /commander:notify when a worker stays stuck, waits on approval, or a decision or question goes unanswered for the notify threshold. Meant to run on a loop. Use when the user says "/commander:nudge", "nudge idle workers", "who is stuck", or runs "/loop 10m /commander:nudge".
+description: Find roster worker sessions that have been idle for 10 minutes or more while they still have work, and nudge each one once, with a back-off. Asks for a status on an unanswered handoff, or tells an idle worker with agreed dashboard work to run /planner:next. Also lists every roster session that Herdr shows as stopped at a dialog, reads the dialog, and pushes it to the operator's phone at once, without answering it. Escalates to the operator's phone through /commander:notify when a worker stays stuck, waits on approval, or a decision or question goes unanswered for the notify threshold. Meant to run on a loop. Use when the user says "/commander:nudge", "nudge idle workers", "who is stuck", or runs "/loop 10m /commander:nudge".
 user-invocable: true
 ---
 
@@ -57,6 +57,51 @@ time) joined into one string. When it changes, the worker has done something.
 
 `state` is what `ListAgents` last showed for the agent, and `state_since` is
 when that started. Step 5 measures escalation from it.
+
+## Step 1a: Sessions Stopped at a Dialog
+
+A session that waits at a permission dialog or a question does no work until
+someone answers, and idle time does not show it. Herdr shows such a terminal
+as `blocked`. List them first, on every tick:
+
+```bash
+bun <skill-base-dir>/../../scripts/blocked.ts
+```
+
+It prints a JSON array with one entry for each roster session whose terminal
+is `blocked`: its roster `name`, its terminal `address`, the dialog's
+`question`, and `lines`, the last lines of its screen.
+
+Exit code 3 means Herdr or one terminal could not be read, so a blocked
+session may be missing from the list. On such a tick, report it under
+Step 4, push what was printed, send no nudge to any agent (skip Step 3),
+and clear no `blocked` key. The next tick reads again.
+
+For each entry:
+
+1. Push it now. Do not wait for the notify threshold, because nothing
+   else will move the session:
+
+   ```bash
+   $NOTIFY send --key "agent:<name>:blocked" --title "<name> is stopped at a dialog" \
+     --message "<question>"
+   ```
+
+   The key sends once. Clear it when the script exited 0 and the session
+   is no longer in the list
+   (`$NOTIFY clear --prefix "agent:<name>:blocked"`), so the next dialog
+   pushes again.
+
+2. Report it once in Step 4 with the question, and set the record's
+   `reported` to `blocked`. Create the record when the agent has none.
+3. Skip Steps 2 and 3 for this agent on this tick. A message pasted into a
+   terminal that shows a dialog can be read as the answer to it.
+
+**Never answer the dialog.** Do not send keys or text to a blocked terminal.
+A permission dialog is the operator's control over that session, and a
+question in it is the operator's to answer. The operator answers in the
+session, or adds a permission rule to that session's settings so it does not
+ask again.
 
 ## Step 2: Decide per Agent
 
@@ -150,6 +195,7 @@ Each key sends once per state, because the state change in Step 2 clears it.
 
 | When                                                                     | Key                            | Title                                 |
 | ------------------------------------------------------------------------ | ------------------------------ | ------------------------------------- |
+| Herdr shows the terminal as `blocked` (Step 1a), with no wait            | `agent:<name>:blocked`         | `<name> is stopped at a dialog`       |
 | `requires_action` since `state_since` for the threshold or more          | `agent:<name>:requires_action` | `<name> is waiting for your approval` |
 | Reported `stuck`, and `last_nudge` was the threshold or more ago         | `agent:<name>:stuck`           | `<name> looks stuck`                  |
 | `idle` with a `sent` row, and `last_nudge` was the threshold or more ago | `agent:<name>:no-reply`        | `<name> has not replied to <id>`      |
@@ -184,6 +230,8 @@ Print one line per nudge or report, and nothing else:
 nudged Acme: H-0929-3 STATUS
 nudged Globex: /planner:next
 Admin needs you: waiting for approval (requires_action)
+Globex is stopped at a dialog (t12): Do you want to create notes.md?
+blocked list incomplete: could not read terminal t14
 Acme stuck: nudged twice with no change since 10:32. Check the session.
 pushed: Acme stuck
 push failed: decision:H-0929-4 (PUSHOVER_USER_KEY not set)
@@ -196,6 +244,8 @@ a day in the commander's context, so it stays this small.
 
 - Nudge only roster agents, at most once per agent every 30 minutes.
 - Never nudge an agent in `requires_action`.
+- Never send keys or text to a terminal that Herdr shows as `blocked`, and
+  never answer its dialog.
 - Do not change the roster. This skill writes `idle.json`, and changes the
   ledger only to mark a waiting handoff `sent` (its `Sent`, `Status` and
   `Updated`) after it sends it.

@@ -103,3 +103,14 @@ sources:
       The structural graphs practice names the current owner of the
       Understand Anything plugin.
     from: "Handover note, 19 December 2026"
+  - id: SRC-21
+    text: >-
+      A roster session that waits at a permission dialog is seen by the
+      commander and pushed to the operator at once, and no agent answers
+      the dialog.
+    from: "Commander brief H-1219-36, 19 December 2026: a session waited seven hours at a dialog"
+  - id: SRC-22
+    text: >-
+      The nudge loop always runs in the commander session, also after a
+      restart, a clear or a compaction.
+    from: "Commander brief H-1219-36, 19 December 2026"

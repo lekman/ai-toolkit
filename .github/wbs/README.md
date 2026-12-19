@@ -10,6 +10,11 @@ number. The approval came before any grader scored the tree. The issues,
 from 312 to 367, hold titles and one-sentence outcomes only. Their details
 are not written, so each carries the `needs-ready-check` label.
 
+One feature and its three leaves were added later the same day, for work the
+operator's coordinating session handed over: issues 369 to 372, a session
+stopped at a dialog reaches the operator. The operator had not seen these
+shapes when they were added. The pull request that added them lists them.
+
 | File           | Holds                                       |
 | -------------- | ------------------------------------------- |
 | `sources.yaml` | The 20 source items the tree must satisfy.  |

@@ -146,6 +146,35 @@ delegate, watch, and do not do the work.
    cd ~/Repo/acme && claude --remote-control "Acme"
    ```
 
+6. Allow memory writes for a worker that runs under a second configuration
+   folder. Claude Code writes a session's memory files under
+   `projects/<project>/memory/` in its configuration folder, and its
+   [permissions page](https://code.claude.com/docs/en/permissions) lists
+   auto memory files among the edits that need no approval. A worker
+   started with `CLAUDE_CONFIG_DIR=~/.claude-second`, whose `projects`
+   folder is a link into `~/.claude`, still stopped at "Do you want to
+   create" on its first memory write, and waited there for hours. Add one
+   rule for each of the two folders to `permissions.allow` in that worker's
+   settings, with your own home folder in place of `/Users/you`:
+
+   ```json
+   {
+     "permissions": {
+       "allow": [
+         "Edit(//Users/you/.claude-second/projects/*/memory/**)",
+         "Edit(//Users/you/.claude/projects/*/memory/**)"
+       ]
+     }
+   }
+   ```
+
+   An `Edit` rule covers writes too, and `//` starts a path at the root of
+   the disk. Both rules are needed, because with a link Claude Code checks
+   the path it was asked for and the path the link leads to. You add this
+   yourself. The commander does not change a session's settings, and
+   `/commander:nudge` reports a session stopped at a dialog but never
+   answers it.
+
 ## Daily Routine
 
 The commander session runs these, in this order:
@@ -161,7 +190,11 @@ The commander session runs these, in this order:
 In the terms of [Always-On Agents](../../practices/always-on/README.md), this
 is the outbox.
 
-The commander pushes to the operator's phone through
+A session stopped at a dialog is pushed at once, with the dialog's question.
+Herdr shows its terminal as `blocked`, and the nudge loop reads that on every
+tick. The commander never answers the dialog.
+
+The commander also pushes to the operator's phone through
 [`/commander:notify`](skills/notify/SKILL.md) when something waits on them for
 the roster's `notify.threshold_minutes` (default 30):
 
@@ -190,8 +223,9 @@ its environment. Quiet hours are off unless the roster sets them.
 
 ### The Nudge Loop
 
-Each tick of the loop runs `/commander:nudge` once. It checks which roster
-workers are idle, busy or waiting on you. A worker that has been idle for 10
+Each tick of the loop runs `/commander:nudge` once. It first lists the roster
+sessions that are stopped at a dialog and pushes each one to your phone. Then
+it checks which roster workers are idle, busy or waiting on you. A worker that has been idle for 10
 minutes or more while it still has work gets one nudge. The nudge asks for a
 status on an unanswered handoff, or tells the worker to run `/planner:next`
 when it has agreed dashboard work and nothing open. A tick with nothing to do
@@ -214,6 +248,13 @@ prints `No nudges`.
   session-only. After a resume, check with `CronList` and start the loop again
   if it is missing. A fresh conversation never has it. A recurring loop also
   expires after seven days, so start it again at least once a week.
+- **The plugin reminds the commander.** A `SessionStart` hook
+  (`scripts/loop-reminder.ts`) runs when a session starts, resumes, is
+  cleared or is compacted. In the session whose name is the roster's
+  `commander`, it adds context that tells the commander to call `CronList`
+  and to start the loop when it is missing. A hook cannot create a scheduled
+  task, so the commander does that itself. Every other session gets nothing
+  from this hook.
 - **Stopping it.** Ask the commander to cancel the nudge loop, or list the
   scheduled tasks with `CronList` and remove it with `CronDelete <id>`. `Esc`
   does not stop a loop with a fixed interval; it only stops a loop that picks

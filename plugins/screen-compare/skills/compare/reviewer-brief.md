@@ -46,8 +46,17 @@ Rules
 - "matches" lists what the built screen has as the reference shows it,
   typically 4 to 10 items. "differs" lists every real difference. Start an
   item you are not sure of with "Unclear:".
-- "intended" lists differences that the rules below name as chosen. Leave
-  it out when there are none.
+- "intended" is for the chosen differences numbered below. When you see
+  one on a pair, write it once for that pair, as its number and one
+  sentence on how it shows there, and do not list each place it shows under
+  "differs". Leave "intended" out when you see none.
+- "decide" is for a difference that is a choice and not a defect, where
+  someone has to say which side is right. Write the question, the options
+  when you can name them, and what it blocks. Leave it out when there are
+  none. Do not also list the same point under "differs".
+
+Chosen differences
+<the "intended" lines of compare.json, numbered, or "None.">
 
 Rules for this comparison
 <for example: "The two sides hold different example data, so never report
@@ -55,7 +64,8 @@ a different number, date or name as a difference.">
 
 Output
 Write <work dir>/findings/<group>.json shaped as
-{"<pair id>": {"matches": [...], "differs": [...], "intended": [...]}, ...}
+{"<pair id>": {"matches": [...], "differs": [...], "intended": [...],
+  "decide": [{"question": "...", "options": ["..."], "blocks": "..."}]}, ...}
 then reply with the counts per pair and nothing else.
 ```
 

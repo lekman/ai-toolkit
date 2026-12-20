@@ -28,11 +28,21 @@ const work: Work = {
       { match: "missing", reference: "users.html", title: "Users" },
     ],
     reference: { kind: "zip", path: "design.zip" },
+    intended: ["Both sides hold their own example data."],
     summary: "Made-up data on both sides.",
   }),
+  decide: null,
   directory: "/work",
   findings: {
     overview: {
+      decide: [
+        {
+          blocks: "The merge of the pages.",
+          options: ["Keep the banner", "Remove it"],
+          pairs: ["overview"],
+          question: "Does the `Locked` banner stay?",
+        },
+      ],
       differs: ["The footer line is missing.", "Shows <b> as text."],
       intended: ["The date picker was left out."],
       matches: ["The title reads `Overview`."],
@@ -58,7 +68,7 @@ describe("inline", () => {
 describe("totalsLine", () => {
   test("counts pairs, findings and what is not reviewed", () => {
     expect(totalsLine(work)).toBe(
-      "3 pairs. 1 finding matches and 2 differ. 1 more differ on purpose. 1 not reviewed yet.",
+      "3 pairs. 1 finding matches and 2 differ. 1 more differ on purpose. 1 not reviewed yet. 1 question to decide, at the end.",
     );
     expect(totalsLine({ ...work, findings: {} })).toBe("");
   });
@@ -107,6 +117,44 @@ describe("renderReport", () => {
   test("shows the count of differences in the navigation", () => {
     expect(html).toContain(`<a href="#p1">Overview <span>2</span></a>`);
     expect(html).toContain(`<a href="#p2">Orders, empty</a>`);
+  });
+
+  test("lists the declared choices before the pairs", () => {
+    expect(html).toContain(`<h2>Different on purpose</h2>`);
+    expect(html).toContain("<li>Both sides hold their own example data.</li>");
+    expect(html.indexOf(`id="chosen"`)).toBeLessThan(html.indexOf(`id="p1"`));
+  });
+
+  test("ends with the questions to decide, each with options and its pair", () => {
+    expect(html.indexOf(`id="decide"`)).toBeGreaterThan(
+      html.indexOf(`id="p3"`),
+    );
+    expect(html).toContain(
+      `<li><strong>Does the <code>Locked</code> banner stay?</strong><ul><li>Keep the banner</li><li>Remove it</li></ul><p class="blocks">Blocks: The merge of the pages.</p><p class="from">From pair <a href="#p1">1</a></p></li>`,
+    );
+    expect(html).toContain(`<a href="#decide">To decide</a>`);
+  });
+
+  test("decide.json is the section when it exists, and none leaves it out", () => {
+    const final = renderReport(
+      {
+        ...work,
+        decide: [
+          {
+            blocks: "",
+            options: [],
+            pairs: [],
+            question: "One question for all?",
+          },
+        ],
+      },
+      options,
+    );
+    expect(final).toContain("<li><strong>One question for all?</strong></li>");
+    expect(final).not.toContain("banner stay");
+    expect(renderReport({ ...work, decide: [] }, options)).not.toContain(
+      `id="decide"`,
+    );
   });
 
   test("a single file does not link its images", () => {

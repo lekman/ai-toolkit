@@ -742,7 +742,7 @@ nodes:
     title: A reviewer reads the reference and the built screen on one page
     outcome: A person who reviews an interface against its reference reads one report with both sides of every screen, and does not open each screen twice.
     parent: null
-    covers: [SRC-28]
+    covers: [SRC-28, SRC-29]
     non_goals:
       - Comparing pixels
       - Signing in to an application, or clicking through one
@@ -763,7 +763,7 @@ nodes:
     title: Both sides of a comparison are captured from one pairs file
     outcome: Every screen the pairs file names has a full-page image at the set width, whatever kind its side is.
     parent: E-6
-    covers: [SRC-28]
+    covers: [SRC-28, SRC-29]
     non_goals:
       - Starting the application or the Storybook that is captured
     depends_on: []
@@ -786,13 +786,23 @@ nodes:
     pipeline: pull-request
     size: S
 
+  - id: S-46
+    issue: 394
+    type: story
+    title: A screen declares the steps that bring its page to a state
+    outcome: A screen that is one state of a page lists storage values, clicks and typed text, and the capture runs them in one browser context before the screenshot, so no separate script is needed.
+    parent: F-18
+    depends_on: [S-42]
+    pipeline: pull-request
+    size: S
+
   - id: F-19
     issue: 388
     type: feature
     title: A report with each pair side by side
     outcome: A reviewer opens one HTML report and reads, under the two images of each pair, what matches and what differs.
     parent: E-6
-    covers: [SRC-28]
+    covers: [SRC-28, SRC-29]
     non_goals:
       - A dated report committed to a repository, and before and after rounds, which stay with the repository that needs them
     depends_on: [F-18]
@@ -812,5 +822,23 @@ nodes:
     outcome: The report shows the two images of each pair side by side with what matches, what differs and what differs on purpose, as a folder with its images or as one HTML file with the images inside it.
     parent: F-19
     depends_on: [S-44]
+    pipeline: pull-request
+    size: S
+  - id: S-47
+    issue: 395
+    type: story
+    title: The report ends with the questions to decide
+    outcome: A reviewer writes a question with its options and what it blocks, and the report shows every question in one section at the end.
+    parent: F-19
+    depends_on: [S-45]
+    pipeline: pull-request
+    size: S
+  - id: S-48
+    issue: 396
+    type: story
+    title: Chosen differences are listed once in the pairs file
+    outcome: The pairs file lists the differences made on purpose, the report shows them before the pairs, and a reviewer reports each at most once per pair.
+    parent: F-19
+    depends_on: [S-45]
     pipeline: pull-request
     size: S

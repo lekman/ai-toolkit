@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 import {
   checkConfig,
+  checkDecisions,
   checkFindings,
+  decisions,
   exported,
   imageFile,
   mergeFindings,
@@ -79,9 +81,10 @@ describe("checkConfig", () => {
       built: { name: "pages-overview--default" },
       id: "overview",
       note: "",
-      reference: { name: "overview", target: "overview.html" },
+      reference: { name: "overview", steps: [], target: "overview.html" },
     });
     expect(config.pairs[1]?.built).toBeNull();
+    expect(config.intended).toEqual([]);
   });
 
   test("reports every problem at once, with the pair it is in", () => {
@@ -197,7 +200,9 @@ describe("findings", () => {
   test("a file needs both lists, and intended is optional", () => {
     expect(
       checkFindings("f.json", { overview: { differs: [], matches: ["a"] } }),
-    ).toEqual({ overview: { differs: [], intended: [], matches: ["a"] } });
+    ).toEqual({
+      overview: { decide: [], differs: [], intended: [], matches: ["a"] },
+    });
     expect(() =>
       checkFindings("f.json", { overview: { matches: ["a"] } }),
     ).toThrow(`f.json, pair "overview"`);
@@ -216,7 +221,7 @@ describe("findings", () => {
           ["constructor"],
         ),
       ),
-    ).toEqual({ ...entry, intended: [] });
+    ).toEqual({ ...entry, decide: [], intended: [] });
   });
 
   test("a pair in two files and a key that is no pair are refused", () => {
@@ -238,9 +243,22 @@ describe("findings", () => {
 describe("a work directory", () => {
   const work: Work = {
     config: checkConfig("compare.json", base),
+    decide: null,
     directory: "/work",
     findings: {
-      overview: { differs: ["a", "b"], intended: ["c"], matches: ["d"] },
+      overview: {
+        decide: [
+          {
+            blocks: "",
+            options: [],
+            pairs: ["overview"],
+            question: "Keep it?",
+          },
+        ],
+        differs: ["a", "b"],
+        intended: ["c"],
+        matches: ["d"],
+      },
     },
   };
 
@@ -276,19 +294,175 @@ describe("a work directory", () => {
       built: {
         image: null,
         name: "pages-overview--default",
+        steps: [],
         target: "pages-overview--default",
       },
-      findings: { differs: ["a", "b"], intended: ["c"], matches: ["d"] },
+      findings: work.findings.overview ?? null,
       id: "overview",
       match: "same",
       note: "",
       reference: {
         image: "/work/reference/overview.png",
         name: "overview",
+        steps: [],
         target: "overview.html",
       },
       title: "Overview",
     });
+    expect(out.decide).toEqual(work.findings.overview?.decide ?? []);
+    expect(out.intended).toEqual([]);
     expect(out.pairs[1]).toMatchObject({ built: null, findings: null });
+  });
+});
+
+describe("steps", () => {
+  const scripted = (steps: unknown, built: object = base.built) => ({
+    ...base,
+    built,
+    pairs: [
+      {
+        built: { name: "saved", steps, target: "pages-reports--default" },
+        match: "same",
+        reference: {
+          name: "reports-saved",
+          steps: [{ storage: { view: "saved" } }, { click: "text=Open" }],
+          target: "reports.html",
+        },
+        title: "Saved reports",
+      },
+    ],
+  });
+
+  test("a screen keeps its steps in order", () => {
+    const config = checkConfig(
+      "compare.json",
+      scripted([
+        { fill: "#name", value: "Q4" },
+        { press: "Enter" },
+        { wait: 300 },
+      ]),
+    );
+    expect(config.pairs[0]?.reference.steps).toEqual([
+      { storage: { view: "saved" } },
+      { click: "text=Open" },
+    ]);
+    expect(config.pairs[0]?.built?.steps).toHaveLength(3);
+  });
+
+  test("names the step that is wrong", () => {
+    const message = problemsOf(
+      scripted([
+        { hover: "#a" },
+        { fill: "#name" },
+        { click: "#a", value: "x" },
+        { wait: "soon" },
+        "click",
+      ]),
+    );
+    expect(message).toContain(
+      `pair 1, "built", step 1 has "hover", not one of`,
+    );
+    expect(message).toContain(`step 2 fills "#name" but has no "value" text`);
+    expect(message).toContain(`step 3 has a "value", which only "fill" takes`);
+    expect(message).toContain(`step 4 has a "wait" of the wrong shape`);
+    expect(message).toContain(`step 5 must be an object with one of`);
+  });
+
+  test("one page in two states needs two names", () => {
+    const message = problemsOf({
+      ...base,
+      pairs: [
+        { built: "a--b", match: "same", reference: "reports.html", title: "A" },
+        {
+          built: "a--c",
+          id: "saved",
+          match: "same",
+          reference: {
+            steps: [{ click: "text=Saved" }],
+            target: "reports.html",
+          },
+          title: "B",
+        },
+      ],
+    });
+    expect(message).toContain(
+      `pair 2 gives the reference image "reports" to "reports.html" with other steps than an earlier pair`,
+    );
+  });
+
+  test("an images side cannot have steps", () => {
+    expect(
+      problemsOf(scripted([{ click: "#a" }], { kind: "images" })),
+    ).toContain(`"built" is images`);
+  });
+});
+
+describe("declared choices and decisions", () => {
+  test("compare.json lists the differences made on purpose", () => {
+    expect(
+      checkConfig("compare.json", { ...base, intended: ["Own example data."] })
+        .intended,
+    ).toEqual(["Own example data."]);
+    expect(problemsOf({ ...base, intended: "Own data" })).toContain(
+      `"intended" must be a list of text`,
+    );
+  });
+
+  test("a question gets its pair and its defaults", () => {
+    expect(
+      checkFindings("f.json", {
+        overview: {
+          decide: [
+            {
+              blocks: "The merge.",
+              options: ["Keep", "Remove"],
+              question: "Does the banner stay?",
+            },
+            { question: "Open question?" },
+          ],
+          differs: [],
+          matches: [],
+        },
+      }).overview?.decide,
+    ).toEqual([
+      {
+        blocks: "The merge.",
+        options: ["Keep", "Remove"],
+        pairs: ["overview"],
+        question: "Does the banner stay?",
+      },
+      {
+        blocks: "",
+        options: [],
+        pairs: ["overview"],
+        question: "Open question?",
+      },
+    ]);
+  });
+
+  test("a malformed question is refused by number", () => {
+    expect(() =>
+      checkDecisions("decide.json", [{ question: "A?" }, { options: ["x"] }]),
+    ).toThrow("decide.json, question 2");
+    expect(() => checkDecisions("decide.json", {})).toThrow("must be a list");
+  });
+
+  test("decide.json replaces the reviewers' own questions", () => {
+    const config = checkConfig("compare.json", base);
+    const found = checkFindings("f.json", {
+      overview: {
+        decide: [{ question: "From a reviewer?" }],
+        differs: [],
+        matches: [],
+      },
+    });
+    const own = { config, decide: null, directory: "/w", findings: found };
+    expect(decisions(own).map((decision) => decision.question)).toEqual([
+      "From a reviewer?",
+    ]);
+    const final = checkDecisions("decide.json", [
+      { pairs: ["overview"], question: "The final one?" },
+    ]);
+    expect(decisions({ ...own, decide: final })).toEqual(final);
   });
 });

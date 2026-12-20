@@ -102,6 +102,13 @@ A pair has:
   the key of its findings, is the reference image's name unless the pair
   sets `id`.
 
+`compare.json` also takes `intended`, a list of differences that someone
+chose, one line each, for example "Both sides hold their own example data"
+or "The date picker was left out, as the pull request says". Write a line
+only for a choice that is written down somewhere you can name. The report
+lists them before the pairs, and step 3 tells the reviewers what to do with
+them.
+
 One screen can sit in several pairs, for example a story that answers two
 reference pages. It is captured once. Two pairs with the same reference
 screen need an `id` each.
@@ -129,10 +136,56 @@ did. Correct `compare.json` and run it again. `--side reference` or
 `--side built` captures one side, and `--keep` leaves a screen alone when
 its image exists.
 
-The script cannot sign in, click or type. For a screen that needs any of
-those, such as a page behind a sign-in or a state reached through a dialog,
-take the screenshot yourself at the same width and give it to the
-comparison in one of two ways:
+### A Screen in a State
+
+A screen that is one state of a page declares the steps that reach it. The
+script runs them in order after the page has loaded and before the
+screenshot:
+
+```json
+{
+  "title": "Saved reports",
+  "reference": {
+    "target": "reports.html?view=saved",
+    "name": "reports-saved",
+    "steps": [
+      { "storage": { "reports.filter": "all" } },
+      { "click": "text=Saved" },
+      { "waitFor": "text=3 reports" }
+    ]
+  },
+  "built": "pages-reports--saved",
+  "match": "same"
+}
+```
+
+| Step                                        | What it does                                         |
+| ------------------------------------------- | ---------------------------------------------------- |
+| `{ "storage": { "k": "v" } }`               | Sets local storage values, then loads the page again |
+| `{ "sessionStorage": { ... } }`             | The same for session storage                         |
+| `{ "clearStorage": true }`                  | Empties both, then loads the page again              |
+| `{ "click": "<selector>" }`                 | Clicks an element                                    |
+| `{ "fill": "<selector>", "value": "text" }` | Types into a field                                   |
+| `{ "press": "Enter" }`                      | Presses a key                                        |
+| `{ "goto": "<target>" }`                    | Opens another screen of the same side                |
+| `{ "waitFor": "<selector>" }`               | Waits until an element shows                         |
+| `{ "wait": 500 }`                           | Waits that many milliseconds                         |
+
+A selector is a Playwright selector, such as `#save`, `text=Save` or
+`role=button[name="Save"]`. A step that fails after 10 seconds fails the
+screen, with the step's number.
+
+All screens of one side are opened in one browser context, in the order of
+the pairs. What one screen stores is therefore still there for the next,
+which is how a screen can show a report an earlier screen saved. Start a
+screen with `clearStorage` when it must not see that. Two states of one
+page need a `name` each.
+
+### What the Script Cannot Reach
+
+The script cannot sign in. For a page behind a sign-in, or a state that the
+steps above cannot reach, take the screenshot yourself at the same width
+and give it to the comparison in one of two ways:
 
 - Make the whole side `images`, with `path` to the folder of screenshots.
 - Save the image as `$W/<side>/<name>.png` or `.jpg` and run the capture
@@ -169,12 +222,54 @@ reviewer writes `$W/findings/<group>.json`, keyed by pair id:
 ```
 
 `intended` is optional. It holds differences someone chose, which the
-report shows apart and does not count as differences. Use it only when the
-choice is written down somewhere you can name.
+report shows apart and does not count as differences. Copy the `intended`
+lines of `compare.json` into the brief, numbered. A reviewer who sees one
+of them on a pair writes it once for that pair, as the number and one
+sentence on how it shows there, and does not list each place it shows as a
+difference.
+
+`decide` is optional too. A reviewer puts a question there when a difference
+is not a defect to fix but a choice someone has to make:
+
+```json
+"decide": [
+  {
+    "question": "Does the measure page show the whole work list or the first three rows?",
+    "options": ["The first three rows, as the reference", "The whole list, as built"],
+    "blocks": "The measure page's story."
+  }
+]
+```
+
+`options` and `blocks` may be left out.
 
 Read every findings file before building. Remove a finding that reports a
 difference in data when the two sides hold different data by design, and
 correct a finding that is vague or that judges instead of describes.
+
+Then write the questions for the operator. The reviewers' `decide` entries
+are proposals, and several pairs often raise the same one. Write the final
+list as `$W/decide.json`, most important first, with one entry for each
+real question and the pairs it came from:
+
+```json
+[
+  {
+    "question": "Does the banner with the date picker belong on every page?",
+    "options": [
+      "On every page, as the reference",
+      "Only on the overview, as built"
+    ],
+    "blocks": "Five pages that differ only in this.",
+    "pairs": ["overview", "risks", "work-list"]
+  }
+]
+```
+
+When `decide.json` exists, the report shows it and not the reviewers' own
+entries. Without it, the report shows theirs as they are. Add a question of
+your own when the findings together raise one that no single pair does,
+such as whether the built side may merge as it is.
 
 ## 4. Build the Report
 
@@ -184,7 +279,9 @@ bun "${CLAUDE_PLUGIN_ROOT}/scripts/report.ts" $W
 
 The report is the folder `$W/report/`, with `index.html` and the images
 beside it. Each pair shows the two screens side by side under their labels,
-then what matches, what differs and what differs on purpose. The script
+then what matches, what differs and what differs on purpose. The
+differences `compare.json` lists as chosen come before the pairs, and the
+questions to decide are a section of their own at the end. The script
 prints the totals and names any pair not reviewed yet.
 
 ## 5. Share It
@@ -209,7 +306,7 @@ the machine:
 
 Then tell the operator where the report is, the totals of what matches and
 what differs, which pairs are only a nearest match or have nothing built,
-and which findings start with "Unclear" and need their decision.
+and how many questions wait for their decision at the end of it.
 
 ## For a Repository's Own Tooling
 
@@ -222,5 +319,6 @@ bun "${CLAUDE_PLUGIN_ROOT}/scripts/export.ts" $W
 ```
 
 It writes `$W/screens.json` with every pair's id, its two screens with the
-path of each image, and its findings, or null for a pair not reviewed. Run
+path of each image, and its findings, or null for a pair not reviewed, and
+with the chosen differences and the questions to decide. Run
 it again after `compare.json` or a findings file changes.

@@ -123,6 +123,14 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * An empty object with no inherited names, so a pair id such as
+ * `constructor` is absent until it is set.
+ */
+function dictionary<T>(): Record<string, T> {
+  return Object.create(null) as Record<string, T>;
+}
+
 function isStringArray(value: unknown): value is string[] {
   return (
     Array.isArray(value) && value.every((item) => typeof item === "string")
@@ -397,7 +405,7 @@ export function checkFindings(
   if (!isRecord(parsed)) {
     throw new Error(`${file} is not an object keyed by pair id`);
   }
-  const findings: Record<string, Findings> = {};
+  const findings = dictionary<Findings>();
   for (const [id, entry] of Object.entries(parsed)) {
     const { differs, intended, matches: same } = isRecord(entry) ? entry : {};
     if (
@@ -441,8 +449,8 @@ export function mergeFindings(
   files: { content: unknown; path: string }[],
   ids: string[],
 ): Record<string, Findings> {
-  const findings: Record<string, Findings> = {};
-  const sources: Record<string, string> = {};
+  const findings = dictionary<Findings>();
+  const sources = dictionary<string>();
   const problems: string[] = [];
   for (const { content, path } of files) {
     for (const [id, entry] of Object.entries(checkFindings(path, content))) {

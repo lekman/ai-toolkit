@@ -21,6 +21,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -56,7 +57,7 @@ const workArgument = args.find(
 const onlySide = sideIndex === -1 ? undefined : args[sideIndex + 1];
 if (
   !workArgument ||
-  (onlySide !== undefined && !sides.includes(onlySide as SideName))
+  (sideIndex !== -1 && !sides.includes(onlySide as SideName))
 ) {
   console.error(
     "usage: capture.ts <work-dir> [--side reference|built] [--keep]",
@@ -81,13 +82,27 @@ function earlierCaptures(): Record<string, Record<string, Capture>> {
   }
 }
 
-/** Remove an earlier image of the screen in any format. */
-function clearImages(sideName: SideName, name: string): void {
+/**
+ * Put a finished image in place of the screen's earlier one, in any format.
+ * The earlier image stays until the new one is complete on disk.
+ */
+function replaceImage(
+  sideName: SideName,
+  name: string,
+  finished: string,
+  type: string,
+): void {
   for (;;) {
     const old = imageFile(work.directory, sideName, name);
-    if (old === null) return;
+    if (old === null) break;
     rmSync(old);
   }
+  renameSync(finished, join(work.directory, sideName, `${name}${type}`));
+}
+
+/** Where an image is written before it replaces the earlier one. */
+function unfinished(sideName: SideName, name: string, type: string): string {
+  return join(work.directory, sideName, `.${name}.new${type}`);
 }
 
 function record(sideName: SideName, shot: Shot, capture: Capture): void {
@@ -106,32 +121,28 @@ function takeImages(sideName: SideName, side: Side, shots: Shot[]): void {
       continue;
     }
     const folder = resolve(work.directory, side.path);
-    const from = [
-      shot.target,
-      ...[".png", ".jpg", ".jpeg"].map((type) => `${shot.target}${type}`),
-    ]
-      .map((name) => join(folder, name))
-      .find((path) => existsSync(path) && extname(path) !== "");
-    if (from === undefined) {
-      failures.push(
-        `${sideName}/${shot.name}: no image "${shot.target}" in ${folder}`,
-      );
-      continue;
+    try {
+      const from = [
+        shot.target,
+        ...[".png", ".jpg", ".jpeg"].map((type) => `${shot.target}${type}`),
+      ]
+        .map((name) => join(folder, name))
+        .find((path) => existsSync(path) && extname(path) !== "");
+      if (from === undefined) {
+        throw new Error(`no image "${shot.target}" in ${folder}`);
+      }
+      const type = extname(from).toLowerCase();
+      const copy = unfinished(sideName, shot.name, type);
+      copyFileSync(from, copy);
+      replaceImage(sideName, shot.name, copy, type);
+      record(sideName, shot, {
+        at: new Date().toISOString(),
+        from,
+        target: shot.target,
+      });
+    } catch (error) {
+      failures.push(`${sideName}/${shot.name}: ${(error as Error).message}`);
     }
-    clearImages(sideName, shot.name);
-    copyFileSync(
-      from,
-      join(
-        work.directory,
-        sideName,
-        `${shot.name}${extname(from).toLowerCase()}`,
-      ),
-    );
-    record(sideName, shot, {
-      at: new Date().toISOString(),
-      from,
-      target: shot.target,
-    });
   }
 }
 
@@ -219,12 +230,15 @@ async function shoot(
             content: `${side.hide.join(",")}{visibility:hidden !important}`,
           });
         }
-        await growToContent(page, width, 900);
-        clearImages(sideName, shot.name);
-        await page.screenshot({
-          fullPage: true,
-          path: join(current.directory, sideName, `${shot.name}.png`),
-        });
+        const grown = await growToContent(page, width, 900);
+        if (grown.hidden > 0) {
+          throw new Error(
+            `the page scrolls inside an element with ${grown.hidden} px more than the script will show. Capture it by hand`,
+          );
+        }
+        const image = unfinished(sideName, shot.name, ".png");
+        await page.screenshot({ fullPage: true, path: image });
+        replaceImage(sideName, shot.name, image, ".png");
         const height = await page.evaluate(
           () => document.documentElement.scrollHeight,
         );

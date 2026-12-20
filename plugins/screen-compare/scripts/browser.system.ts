@@ -80,13 +80,14 @@ export async function showImage(
  * @param page - The page, already loaded.
  * @param width - The viewport width, which stays the same.
  * @param height - The viewport height to start from.
- * @returns The viewport height the page ended with.
+ * @returns The viewport height the page ended with, and how many pixels are
+ *   still hidden because the page is taller than the script will grow.
  */
 export async function growToContent(
   page: Page,
   width: number,
   height: number,
-): Promise<number> {
+): Promise<{ height: number; hidden: number }> {
   const hidden = () =>
     page.evaluate(() => {
       let most = 0;
@@ -102,11 +103,9 @@ export async function growToContent(
     });
   let current = height;
   let left = await hidden();
-  for (
-    let round = 0;
-    round < 6 && left > 0 && current + left <= 30_000;
-    round++
-  ) {
+  for (let round = 0; round < 6 && left > 0; round++) {
+    // A page taller than this is reported and not captured cropped.
+    if (current + left > 30_000) return { height: current, hidden: left };
     const before = current;
     current += left;
     await page.setViewportSize({ height: current, width });
@@ -121,5 +120,5 @@ export async function growToContent(
     }
     left = now;
   }
-  return current;
+  return { height: current, hidden: 0 };
 }

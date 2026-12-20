@@ -204,6 +204,21 @@ describe("findings", () => {
     expect(() => checkFindings("f.json", [])).toThrow("not an object");
   });
 
+  test("a pair whose id is a name every object has is still unreviewed", () => {
+    const entry = { differs: [], matches: [] };
+    const read = (merged: object) =>
+      (merged as Record<string, unknown>)["constructor"];
+    expect(read(mergeFindings([], ["constructor"]))).toBeUndefined();
+    expect(
+      read(
+        mergeFindings(
+          [{ content: { constructor: entry }, path: "a.json" }],
+          ["constructor"],
+        ),
+      ),
+    ).toEqual({ ...entry, intended: [] });
+  });
+
   test("a pair in two files and a key that is no pair are refused", () => {
     const entry = { differs: [], matches: [] };
     expect(() =>

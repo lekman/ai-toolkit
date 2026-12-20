@@ -19,6 +19,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -70,44 +71,51 @@ if (missing.length > 0) {
 }
 
 const folder = join(work.directory, "report");
+// A folder report is built beside the old one and swapped in at the end, so
+// a run that fails leaves the earlier report whole.
+const building = join(work.directory, "report.new");
 const sides: readonly SideName[] = ["reference", "built"];
 const sources = new Map<string, string>();
+rmSync(building, { force: true, recursive: true });
 if (!single) {
-  for (const side of sides) {
-    rmSync(join(folder, side), { force: true, recursive: true });
-    mkdirSync(join(folder, side), { recursive: true });
-  }
+  for (const side of sides)
+    mkdirSync(join(building, side), { recursive: true });
 }
 mkdirSync(folder, { recursive: true });
 
 const browser = await chromium.launch();
-const page = await browser.newPage({
-  viewport: { height: 600, width: imageWidth },
-});
-for (const side of sides) {
-  for (const shot of shotsOf(work.config, side)) {
-    const image = imageFile(work.directory, side, shot.name) as string;
-    await showImage(page, image, imageWidth);
-    const jpeg = await page.screenshot({
-      fullPage: true,
-      quality: 80,
-      type: "jpeg",
-    });
-    if (single) {
-      sources.set(
-        `${side}/${shot.name}`,
-        `data:image/jpeg;base64,${jpeg.toString("base64")}`,
-      );
-    } else {
-      writeFileSync(join(folder, side, `${shot.name}.jpg`), jpeg);
-      sources.set(
-        `${side}/${shot.name}`,
-        `${side}/${encodeURIComponent(shot.name)}.jpg`,
-      );
+try {
+  const page = await browser.newPage({
+    viewport: { height: 600, width: imageWidth },
+  });
+  for (const side of sides) {
+    for (const shot of shotsOf(work.config, side)) {
+      const image = imageFile(work.directory, side, shot.name) as string;
+      const { height, width } = await showImage(page, image, imageWidth);
+      // The clip keeps a short image from taking the rest of the window.
+      const jpeg = await page.screenshot({
+        clip: { height, width, x: 0, y: 0 },
+        fullPage: true,
+        quality: 80,
+        type: "jpeg",
+      });
+      if (single) {
+        sources.set(
+          `${side}/${shot.name}`,
+          `data:image/jpeg;base64,${jpeg.toString("base64")}`,
+        );
+      } else {
+        writeFileSync(join(building, side, `${shot.name}.jpg`), jpeg);
+        sources.set(
+          `${side}/${shot.name}`,
+          `${side}/${encodeURIComponent(shot.name)}.jpg`,
+        );
+      }
     }
   }
+} finally {
+  await browser.close();
 }
-await browser.close();
 
 /** The earliest capture time on record, for the line under the heading. */
 function capturedLine(): string {
@@ -128,15 +136,22 @@ function capturedLine(): string {
     : `Captured from ${first.slice(0, 16).replace("T", " ")} UTC. ${width}`;
 }
 
+const html = renderReport(work, {
+  captured: capturedLine(),
+  image: (side, name) => sources.get(`${side}/${name}`) ?? null,
+  link: !single,
+});
 const out = join(folder, single ? "single.html" : "index.html");
-writeFileSync(
-  out,
-  renderReport(work, {
-    captured: capturedLine(),
-    image: (side, name) => sources.get(`${side}/${name}`) ?? null,
-    link: !single,
-  }),
-);
+if (single) {
+  writeFileSync(out, html);
+} else {
+  writeFileSync(join(building, "index.html"), html);
+  for (const entry of [...sides, "index.html"]) {
+    rmSync(join(folder, entry), { force: true, recursive: true });
+    renameSync(join(building, entry), join(folder, entry));
+  }
+  rmSync(building, { force: true, recursive: true });
+}
 
 console.log(single ? out : folder);
 const line = totalsLine(work);

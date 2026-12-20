@@ -67,14 +67,19 @@ const keep = args.includes("--keep");
 const work = readWork(workArgument);
 const failures: string[] = [];
 const capturesPath = join(work.directory, "captures.json");
-const captures: Record<string, Record<string, Capture>> = existsSync(
-  capturesPath,
-)
-  ? (JSON.parse(readFileSync(capturesPath, "utf8")) as Record<
+const captures = earlierCaptures();
+
+/** What an earlier run recorded, or nothing when this is the first run. */
+function earlierCaptures(): Record<string, Record<string, Capture>> {
+  try {
+    return JSON.parse(readFileSync(capturesPath, "utf8")) as Record<
       string,
       Record<string, Capture>
-    >)
-  : {};
+    >;
+  } catch {
+    return {};
+  }
+}
 
 /** Remove an earlier image of the screen in any format. */
 function clearImages(sideName: SideName, name: string): void {

@@ -26,6 +26,7 @@ path, or a spec.
 /plugin install source-audit@ai-toolkit
 /plugin install diagrams@ai-toolkit
 /plugin install catalog@ai-toolkit
+/plugin install screen-compare@ai-toolkit
 ```
 
 Then invoke a skill, for example `/git:commit`.
@@ -171,6 +172,13 @@ Then invoke a skill, for example `/git:commit`.
   default. The skill asks you only for what the code cannot show, such as an
   owner, and marks those answers so the next run keeps them. The same script
   checks in CI that the file passes its schema and still matches the code. See [catalog/README.md](catalog/README.md).
+- **screen-compare**, [compare](screen-compare/skills/compare/SKILL.md): put
+  a reference next to what was built, screen by screen. Either side is a zip
+  or folder of static HTML, a list of URLs, Storybook story ids or images you
+  already have. One file names the pairs, every screen is captured at the
+  same width, reviewers list what matches and what differs under each pair,
+  and the result is an HTML report to share on the tailnet or as one file.
+  See [screen-compare/README.md](screen-compare/README.md).
 - **tone**, [write](tone/skills/write/SKILL.md): the house documentation
   tone for markdown, Word, PDF, and HTML deliverables: plain language, banned
   filler and empty modifiers, UK English, title case headings, and export-safe

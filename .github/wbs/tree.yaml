@@ -734,3 +734,83 @@ nodes:
     depends_on: []
     pipeline: pull-request
     size: S
+
+  # Epic 6: design review
+  - id: E-6
+    issue: 386
+    type: epic
+    title: A reviewer reads the reference and the built screen on one page
+    outcome: A person who reviews an interface against its reference reads one report with both sides of every screen, and does not open each screen twice.
+    parent: null
+    covers: [SRC-28]
+    non_goals:
+      - Comparing pixels
+      - Signing in to an application, or clicking through one
+      - Deciding where a client's screenshots may be shared
+    value_measure:
+      measure: Repositories that run their design comparison with the plugin and keep no capture or report scripts of their own
+      today: "0"
+      target: "1"
+      read_on: "31 January 2027"
+    adoption_measure:
+      measure: Comparisons run with the plugin
+      target: "2"
+      read_on: "31 January 2027"
+
+  - id: F-18
+    issue: 387
+    type: feature
+    title: Both sides of a comparison are captured from one pairs file
+    outcome: Every screen the pairs file names has a full-page image at the set width, whatever kind its side is.
+    parent: E-6
+    covers: [SRC-28]
+    non_goals:
+      - Starting the application or the Storybook that is captured
+    depends_on: []
+  - id: S-42
+    issue: 389
+    type: story
+    title: Static pages, URLs and stories are captured at one width
+    outcome: A side that is a zip or folder of static HTML, a list of URLs or Storybook story ids gets one full-page image per screen at the set width, and a story id the Storybook lacks is refused by name.
+    parent: F-18
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: S-43
+    issue: 390
+    type: story
+    title: A screen captured by hand joins the comparison as an image
+    outcome: A screen behind a sign-in or reached by clicking is given as an image, for a whole side or for one screen, and a new capture run leaves it in place.
+    parent: F-18
+    depends_on: []
+    pipeline: pull-request
+    size: S
+
+  - id: F-19
+    issue: 388
+    type: feature
+    title: A report with each pair side by side
+    outcome: A reviewer opens one HTML report and reads, under the two images of each pair, what matches and what differs.
+    parent: E-6
+    covers: [SRC-28]
+    non_goals:
+      - A dated report committed to a repository, and before and after rounds, which stay with the repository that needs them
+    depends_on: [F-18]
+  - id: S-44
+    issue: 391
+    type: story
+    title: Reviewers read tiles and write findings per pair
+    outcome: Each image is cut into tiles a model can read, one brief tells a reviewer what counts as a difference, and a findings file with an unknown pair or a missing list is refused by name.
+    parent: F-19
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-45
+    issue: 392
+    type: story
+    title: The report is a folder to share or one file
+    outcome: The report shows the two images of each pair side by side with what matches, what differs and what differs on purpose, as a folder with its images or as one HTML file with the images inside it.
+    parent: F-19
+    depends_on: [S-44]
+    pipeline: pull-request
+    size: S

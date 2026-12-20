@@ -160,6 +160,19 @@
       "description": "Keep a catalog file in each repository, written from its code: the system, its components, the APIs they provide and the resources their infrastructure code declares; asks the operator only for what code cannot show, keeps those answers on every rerun, and checks the file against its schema and the code in CI",
       "category": "development",
       "tags": ["catalog", "architecture", "inventory", "schema", "ci"]
+    },
+    {
+      "name": "screen-compare",
+      "source": "./plugins/screen-compare",
+      "description": "Put a reference next to what was built, screen by screen: either side is a zip or folder of static HTML, a list of URLs, Storybook story ids or existing images, the pairs come from one file, and the result is an HTML report with the screenshots side by side and what matches and what differs under each pair",
+      "category": "development",
+      "tags": [
+        "design-review",
+        "screenshots",
+        "storybook",
+        "comparison",
+        "report"
+      ]
     }
   ]
 }

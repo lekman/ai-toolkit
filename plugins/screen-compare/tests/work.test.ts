@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   checkConfig,
   checkFindings,
+  exported,
   imageFile,
   mergeFindings,
   missingImages,
@@ -248,5 +249,31 @@ describe("a work directory", () => {
     expect(totals(work)).toEqual({ differs: 2, intended: 1, matches: 1 });
     expect(unreviewed(work)).toEqual([]);
     expect(unreviewed({ ...work, findings: {} })).toEqual(["overview"]);
+  });
+
+  test("exports every pair with its image paths and findings", () => {
+    const out = exported(
+      work,
+      (path) => path === "/work/reference/overview.png",
+    );
+    expect(out.labels).toEqual({ built: "Built", reference: "Reference" });
+    expect(out.pairs[0]).toEqual({
+      built: {
+        image: null,
+        name: "pages-overview--default",
+        target: "pages-overview--default",
+      },
+      findings: { differs: ["a", "b"], intended: ["c"], matches: ["d"] },
+      id: "overview",
+      match: "same",
+      note: "",
+      reference: {
+        image: "/work/reference/overview.png",
+        name: "overview",
+        target: "overview.html",
+      },
+      title: "Overview",
+    });
+    expect(out.pairs[1]).toMatchObject({ built: null, findings: null });
   });
 });

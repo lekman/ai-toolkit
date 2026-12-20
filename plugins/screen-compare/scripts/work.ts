@@ -579,3 +579,62 @@ export function totals(work: Work): {
   }
   return sum;
 }
+
+/** One side of a pair in the exported file. */
+export interface ExportedShot extends Shot {
+  /** The image's path, or null when the screen has no image yet. */
+  image: null | string;
+}
+
+/** What export.ts writes, for a repository's own tooling to read. */
+export interface Exported {
+  heading: string;
+  labels: Record<SideName, string>;
+  pairs: {
+    built: ExportedShot | null;
+    /** Null when the pair has not been reviewed. */
+    findings: Findings | null;
+    id: string;
+    match: Match;
+    note: string;
+    reference: ExportedShot;
+    title: string;
+  }[];
+  summary: string;
+  width: number;
+}
+
+/**
+ * The comparison as one object, with every default filled in, each image's
+ * path and each pair's findings, so other tooling does not repeat the rules
+ * of compare.json.
+ * @param work - The work directory.
+ * @param exists - Replaces the file system in tests.
+ * @returns The comparison, ready to write as JSON.
+ */
+export function exported(
+  work: Work,
+  exists: (path: string) => boolean = existsSync,
+): Exported {
+  const shot = (side: SideName, value: Shot): ExportedShot => ({
+    image: imageFile(work.directory, side, value.name, exists),
+    name: value.name,
+    target: value.target,
+  });
+  const { built, heading, pairs, reference, summary, width } = work.config;
+  return {
+    heading,
+    labels: { built: built.label, reference: reference.label },
+    pairs: pairs.map((pair) => ({
+      built: pair.built === null ? null : shot("built", pair.built),
+      findings: work.findings[pair.id] ?? null,
+      id: pair.id,
+      match: pair.match,
+      note: pair.note,
+      reference: shot("reference", pair.reference),
+      title: pair.title,
+    })),
+    summary,
+    width,
+  };
+}

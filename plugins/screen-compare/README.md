@@ -47,6 +47,9 @@ the reference screen.
    artifact, when the operator asks for one and both sides may be
    published there.
 
+`scripts/export.ts` writes the whole comparison as one JSON file,
+`screens.json`, for a repository that keeps a report format of its own.
+
 ## What It Does Not Do
 
 - It does not sign in, click or type. Capture such a screen yourself and

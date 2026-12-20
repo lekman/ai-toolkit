@@ -210,3 +210,17 @@ the machine:
 Then tell the operator where the report is, the totals of what matches and
 what differs, which pairs are only a nearest match or have nothing built,
 and which findings start with "Unclear" and need their decision.
+
+## For a Repository's Own Tooling
+
+A repository that keeps its own report, for example a dated Markdown file
+it commits, reads the comparison from one file and not from
+`compare.json`:
+
+```bash
+bun "${CLAUDE_PLUGIN_ROOT}/scripts/export.ts" $W
+```
+
+It writes `$W/screens.json` with every pair's id, its two screens with the
+path of each image, and its findings, or null for a pair not reviewed. Run
+it again after `compare.json` or a findings file changes.

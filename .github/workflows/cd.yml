@@ -54,7 +54,7 @@ jobs:
             echo "::warning::vars.APP_ID / secrets.APP_PRIVATE_KEY not set — falling back to GITHUB_TOKEN, which needs 'Allow GitHub Actions to create and approve pull requests' enabled on this repository. Add the App secrets and the setting can be turned back off."
           fi
 
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         with:
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}

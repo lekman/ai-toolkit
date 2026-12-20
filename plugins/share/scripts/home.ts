@@ -243,6 +243,8 @@ export function routesFrom(status: {
 /** A port served over plain HTTP, with the path and local address of each handler. */
 export interface PlainSite {
   handlers: Array<{ path: string; proxy: string }>;
+  /** Paths that are more than a plain proxy, such as a file or a text, which cannot be set again from here. */
+  other: string[];
   port: number;
 }
 
@@ -254,24 +256,30 @@ export interface PlainSite {
 export function plainSites(
   status: Parameters<typeof routesFrom>[0],
 ): PlainSite[] {
-  const byPort = new Map<number, Map<string, string>>();
+  const byPort = new Map<number, Map<string, null | string>>();
   for (const [hostPort, cfg] of Object.entries(status.Web ?? {})) {
     const port = Number(hostPort.split(":").pop());
     if (!Number.isInteger(port) || status.TCP?.[String(port)]?.HTTPS) continue;
-    const handlers = byPort.get(port) ?? new Map<string, string>();
+    const handlers = byPort.get(port) ?? new Map<string, null | string>();
     for (const [path, h] of Object.entries(cfg.Handlers ?? {}))
-      if (h.Proxy) handlers.set(path, h.Proxy);
+      handlers.set(
+        path,
+        h.Proxy && Object.keys(h).length === 1 ? h.Proxy : null,
+      );
     byPort.set(port, handlers);
   }
   return [...byPort.entries()]
-    .filter(([, handlers]) => handlers.size > 0)
     .sort(([a], [b]) => a - b)
-    .map(([port, handlers]) => ({
-      handlers: [...handlers.entries()]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([path, proxy]) => ({ path, proxy })),
-      port,
-    }));
+    .map(([port, found]) => {
+      const all = [...found.entries()].sort(([a], [b]) => a.localeCompare(b));
+      return {
+        handlers: all.flatMap(([path, proxy]) =>
+          proxy === null ? [] : [{ path, proxy }],
+        ),
+        other: all.flatMap(([path, proxy]) => (proxy === null ? [path] : [])),
+        port,
+      };
+    });
 }
 
 const kindOf = (title: null | string) =>

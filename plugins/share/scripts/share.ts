@@ -473,39 +473,39 @@ export function handle(
 
 const TAILSCALE_APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 
-/** Runs tailscale and reports whether it worked, for a step that may have nothing to do. */
-function tailscaleQuiet(args: string[]): boolean {
+/**
+ * Runs tailscale and returns whether it worked, with what it printed. It is
+ * stopped after 30 seconds, because `serve --https` waits for a person when
+ * HTTPS is not turned on for the tailnet.
+ */
+function tryTailscale(args: string[]): { ok: boolean; text: string } {
   const bin =
     existsSync(TAILSCALE_APP) && !onPath("tailscale")
       ? TAILSCALE_APP
       : "tailscale";
   try {
-    execFileSync(bin, args, { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function tailscale(args: string[]): string {
-  const bin =
-    existsSync(TAILSCALE_APP) && !onPath("tailscale")
-      ? TAILSCALE_APP
-      : "tailscale";
-  try {
-    return execFileSync(bin, args, {
+    const text = execFileSync(bin, args, {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
+      timeout: Number(process.env.SHARE_TAILSCALE_TIMEOUT_MS ?? 30_000),
     });
+    return { ok: true, text };
   } catch (e) {
-    const err = e as { stderr?: string };
-    const text = (err.stderr ?? String(e))
+    const err = e as { stderr?: string; stdout?: string };
+    const text = [err.stderr, err.stdout]
+      .filter(Boolean)
+      .join("\n")
       .split("\n")
       .filter((l) => !l.startsWith("Warning: client version"))
       .join("\n")
       .trim();
-    return fail(1, `tailscale ${args.join(" ")} failed: ${text}`);
+    return { ok: false, text: text || (e as Error).message };
   }
+}
+
+function tailscale(args: string[]): string {
+  const { ok, text } = tryTailscale(args);
+  return ok ? text : fail(1, `tailscale ${args.join(" ")} failed: ${text}`);
 }
 
 function onPath(cmd: string): boolean {
@@ -577,29 +577,81 @@ type ServeStatus = Parameters<typeof plainSites>[0];
 const serveStatus = (): ServeStatus =>
   JSON.parse(tailscale(["serve", "status", "--json"]) || "{}") as ServeStatus;
 
-/** Serves every path of a site on its port. Stops at the first that fails. */
-const serveSite = (scheme: "http" | "https", site: PlainSite): boolean =>
-  site.handlers.every(({ path, proxy }) =>
-    tailscaleQuiet([
+/** Takes a port off the tailnet, whichever scheme it has. */
+const takeOff = (p: number): boolean =>
+  [`--https=${p}`, `--http=${p}`]
+    .map((scheme) => tryTailscale(["serve", scheme, "off"]).ok)
+    .some(Boolean);
+
+/**
+ * Serves every path of a site on its port, then reads the settings back,
+ * because tailscale can exit with 0 and set nothing. Returns what went
+ * wrong, or null.
+ */
+function serveSite(scheme: "http" | "https", site: PlainSite): null | string {
+  for (const { path, proxy } of site.handlers) {
+    const set = tryTailscale([
       "serve",
       "--bg",
       `--${scheme}=${site.port}`,
       ...(path === "/" ? [] : [`--set-path=${path}`]),
       proxy,
-    ]),
+    ]);
+    if (!set.ok) return set.text;
+  }
+  const read = tryTailscale(["serve", "status", "--json"]);
+  if (!read.ok) return read.text;
+  const status = JSON.parse(read.text || "{}") as ServeStatus;
+  const isHttps = !!status.TCP?.[String(site.port)]?.HTTPS;
+  const served = Object.entries(status.Web ?? {})
+    .filter(([hostPort]) => hostPort.endsWith(`:${site.port}`))
+    .map(([, cfg]) => cfg.Handlers ?? {});
+  const complete =
+    isHttps === (scheme === "https") &&
+    site.handlers.every(({ path, proxy }) =>
+      served.some((handlers) => handlers[path]?.Proxy === proxy),
+    );
+  return complete ? null : `tailscale did not set port ${site.port}.`;
+}
+
+/** True when the tailnet gives this machine HTTPS certificates. */
+function hasCertificates(): boolean {
+  const { ok, text } = tryTailscale(["status", "--self", "--json"]);
+  return (
+    ok &&
+    ((JSON.parse(text) as { CertDomains?: null | string[] }).CertDomains ?? [])
+      .length > 0
   );
+}
 
 /**
  * Serves a plain HTTP site over HTTPS on the same port, with the same paths.
- * A port has one scheme, so HTTP goes off first, and comes back when HTTPS
- * cannot be set.
+ * A port has one scheme, so HTTP goes off first. Everything that can be
+ * checked is checked before that, and HTTP comes back when HTTPS cannot be
+ * set. Returns why the site did not move, or null.
  */
-function moveToHttps(site: PlainSite): boolean {
-  if (!tailscaleQuiet(["serve", `--http=${site.port}`, "off"])) return false;
-  if (serveSite("https", site)) return true;
-  tailscaleQuiet(["serve", `--https=${site.port}`, "off"]);
-  serveSite("http", site);
-  return false;
+function moveToHttps(site: PlainSite): null | string {
+  const { port: p } = site;
+  if (site.other.length)
+    return `Port ${p} is still on plain HTTP: ${site.other.join(", ")} is not a plain proxy, so it must be moved by hand.`;
+  if (!hasCertificates())
+    return `Port ${p} is still on plain HTTP: the tailnet gives this machine no HTTPS certificate. Turn on HTTPS Certificates in the Tailscale admin console, under DNS.`;
+  const off = tryTailscale(["serve", `--http=${p}`, "off"]);
+  if (!off.ok) return `Port ${p} is still on plain HTTP: ${off.text}`;
+  const problem = serveSite("https", site);
+  if (!problem) return null;
+  tryTailscale(["serve", `--https=${p}`, "off"]);
+  const lost = serveSite("http", site);
+  if (!lost) return `Port ${p} is back on plain HTTP: ${problem}`;
+  return (
+    `Port ${p} is OFF the tailnet. HTTPS failed (${problem}) and so did putting HTTP back (${lost}). Put it back with:\n` +
+    site.handlers
+      .map(
+        ({ path, proxy }) =>
+          `  tailscale serve --bg --http=${p}${path === "/" ? "" : ` --set-path=${path}`} ${proxy}`,
+      )
+      .join("\n")
+  );
 }
 
 /**
@@ -636,12 +688,10 @@ export async function expose(
   const scheme = label.plain ? "http" : "https";
   const before = plainSites(serveStatus()).find((site) => site.port === p);
   if (label.plain) {
-    if (!before) tailscaleQuiet(["serve", `--https=${p}`, "off"]);
-  } else if (before && !moveToHttps(before)) {
-    fail(
-      1,
-      `Port ${p} is still served over HTTP, because tailscale could not serve it over HTTPS. Check that HTTPS certificates are on for the tailnet, or use --http.`,
-    );
+    if (!before) tryTailscale(["serve", `--https=${p}`, "off"]);
+  } else if (before) {
+    const problem = moveToHttps(before);
+    if (problem) fail(1, problem);
   }
   tailscale(["serve", "--bg", `--${scheme}=${p}`, `http://127.0.0.1:${p}`]);
   const url = `${scheme}://${dnsName()}:${p}/`;
@@ -674,16 +724,17 @@ export async function expose(
   return url;
 }
 
-/** Moves every site on the tailnet from plain HTTP to HTTPS, and says which could not move. */
-async function secure(): Promise<{ failed: number[]; moved: string[] }> {
-  const failed: number[] = [];
+/** Moves every site on the tailnet from plain HTTP to HTTPS, and says why any did not move. */
+async function secure(): Promise<{ moved: string[]; problems: string[] }> {
   const moved: string[] = [];
+  const problems: string[] = [];
   for (const site of plainSites(serveStatus())) {
-    if (moveToHttps(site)) moved.push(`https://${dnsName()}:${site.port}/`);
-    else failed.push(site.port);
+    const problem = moveToHttps(site);
+    if (problem) problems.push(problem);
+    else moved.push(`https://${dnsName()}:${site.port}/`);
   }
   await refresh().catch(() => undefined);
-  return { failed, moved };
+  return { moved, problems };
 }
 
 /** The address a person opens for a path on the site: the public address when set, else the tailnet's. */
@@ -899,8 +950,8 @@ async function main(argv: string[]) {
     case "up":
       return console.log(await up());
     case "down": {
-      tailscaleQuiet(["serve", `--https=${port()}`, "off"]);
-      tailscaleQuiet(["serve", `--http=${port()}`, "off"]);
+      takeOff(port());
+      const still = !!serveStatus().TCP?.[String(port())];
       const pidFile = join(home(), "site.pid");
       if (existsSync(pidFile)) {
         try {
@@ -910,6 +961,11 @@ async function main(argv: string[]) {
         }
         rmSync(pidFile, { force: true });
       }
+      if (still)
+        return fail(
+          1,
+          `The files site is stopped, but tailscale could not take port ${port()} off the tailnet.`,
+        );
       return console.log(
         "The files site is off the tailnet and stopped. The shares stay on disk until they expire or are removed.",
       );
@@ -1000,17 +1056,14 @@ async function main(argv: string[]) {
         return fail(2, "unexpose needs a port");
       if (p === 443)
         return fail(2, "Port 443 holds the home page, so it stays.");
-      const https = tailscaleQuiet(["serve", `--https=${p}`, "off"]);
-      const http = tailscaleQuiet(["serve", `--http=${p}`, "off"]);
-      if (!https && !http)
+      if (!takeOff(p))
         return fail(1, `tailscale could not take port ${p} off the tailnet.`);
       return console.log(`Port ${p} is off the tailnet.`);
     }
     case "secure": {
-      const { failed, moved } = await secure();
+      const { moved, problems } = await secure();
       for (const url of moved) console.log(url);
-      if (failed.length)
-        return fail(1, `Still on plain HTTP: ${failed.join(", ")}.`);
+      if (problems.length) return fail(1, problems.join("\n"));
       return console.log(
         moved.length
           ? `${moved.length} site(s) moved from HTTP to HTTPS. Listed on ${linkFor(`${HOME_PATH}/`)}`

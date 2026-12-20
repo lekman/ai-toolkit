@@ -431,6 +431,7 @@ test("only ports without HTTPS count as plain sites, with every path they serve"
           Handlers: {
             "/": { Proxy: "http://127.0.0.1:6006" },
             "/docs": { Proxy: "http://127.0.0.1:6007" },
+            "/manual": { Path: "/srv/manual" } as object,
           },
         },
       },
@@ -441,6 +442,7 @@ test("only ports without HTTPS count as plain sites, with every path they serve"
         { path: "/", proxy: "http://127.0.0.1:6006" },
         { path: "/docs", proxy: "http://127.0.0.1:6007" },
       ],
+      other: ["/manual"],
       port: 6006,
     },
   ]);
@@ -458,7 +460,10 @@ const args = process.argv.slice(2);
 const file = process.env.FAKE_STATE;
 const state = JSON.parse(readFileSync(file, "utf8"));
 if (args[0] === "status") {
-  console.log(JSON.stringify({ Self: { DNSName: "host.ts.net." } }));
+  console.log(JSON.stringify({
+    CertDomains: process.env.FAKE_NO_CERTS ? null : ["host.ts.net"],
+    Self: { DNSName: "host.ts.net." },
+  }));
 } else if (args[1] === "status") {
   console.log(JSON.stringify(state));
 } else {
@@ -472,7 +477,13 @@ if (args[0] === "status") {
     delete state.TCP[port];
     delete state.Web[key];
   } else {
-    if (https && process.env.FAKE_NO_HTTPS) process.exit(1);
+    const fault = https ? process.env.FAKE_HTTPS : process.env.FAKE_HTTP;
+    if (fault === "fails") process.exit(1);
+    if (fault === "sets nothing") process.exit(0);
+    if (fault === "waits") {
+      console.error("To enable HTTPS, visit the admin console");
+      await Bun.sleep(60_000);
+    }
     const path = args.find((a) => a.startsWith("--set-path="))?.slice(11) ?? "/";
     state.TCP[port] = https ? { HTTPS: true } : { HTTP: true };
     state.Web[key] ??= { Handlers: {} };
@@ -515,6 +526,7 @@ function fakeTailnet(extra: Record<string, string> = {}) {
   delete env.SHARE_NO_TAILNET;
   return {
     read: () => JSON.parse(readFileSync(state, "utf8")),
+    write: (value: unknown) => writeFileSync(state, JSON.stringify(value)),
     run: (...args: string[]) =>
       Bun.spawnSync([process.execPath, SCRIPT, ...args], { env }),
   };
@@ -546,15 +558,54 @@ test(
   SLOW,
 );
 
-test(
-  "a site that cannot move to HTTPS stays on HTTP",
-  () => {
-    const { read, run } = fakeTailnet({ FAKE_NO_HTTPS: "1" });
+test.each([
+  [{ FAKE_HTTPS: "fails" }, "Port 6006 is back on plain HTTP"],
+  [{ FAKE_HTTPS: "sets nothing" }, "tailscale did not set port 6006"],
+  [
+    { FAKE_HTTPS: "waits", SHARE_TAILSCALE_TIMEOUT_MS: "2000" },
+    "To enable HTTPS, visit the admin console",
+  ],
+  [{ FAKE_NO_CERTS: "1" }, "no HTTPS certificate"],
+] as Array<[Record<string, string>, string]>)(
+  "a site that cannot move stays on HTTP: %o",
+  (faults, message) => {
+    const { read, run } = fakeTailnet(faults);
     const before = read();
     const result = run("secure");
     expect(result.exitCode).toBe(1);
-    expect(result.stderr.toString()).toContain("Still on plain HTTP: 6006.");
+    expect(result.stderr.toString()).toContain(message);
     expect(read()).toEqual(before);
+  },
+  SLOW,
+);
+
+test(
+  "a site that could not be put back is reported as off, with the commands that restore it",
+  () => {
+    const { run } = fakeTailnet({ FAKE_HTTP: "fails", FAKE_HTTPS: "fails" });
+    const result = run("secure");
+    expect(result.exitCode).toBe(1);
+    const said = result.stderr.toString();
+    expect(said).toContain("Port 6006 is OFF the tailnet");
+    expect(said).not.toContain("plain HTTP:");
+    expect(said).toContain(
+      "tailscale serve --bg --http=6006 --set-path=/docs http://127.0.0.1:9",
+    );
+  },
+  SLOW,
+);
+
+test(
+  "a port with a path that is not a proxy is left alone",
+  () => {
+    const { read, run, write } = fakeTailnet();
+    const state = read();
+    state.Web["host.ts.net:6006"].Handlers["/manual"] = { Path: "/srv" };
+    write(state);
+    const result = run("secure");
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr.toString()).toContain("/manual is not a plain proxy");
+    expect(read()).toEqual(state);
   },
   SLOW,
 );

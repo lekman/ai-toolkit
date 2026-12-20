@@ -38,10 +38,12 @@ the reference screen.
    the Storybook's `index.json` before anything is opened.
 2. **Review.** `scripts/tiles.ts` cuts the images into tiles a model can
    read. Subagents get the [reviewer brief](skills/compare/reviewer-brief.md)
-   and write, per pair, what matches, what differs and what differs on
-   purpose.
+   and write, per pair, what matches, what differs, what differs on
+   purpose and what a person has to decide. `compare.json` can list the
+   differences that were chosen, so each is reported once per pair.
 3. **Report.** `scripts/report.ts` writes a folder with `index.html` and the
-   images, or one HTML file with the images inside it.
+   images, or one HTML file with the images inside it. The report ends with
+   the questions to decide, each with its options and what it blocks.
 4. **Share.** The folder goes on the tailnet with the
    [share](../share/README.md) plugin. The single file is for a claude.ai
    artifact, when the operator asks for one and both sides may be
@@ -52,8 +54,9 @@ the reference screen.
 
 ## What It Does Not Do
 
-- It does not sign in, click or type. Capture such a screen yourself and
-  give it to the comparison as an image.
+- It does not sign in. Capture such a screen yourself and give it to the
+  comparison as an image. A state behind a click, a typed value or a stored
+  value is reached with the screen's `steps`.
 - It does not compare pixels. The findings are a reviewer's reading of the
   two screens, which is what a design review needs when the two sides hold
   different data.

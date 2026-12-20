@@ -42,10 +42,27 @@ export interface Side {
   wait: number;
 }
 
+/**
+ * One thing the capture does on a page after it has loaded and before the
+ * screenshot. A selector is a Playwright selector, such as `text=Save`.
+ */
+export type Step =
+  | { clearStorage: true }
+  | { click: string }
+  | { fill: string; value: string }
+  | { goto: string }
+  | { press: string }
+  | { sessionStorage: Record<string, string> }
+  | { storage: Record<string, string> }
+  | { wait: number }
+  | { waitFor: string };
+
 /** One screen of one side. */
 export interface Shot {
   /** The image's file name without its extension. */
   name: string;
+  /** What to do on the page before the screenshot, in order. */
+  steps: Step[];
   /** A page path, a URL, a story id or an image file, by the side's kind. */
   target: string;
 }
@@ -70,14 +87,32 @@ export interface Config {
   built: Side;
   heading: string;
   pairs: Pair[];
+  /**
+   * Differences that someone chose, one line each. Reviewers report each at
+   * most once per pair, under "intended".
+   */
+  intended: string[];
   reference: Side;
   summary: string;
   /** The viewport width of every screenshot, in CSS pixels. */
   width: number;
 }
 
+/** A question the comparison leaves for a person to answer. */
+export interface Decision {
+  /** What waits for the answer, or "" when nothing does. */
+  blocks: string;
+  /** The answers to choose between, or none for an open question. */
+  options: string[];
+  /** The ids of the pairs the question came from. */
+  pairs: string[];
+  question: string;
+}
+
 /** What a reviewer found on one pair. */
 export interface Findings {
+  /** Questions this pair raises for a person to answer. */
+  decide: Decision[];
   /** What the built screen does differently from the reference. */
   differs: string[];
   /** Differences made on purpose, which do not count as differences. */
@@ -89,6 +124,11 @@ export interface Findings {
 /** A work directory read from disk. */
 export interface Work {
   config: Config;
+  /**
+   * The questions from `decide.json`, the final list a person reads. Null
+   * when the file is absent, and the reviewers' own questions stand.
+   */
+  decide: Decision[] | null;
   directory: string;
   findings: Record<string, Findings>;
 }
@@ -213,6 +253,78 @@ function checkSide(
   };
 }
 
+const stepKinds: Record<string, "list" | "number" | "text" | "true"> = {
+  clearStorage: "true",
+  click: "text",
+  fill: "text",
+  goto: "text",
+  press: "text",
+  sessionStorage: "list",
+  storage: "list",
+  wait: "number",
+  waitFor: "text",
+};
+
+function stepValueFits(kind: string, value: unknown): boolean {
+  switch (stepKinds[kind]) {
+    case "list":
+      return (
+        isRecord(value) &&
+        Object.values(value).every((item) => typeof item === "string")
+      );
+    case "number":
+      return typeof value === "number" && value >= 0 && value <= 60_000;
+    case "text":
+      return typeof value === "string" && value !== "";
+    case "true":
+      return value === true;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Check the steps of a screen. Each step is an object with one action, and
+ * `fill` also carries the `value` to type.
+ * @param where - The pair and side, for the error text.
+ * @param value - The parsed `steps`, or undefined when the screen has none.
+ * @param problems - The list each problem is added to.
+ * @returns The steps, or none when any of them is wrong.
+ */
+function checkSteps(where: string, value: unknown, problems: string[]): Step[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    problems.push(`${where} has "steps" that are not a list`);
+    return [];
+  }
+  const before = problems.length;
+  value.forEach((step: unknown, i) => {
+    const at = `${where}, step ${i + 1}`;
+    const keys = isRecord(step)
+      ? Object.keys(step).filter((key) => key !== "value")
+      : [];
+    const [kind] = keys;
+    if (!isRecord(step) || keys.length !== 1 || kind === undefined) {
+      problems.push(
+        `${at} must be an object with one of ${Object.keys(stepKinds).join(", ")}`,
+      );
+    } else if (!stepValueFits(kind, step[kind])) {
+      problems.push(
+        stepKinds[kind] === undefined
+          ? `${at} has "${kind}", not one of ${Object.keys(stepKinds).join(", ")}`
+          : `${at} has a "${kind}" of the wrong shape`,
+      );
+    } else if ((kind === "fill") !== (typeof step.value === "string")) {
+      problems.push(
+        kind === "fill"
+          ? `${at} fills "${String(step.fill)}" but has no "value" text`
+          : `${at} has a "value", which only "fill" takes`,
+      );
+    }
+  });
+  return problems.length > before ? [] : (value as Step[]);
+}
+
 function checkShot(
   where: string,
   field: SideName,
@@ -220,7 +332,9 @@ function checkShot(
   problems: string[],
 ): null | Shot {
   if (typeof value === "string") {
-    return value === "" ? null : { name: nameOf(value), target: value };
+    return value === ""
+      ? null
+      : { name: nameOf(value), steps: [], target: value };
   }
   if (
     isRecord(value) &&
@@ -229,8 +343,10 @@ function checkShot(
     (value.name === undefined ||
       (typeof value.name === "string" && /^[\p{L}\p{N}_-]+$/u.test(value.name)))
   ) {
+    const steps = checkSteps(`${where}, "${field}"`, value.steps, problems);
     return {
       name: (value.name as string | undefined) ?? nameOf(value.target),
+      steps,
       target: value.target,
     };
   }
@@ -299,10 +415,20 @@ function checkPair(
  */
 function checkClashes(pairs: Pair[], problems: string[]): void {
   const ids = new Set<string>();
+  // A screen is its target and its steps, so one page in two states needs
+  // two names.
   const names: Record<SideName, Map<string, string>> = {
     built: new Map(),
     reference: new Map(),
   };
+  // The keys of a step are sorted, because their order means nothing.
+  const screen = (shot: Shot) =>
+    JSON.stringify([
+      shot.target,
+      shot.steps.map((step) =>
+        Object.entries(step).sort(([a], [b]) => a.localeCompare(b)),
+      ),
+    ]);
   pairs.forEach((pair, i) => {
     const where = `pair ${i + 1}`;
     if (ids.has(pair.id)) {
@@ -315,12 +441,15 @@ function checkClashes(pairs: Pair[], problems: string[]): void {
       const shot = pair[side];
       if (shot === null) continue;
       const taken = names[side].get(shot.name);
-      if (taken !== undefined && taken !== shot.target) {
+      if (taken !== undefined && taken !== screen(shot)) {
+        const [target] = JSON.parse(taken) as [string];
         problems.push(
-          `${where} gives the ${side} image "${shot.name}" to "${shot.target}", but "${taken}" has that name. Set a "name" on one of them`,
+          target === shot.target
+            ? `${where} gives the ${side} image "${shot.name}" to "${shot.target}" with other steps than an earlier pair. Set a "name" on one of them`
+            : `${where} gives the ${side} image "${shot.name}" to "${shot.target}", but "${target}" has that name. Set a "name" on one of them`,
         );
       }
-      names[side].set(shot.name, shot.target);
+      names[side].set(shot.name, screen(shot));
     }
   });
 }
@@ -335,7 +464,12 @@ function checkClashes(pairs: Pair[], problems: string[]): void {
 export function checkConfig(path: string, parsed: unknown): Config {
   if (!isRecord(parsed)) throw new Error(`${path} must be an object`);
   const problems: string[] = [];
-  const { heading, summary, width } = parsed;
+  const { heading, intended, summary, width } = parsed;
+  if (intended !== undefined && !isStringArray(intended)) {
+    problems.push(
+      `"intended" must be a list of text, one line for each choice`,
+    );
+  }
   if (typeof heading !== "string" || heading === "") {
     problems.push(`"heading" is missing`);
   }
@@ -362,6 +496,16 @@ export function checkConfig(path: string, parsed: unknown): Config {
       if (pair) pairs.push(pair);
     });
     checkClashes(pairs, problems);
+    for (const [name, side] of Object.entries({ built, reference })) {
+      const scripted = pairs.some(
+        (pair) => (pair[name as SideName]?.steps.length ?? 0) > 0,
+      );
+      if (side?.kind === "images" && scripted) {
+        problems.push(
+          `"${name}" is images, which are not opened in a browser, so its screens cannot have "steps"`,
+        );
+      }
+    }
   }
   if (problems.length > 0 || !reference || !built) {
     throw new Error(
@@ -374,6 +518,7 @@ export function checkConfig(path: string, parsed: unknown): Config {
   return {
     built,
     heading: heading as string,
+    intended: (intended as string[] | undefined) ?? [],
     pairs,
     reference,
     summary: (summary as string | undefined) ?? "",
@@ -392,11 +537,56 @@ function readJson(path: string): unknown {
 }
 
 /**
+ * Check a list of questions for a person, from a findings entry or from
+ * decide.json.
+ * @param where - The file, and the pair when there is one, for the error text.
+ * @param value - The parsed list, or undefined when there is none.
+ * @param pairs - The pairs a question belongs to when it names none.
+ * @returns The questions with every field filled in.
+ * @throws {Error} Naming the first question that is malformed.
+ */
+export function checkDecisions(
+  where: string,
+  value: unknown,
+  pairs: string[] = [],
+): Decision[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new Error(`${where}: "decide" must be a list of questions`);
+  }
+  return value.map((entry: unknown, i) => {
+    const {
+      blocks,
+      options,
+      pairs: own,
+      question,
+    } = isRecord(entry) ? entry : {};
+    if (
+      typeof question !== "string" ||
+      question === "" ||
+      (options !== undefined && !isStringArray(options)) ||
+      (blocks !== undefined && typeof blocks !== "string") ||
+      (own !== undefined && !isStringArray(own))
+    ) {
+      throw new Error(
+        `${where}, question ${i + 1}: needs "question" as text, and "options" as a list of text, "blocks" as text and "pairs" as a list of ids when they are there`,
+      );
+    }
+    return {
+      blocks: blocks ?? "",
+      options: options ?? [],
+      pairs: own ?? pairs,
+      question,
+    };
+  });
+}
+
+/**
  * Check one findings file.
  * @param file - The file's path, for the error text.
  * @param parsed - The parsed JSON.
  * @returns The findings by pair id.
- * @throws {Error} When an entry lacks either list.
+ * @throws {Error} When an entry lacks either list, or a question is malformed.
  */
 export function checkFindings(
   file: string,
@@ -417,7 +607,16 @@ export function checkFindings(
         `${file}, pair "${id}": "matches" and "differs" must both be lists of text, and "intended" too when it is there`,
       );
     }
-    findings[id] = { differs, intended: intended ?? [], matches: same };
+    findings[id] = {
+      decide: checkDecisions(
+        `${file}, pair "${id}"`,
+        isRecord(entry) ? entry.decide : undefined,
+        [id],
+      ),
+      differs,
+      intended: intended ?? [],
+      matches: same,
+    };
   }
   return findings;
 }
@@ -494,7 +693,33 @@ export function readWork(argument: string): Work {
     })),
     config.pairs.map((pair) => pair.id),
   );
-  return { config, directory, findings };
+  const ids = config.pairs.map((pair) => pair.id);
+  const decidePath = join(directory, "decide.json");
+  const decide = existsSync(decidePath)
+    ? checkDecisions(decidePath, readJson(decidePath))
+    : null;
+  const unknown = (decide ?? []).flatMap((decision) =>
+    decision.pairs.filter((id) => !ids.includes(id)),
+  );
+  if (unknown.length > 0) {
+    throw new Error(
+      `${decidePath} names pairs that compare.json does not have: ${unknown.join(", ")}`,
+    );
+  }
+  return { config, decide, directory, findings };
+}
+
+/**
+ * The questions the report ends with. `decide.json` is the final list when
+ * it exists. Without it, each reviewer's questions stand, in pair order.
+ * @param work - The work directory.
+ * @returns The questions for a person to answer.
+ */
+export function decisions(work: Work): Decision[] {
+  return (
+    work.decide ??
+    work.config.pairs.flatMap((pair) => work.findings[pair.id]?.decide ?? [])
+  );
 }
 
 /**
@@ -596,7 +821,11 @@ export interface ExportedShot extends Shot {
 
 /** What export.ts writes, for a repository's own tooling to read. */
 export interface Exported {
+  /** The questions the report ends with. */
+  decide: Decision[];
   heading: string;
+  /** The differences compare.json lists as chosen. */
+  intended: string[];
   labels: Record<SideName, string>;
   pairs: {
     built: ExportedShot | null;
@@ -627,11 +856,14 @@ export function exported(
   const shot = (side: SideName, value: Shot): ExportedShot => ({
     image: imageFile(work.directory, side, value.name, exists),
     name: value.name,
+    steps: value.steps,
     target: value.target,
   });
   const { built, heading, pairs, reference, summary, width } = work.config;
   return {
+    decide: decisions(work),
     heading,
+    intended: work.config.intended,
     labels: { built: built.label, reference: reference.label },
     pairs: pairs.map((pair) => ({
       built: pair.built === null ? null : shot("built", pair.built),

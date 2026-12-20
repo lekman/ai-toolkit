@@ -6,6 +6,7 @@
  */
 
 import {
+  decisions,
   matchLabel,
   type Pair,
   type SideName,
@@ -62,7 +63,7 @@ function findingsBlock(work: Work, pair: Pair): string {
   const intended =
     found.intended.length === 0
       ? ""
-      : `\n<div class="intended"><h3>Different on purpose (${found.intended.length})</h3>${list(found.intended, "intended")}</div>`;
+      : `\n<div class="intended"><h3>Different on purpose (${found.intended.length})</h3>${list(found.intended, "chosen")}</div>`;
   return `<div class="findings">
   <div><h3 class="ok">Matches (${found.matches.length})</h3>${list(found.matches, "ok")}</div>
   <div><h3 class="bad">Differs (${found.differs.length})</h3>${list(found.differs, "bad")}</div>
@@ -89,6 +90,45 @@ function figure(
   return `<figure>${caption}${options.link ? `<a href="${escapeHtml(src)}">${image}</a>` : image}</figure>`;
 }
 
+function chosenBlock(work: Work): string {
+  const { intended } = work.config;
+  if (intended.length === 0) return "";
+  return `<section id="chosen">
+<header><h2>Different on purpose</h2><p>These differences were chosen before the review. Under a pair, each is listed at most once and does not count as a difference.</p></header>
+${list(intended, "chosen")}
+</section>`;
+}
+
+function decideBlock(work: Work): string {
+  const questions = decisions(work);
+  if (questions.length === 0) return "";
+  const number = new Map(work.config.pairs.map((pair, i) => [pair.id, i + 1]));
+  const items = questions
+    .map((decision) => {
+      const options =
+        decision.options.length === 0
+          ? ""
+          : `<ul>${decision.options.map((option) => `<li>${inline(option)}</li>`).join("")}</ul>`;
+      const blocks =
+        decision.blocks === ""
+          ? ""
+          : `<p class="blocks">Blocks: ${inline(decision.blocks)}</p>`;
+      const from = decision.pairs
+        .filter((id) => number.has(id))
+        .map((id) => `<a href="#p${number.get(id)}">${number.get(id)}</a>`);
+      const pairs =
+        from.length === 0
+          ? ""
+          : `<p class="from">From pair ${from.join(", ")}</p>`;
+      return `<li><strong>${inline(decision.question)}</strong>${options}${blocks}${pairs}</li>`;
+    })
+    .join("");
+  return `<section id="decide">
+<header><h2>To decide</h2><p>Questions the comparison cannot answer. Each needs a person.</p></header>
+<ol class="decide">${items}</ol>
+</section>`;
+}
+
 /**
  * The sentence with the totals, or none before any pair is reviewed.
  * @param work - The work directory.
@@ -99,11 +139,15 @@ export function totalsLine(work: Work): string {
   const sum = totals(work);
   const count = work.config.pairs.length;
   const open = unreviewed(work).length;
+  const asked = decisions(work).length;
   return [
     `${count} pair${count === 1 ? "" : "s"}.`,
     `${sum.matches} finding${sum.matches === 1 ? " matches" : "s match"} and ${sum.differs} ${sum.differs === 1 ? "differs" : "differ"}.`,
     ...(sum.intended > 0 ? [`${sum.intended} more differ on purpose.`] : []),
     ...(open > 0 ? [`${open} not reviewed yet.`] : []),
+    ...(asked > 0
+      ? [`${asked} question${asked === 1 ? "" : "s"} to decide, at the end.`]
+      : []),
   ].join(" ");
 }
 
@@ -127,6 +171,8 @@ img{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;backgr
 h3{margin:0 0 6px;font-size:14px}h3.ok{color:var(--ok)}h3.bad{color:var(--bad)}.intended h3{color:var(--note)}
 ol{margin:0;padding-left:20px}li{margin:4px 0}
 .pending,.none{color:var(--muted);font-style:italic;margin:12px 0 0}
+.decide>li{margin:12px 0}.decide ul{margin:4px 0;padding-left:20px}
+.blocks,.from{margin:4px 0 0;color:var(--muted);font-size:13px}.from a{color:var(--link)}
 code{font-size:12px}
 @media (max-width:900px){.pair,.findings{grid-template-columns:1fr}}
 `;
@@ -158,6 +204,7 @@ ${findingsBlock(work, pair)}
 </section>`,
     )
     .join("\n");
+  const decide = decideBlock(work);
   const lead = [summary, options.captured ?? "", totalsLine(work)]
     .filter((part) => part !== "")
     .map((part, i) =>
@@ -168,8 +215,10 @@ ${findingsBlock(work, pair)}
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(heading)}</title>
 <style>${style}</style></head><body>
-<div class="top"><h1>${escapeHtml(heading)}</h1>${lead === "" ? "" : `<p>${lead}</p>`}<nav>${navigation}</nav></div>
+<div class="top"><h1>${escapeHtml(heading)}</h1>${lead === "" ? "" : `<p>${lead}</p>`}<nav>${navigation}${decide === "" ? "" : `<a href="#decide">To decide</a>`}</nav></div>
+${chosenBlock(work)}
 ${sections}
+${decide}
 </body></html>
 `;
 }

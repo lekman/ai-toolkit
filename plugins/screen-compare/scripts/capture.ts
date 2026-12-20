@@ -26,7 +26,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { extname, join, resolve } from "node:path";
-import { chromium } from "playwright";
+import { chromium, type Page, type Response } from "playwright";
 
 import { growToContent, servePages } from "./browser.system.ts";
 import { pagesRoot, targetUrl, unknownStories } from "./targets.ts";
@@ -198,6 +198,74 @@ async function checkStories(side: Side, shots: Shot[]): Promise<void> {
   if (unknown.length > 0) throw new Error(unknown.join("\n"));
 }
 
+/** Playwright resolves a navigation that the server answered with an error. */
+function refuseError(response: null | Response): void {
+  if (response && response.status() >= 400) {
+    throw new Error(`${response.url()} answered ${response.status()}`);
+  }
+}
+
+/**
+ * Bring the page to the state the screen asks for. Every screen of a side
+ * has its own page in one browser context, so local storage stays for the
+ * screens after it, until a `clearStorage` step. Session storage belongs to
+ * one page and ends with the screen.
+ */
+async function runSteps(
+  page: Page,
+  side: Side,
+  shot: Shot,
+  served: string | undefined,
+): Promise<void> {
+  const timeout = 10_000;
+  for (const [i, step] of shot.steps.entries()) {
+    try {
+      if ("clearStorage" in step) {
+        await page.evaluate(() => {
+          localStorage.clear();
+          sessionStorage.clear();
+        });
+        refuseError(await page.reload({ waitUntil: "load" }));
+      } else if ("storage" in step || "sessionStorage" in step) {
+        const session = "sessionStorage" in step;
+        await page.evaluate(
+          ({ session: inSession, values }) => {
+            const store = inSession ? sessionStorage : localStorage;
+            for (const [key, value] of Object.entries(values)) {
+              store.setItem(key, value);
+            }
+          },
+          { session, values: session ? step.sessionStorage : step.storage },
+        );
+        refuseError(await page.reload({ waitUntil: "load" }));
+      } else if ("click" in step) {
+        await page.click(step.click, { timeout });
+      } else if ("fill" in step) {
+        await page.fill(step.fill, step.value, { timeout });
+      } else if ("press" in step) {
+        await page.keyboard.press(step.press);
+      } else if ("goto" in step) {
+        refuseError(
+          await page.goto(targetUrl(side, step.goto, served), {
+            timeout: 30_000,
+            waitUntil: "load",
+          }),
+        );
+      } else if ("wait" in step) {
+        await page.waitForTimeout(step.wait);
+      } else {
+        await page.waitForSelector(step.waitFor, { timeout });
+      }
+    } catch (error) {
+      throw new Error(
+        `step ${i + 1} (${Object.keys(step)[0]}) failed: ${(error as Error).message.split("\n")[0]}`,
+        { cause: error },
+      );
+    }
+  }
+  if (shot.steps.length > 0) await page.waitForTimeout(side.wait);
+}
+
 async function shoot(
   current: Work,
   sideName: SideName,
@@ -221,10 +289,9 @@ async function shoot(
         const response = await page
           .goto(url, { timeout: 30_000, waitUntil: "networkidle" })
           .catch(() => page.goto(url, { timeout: 30_000, waitUntil: "load" }));
-        if (response && response.status() >= 400) {
-          throw new Error(`${url} answered ${response.status()}`);
-        }
+        refuseError(response);
         await page.waitForTimeout(side.wait);
+        await runSteps(page, side, shot, server?.url);
         if (side.hide.length > 0) {
           await page.addStyleTag({
             content: `${side.hide.join(",")}{visibility:hidden !important}`,

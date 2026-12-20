@@ -148,3 +148,10 @@ sources:
       the pairs come from a file, the screenshots have a set width, and the
       report is HTML with the images side by side.
     from: "Commander brief H-1220-25, 20 December 2026: a comparison skill written for one repository assumed that repository's portal in eleven steps"
+  - id: SRC-29
+    text: >-
+      A comparison needs no hand steps outside the skill. The report ends
+      with the questions a person has to decide, a screen can declare the
+      steps that bring its page to a state, and differences that were
+      chosen are listed once in the pairs file.
+    from: "Commander brief H-1220-37, 20 December 2026: the first real run wrote its decisions by hand and captured five states of one page with a separate script"

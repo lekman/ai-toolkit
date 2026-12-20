@@ -1,5 +1,5 @@
 {
   "name": "screen-compare",
   "description": "Put a reference next to what was built, screen by screen (/screen-compare:compare): either side is a zip or folder of static HTML, a list of URLs, Storybook story ids or images you already have, the pairs come from one file, every screen is captured at one width, reviewers list what matches and what differs under each pair, and the result is an HTML report with the images side by side, as a folder to share or as one file",
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

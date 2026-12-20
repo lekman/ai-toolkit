@@ -239,14 +239,41 @@ export async function growToContent(
 }
 
 /**
+ * Whether an element with a look of its own starts at or below a height.
+ * It tells a block of plain colour, whose rows all look the same, from
+ * space that nothing fills.
+ * @param page - The page, as it was when its image was taken.
+ * @param from - The height in pixels from the top of the page.
+ * @returns True when the page draws something from there on.
+ */
+export async function drawsBelow(page: Page, from: number): Promise<boolean> {
+  return page.evaluate((start) => {
+    const clear = /^(transparent|rgba\(.*, 0\))$/;
+    return Array.from(document.body.querySelectorAll("*")).some((element) => {
+      const box = element.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0) return false;
+      if (box.top + window.scrollY < start - 1) return false;
+      const look = getComputedStyle(element);
+      return (
+        look.visibility === "visible" &&
+        (!clear.test(look.backgroundColor) || look.backgroundImage !== "none")
+      );
+    });
+  }, from);
+}
+
+/**
  * The part of an image, counted from the bottom, in which every row of
  * pixels is the same as the row above it. A window that grew past its
  * content ends like that, also when a coloured side column runs to the end.
  * @param page - A browser page to measure in.
  * @param image - The image file.
- * @returns A share from 0 to 1.
+ * @returns The image's height, and the share of it from 0 to 1.
  */
-export async function emptyTail(page: Page, image: string): Promise<number> {
+export async function emptyTail(
+  page: Page,
+  image: string,
+): Promise<{ height: number; share: number }> {
   await showImage(page, image);
   return page.$eval("#i", (element) => {
     const picture = element as HTMLImageElement;
@@ -255,7 +282,7 @@ export async function emptyTail(page: Page, image: string): Promise<number> {
     const canvas = document.createElement("canvas");
     canvas.width = width;
     const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context || height < 2) return 0;
+    if (!context || height < 2) return { height, share: 0 };
     let last: null | Uint32Array = null;
     for (let end = height; end > 0; end -= strip) {
       const top = Math.max(0, end - strip);
@@ -268,11 +295,11 @@ export async function emptyTail(page: Page, image: string): Promise<number> {
         const line = pixels.slice(row * width, (row + 1) * width);
         const below = last;
         if (below && line.some((pixel, i) => pixel !== below[i])) {
-          return (height - (top + row + 1)) / height;
+          return { height, share: (height - (top + row + 1)) / height };
         }
         last = line;
       }
     }
-    return 1;
+    return { height, share: 1 };
   });
 }

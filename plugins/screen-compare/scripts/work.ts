@@ -884,6 +884,38 @@ export function readWork(argument: string): Work {
 }
 
 /**
+ * Refuse a new list of earlier points for a pair whose old list has been
+ * answered. An answer names its point by number, so it would land on
+ * another point.
+ * @param before - The points the work directory has now, or null.
+ * @param next - The points that would replace them.
+ * @param findings - The findings by pair id.
+ * @throws {Error} Naming each pair whose answers would move.
+ */
+export function refuseMovedAnswers(
+  before: Earlier | null,
+  next: Earlier,
+  findings: Record<string, Findings>,
+): void {
+  const moved = Object.entries(findings)
+    .filter(([id, found]) => {
+      const texts = (points: EarlierPoint[] | undefined) =>
+        JSON.stringify((points ?? []).map((point) => point.text));
+      return (
+        before !== null &&
+        found.earlier.length > 0 &&
+        texts(before.points[id]) !== texts(next.points[id])
+      );
+    })
+    .map(([id]) => id);
+  if (moved.length > 0) {
+    throw new Error(
+      `The earlier run's points changed on pairs that already have answers: ${moved.join(", ")}. Remove "earlier" from their findings, carry again, and have them reviewed again`,
+    );
+  }
+}
+
+/**
  * Refuse earlier points that would drop out of the report, and answers on
  * points that do not exist.
  * @param earlier - The carried points, or null for a first run.
@@ -896,7 +928,7 @@ export function refuseLostPoints(
   findings: Record<string, Findings>,
   ids: string[],
 ): void {
-  const points = earlier?.points ?? {};
+  const points = earlier?.points ?? dictionary<EarlierPoint[]>();
   const problems = [
     ...Object.keys(points)
       .filter((id) => !ids.includes(id))

@@ -31,7 +31,8 @@ match what is different about it. In a run after fixes, then the pair's
 earlier points, numbered as carry.ts printed them>
 
 For a nearest-match pair, the first "differs" finding states which
-reference screen or state the built side does not have. Then compare the
+reference screen or state the built side does not have, unless one of the
+pair's earlier points already says so. Then compare the
 pattern of the screen, which should match even when the content differs.
 
 Rules

@@ -14,6 +14,7 @@ import {
   nameOf,
   pointsToCarry,
   refuseLostPoints,
+  refuseMovedAnswers,
   shotsOf,
   totals,
   unchecked,
@@ -587,6 +588,32 @@ describe("points from an earlier run", () => {
         ["overview"],
       ),
     ).toThrow("answers earlier point 1, and it has 0");
+  });
+
+  test("a pair named like a built-in property has no points of its own", () => {
+    const answer = { note: "", point: 1, state: "open" };
+    const found = checkFindings("f.json", {
+      constructor: { differs: [], earlier: [answer], matches: [] },
+    });
+    expect(() => refuseLostPoints(null, found, ["constructor"])).toThrow(
+      "and it has 0",
+    );
+  });
+
+  test("answers are not moved to another point when the list changes", () => {
+    const before = second.earlier;
+    if (!before) throw new Error("the fixture has no earlier points");
+    const next = {
+      from: "/first",
+      points: { overview: before.points.overview?.slice(1) ?? [] },
+    };
+    expect(() => refuseMovedAnswers(before, next, second.findings)).toThrow(
+      "already have answers: overview",
+    );
+    expect(() => refuseMovedAnswers(before, next, entry({}))).not.toThrow();
+    expect(() =>
+      refuseMovedAnswers(before, before, second.findings),
+    ).not.toThrow();
   });
 
   test("earlier.json is read back as it was written", () => {

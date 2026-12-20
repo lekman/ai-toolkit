@@ -29,7 +29,12 @@ import {
 import { extname, join, resolve } from "node:path";
 import { chromium, type Page, type Response } from "playwright";
 
-import { emptyTail, growToContent, servePages } from "./browser.system.ts";
+import {
+  drawsBelow,
+  emptyTail,
+  growToContent,
+  servePages,
+} from "./browser.system.ts";
 import { pagesRoot, targetUrl, unknownStories } from "./targets.ts";
 import {
   imageFile,
@@ -313,10 +318,11 @@ async function shoot(
         await page.screenshot({ fullPage: true, path: image });
         if (grown.changed) {
           const measure = await context.newPage();
-          const empty = await emptyTail(measure, image).finally(() =>
-            measure.close(),
-          );
-          if (empty > 0.5) {
+          const { height: size, share: empty } = await emptyTail(
+            measure,
+            image,
+          ).finally(() => measure.close());
+          if (empty > 0.5 && !(await drawsBelow(page, size * (1 - empty)))) {
             rmSync(image);
             throw new Error(
               `the page scrolls inside an element, and the lower ${Math.round(empty * 100)}% of the image came out empty. The image was not saved. Capture it by hand`,

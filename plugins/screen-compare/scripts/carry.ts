@@ -18,6 +18,7 @@ import {
   pointsToCarry,
   readWork,
   refuseLostPoints,
+  refuseMovedAnswers,
   unreviewed,
 } from "./work.ts";
 
@@ -33,6 +34,7 @@ if (before.directory === work.directory) {
   process.exit(2);
 }
 const earlier = { from: before.directory, points: pointsToCarry(before) };
+refuseMovedAnswers(work.earlier, earlier, work.findings);
 refuseLostPoints(
   earlier,
   work.findings,

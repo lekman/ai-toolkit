@@ -176,10 +176,11 @@ A selector is a Playwright selector, such as `#save`, `text=Save` or
 screen, with the step's number.
 
 All screens of one side are opened in one browser context, in the order of
-the pairs. What one screen stores is therefore still there for the next,
-which is how a screen can show a report an earlier screen saved. Start a
-screen with `clearStorage` when it must not see that. Two states of one
-page need a `name` each.
+the pairs. What one screen puts in local storage is therefore still there
+for the next, which is how a screen can show a report an earlier screen
+saved. Start a screen with `clearStorage` when it must not see that.
+Session storage ends with the screen, so each screen that needs it sets it.
+Two states of one page need a `name` each.
 
 ### What the Script Cannot Reach
 

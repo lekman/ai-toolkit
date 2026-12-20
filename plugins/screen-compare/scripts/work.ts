@@ -421,7 +421,14 @@ function checkClashes(pairs: Pair[], problems: string[]): void {
     built: new Map(),
     reference: new Map(),
   };
-  const screen = (shot: Shot) => JSON.stringify([shot.target, shot.steps]);
+  // The keys of a step are sorted, because their order means nothing.
+  const screen = (shot: Shot) =>
+    JSON.stringify([
+      shot.target,
+      shot.steps.map((step) =>
+        Object.entries(step).sort(([a], [b]) => a.localeCompare(b)),
+      ),
+    ]);
   pairs.forEach((pair, i) => {
     const where = `pair ${i + 1}`;
     if (ids.has(pair.id)) {

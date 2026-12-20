@@ -1,9 +1,10 @@
 # Reviewer Brief
 
 The brief each review subagent gets. Fill in the paths, the two labels and
-the pairs. Add what this comparison needs under "Rules for this
-comparison", for example which data differs by design, which language the
-labels are in, or which choices count as intended.
+the pairs. Copy the choices made on purpose from `intended` in
+`compare.json` to "Chosen differences"; a choice that is missing there goes
+into `compare.json` first. Add what else this comparison needs under "Rules
+for this comparison", for example which language the labels are in.
 
 ```text
 You are comparing a reference against what was built from it, screen by

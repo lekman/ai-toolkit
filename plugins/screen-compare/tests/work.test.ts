@@ -390,6 +390,24 @@ describe("steps", () => {
     );
   });
 
+  test("the order of a step's keys does not make another screen", () => {
+    const pair = (id: string, step: object) => ({
+      built: "a--b",
+      id,
+      match: "same",
+      reference: { name: "named", steps: [step], target: "reports.html" },
+      title: id,
+    });
+    const config = checkConfig("compare.json", {
+      ...base,
+      pairs: [
+        pair("one", { fill: "#name", value: "Q4" }),
+        pair("two", { value: "Q4", fill: "#name" }),
+      ],
+    });
+    expect(config.pairs).toHaveLength(2);
+  });
+
   test("an images side cannot have steps", () => {
     expect(
       problemsOf(scripted([{ click: "#a" }], { kind: "images" })),

@@ -26,7 +26,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { extname, join, resolve } from "node:path";
-import { chromium, type Page } from "playwright";
+import { chromium, type Page, type Response } from "playwright";
 
 import { growToContent, servePages } from "./browser.system.ts";
 import { pagesRoot, targetUrl, unknownStories } from "./targets.ts";
@@ -198,10 +198,18 @@ async function checkStories(side: Side, shots: Shot[]): Promise<void> {
   if (unknown.length > 0) throw new Error(unknown.join("\n"));
 }
 
+/** Playwright resolves a navigation that the server answered with an error. */
+function refuseError(response: null | Response): void {
+  if (response && response.status() >= 400) {
+    throw new Error(`${response.url()} answered ${response.status()}`);
+  }
+}
+
 /**
  * Bring the page to the state the screen asks for. Every screen of a side
- * is opened in one browser context, so what a step stores stays for the
- * screens after it, until a `clearStorage` step.
+ * has its own page in one browser context, so local storage stays for the
+ * screens after it, until a `clearStorage` step. Session storage belongs to
+ * one page and ends with the screen.
  */
 async function runSteps(
   page: Page,
@@ -217,7 +225,7 @@ async function runSteps(
           localStorage.clear();
           sessionStorage.clear();
         });
-        await page.reload({ waitUntil: "load" });
+        refuseError(await page.reload({ waitUntil: "load" }));
       } else if ("storage" in step || "sessionStorage" in step) {
         const session = "sessionStorage" in step;
         await page.evaluate(
@@ -229,7 +237,7 @@ async function runSteps(
           },
           { session, values: session ? step.sessionStorage : step.storage },
         );
-        await page.reload({ waitUntil: "load" });
+        refuseError(await page.reload({ waitUntil: "load" }));
       } else if ("click" in step) {
         await page.click(step.click, { timeout });
       } else if ("fill" in step) {
@@ -237,10 +245,12 @@ async function runSteps(
       } else if ("press" in step) {
         await page.keyboard.press(step.press);
       } else if ("goto" in step) {
-        await page.goto(targetUrl(side, step.goto, served), {
-          timeout: 30_000,
-          waitUntil: "load",
-        });
+        refuseError(
+          await page.goto(targetUrl(side, step.goto, served), {
+            timeout: 30_000,
+            waitUntil: "load",
+          }),
+        );
       } else if ("wait" in step) {
         await page.waitForTimeout(step.wait);
       } else {
@@ -279,9 +289,7 @@ async function shoot(
         const response = await page
           .goto(url, { timeout: 30_000, waitUntil: "networkidle" })
           .catch(() => page.goto(url, { timeout: 30_000, waitUntil: "load" }));
-        if (response && response.status() >= 400) {
-          throw new Error(`${url} answered ${response.status()}`);
-        }
+        refuseError(response);
         await page.waitForTimeout(side.wait);
         await runSteps(page, side, shot, server?.url);
         if (side.hide.length > 0) {

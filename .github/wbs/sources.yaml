@@ -140,3 +140,11 @@ sources:
     text: >-
       The commander gets no event for its own turns.
     from: "Commander brief H-1219-48, 19 December 2026"
+  - id: SRC-28
+    text: >-
+      A generic skill puts a reference next to what was built, screen by
+      screen, with what matches and what differs under each pair. Either
+      side is a zip of static HTML, a list of URLs or Storybook story ids,
+      the pairs come from a file, the screenshots have a set width, and the
+      report is HTML with the images side by side.
+    from: "Commander brief H-1220-25, 20 December 2026: a comparison skill written for one repository assumed that repository's portal in eleven steps"

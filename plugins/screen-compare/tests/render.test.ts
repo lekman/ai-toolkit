@@ -1,0 +1,117 @@
+import { describe, expect, test } from "bun:test";
+
+import { inline, renderReport, totalsLine } from "../scripts/render.ts";
+import { checkConfig, type Work } from "../scripts/work.ts";
+
+const work: Work = {
+  config: checkConfig("compare.json", {
+    built: {
+      kind: "storybook",
+      label: "Storybook",
+      url: "http://127.0.0.1:6006",
+    },
+    heading: "Design v3 <draft> vs Storybook",
+    pairs: [
+      {
+        built: "pages-overview--default",
+        match: "same",
+        note: "The `landing` page.",
+        reference: "overview.html",
+        title: "Overview",
+      },
+      {
+        built: "pages-orders--default",
+        match: "nearest",
+        reference: "orders.html?state=empty",
+        title: "Orders, empty",
+      },
+      { match: "missing", reference: "users.html", title: "Users" },
+    ],
+    reference: { kind: "zip", path: "design.zip" },
+    summary: "Made-up data on both sides.",
+  }),
+  directory: "/work",
+  findings: {
+    overview: {
+      differs: ["The footer line is missing.", "Shows <b> as text."],
+      intended: ["The date picker was left out."],
+      matches: ["The title reads `Overview`."],
+    },
+  },
+};
+
+const options = {
+  captured: "Screens are 1440 px wide.",
+  image: (side: string, name: string) =>
+    name === "pages-orders--default" ? null : `${side}/${name}.jpg`,
+  link: true,
+};
+
+describe("inline", () => {
+  test("escapes HTML and shows backtick spans as code", () => {
+    expect(inline("Use `<main>` & co")).toBe(
+      "Use <code>&lt;main&gt;</code> &amp; co",
+    );
+  });
+});
+
+describe("totalsLine", () => {
+  test("counts pairs, findings and what is not reviewed", () => {
+    expect(totalsLine(work)).toBe(
+      "3 pairs. 1 finding matches and 2 differ. 1 more differ on purpose. 1 not reviewed yet.",
+    );
+    expect(totalsLine({ ...work, findings: {} })).toBe("");
+  });
+});
+
+describe("renderReport", () => {
+  const html = renderReport(work, options);
+
+  test("escapes the heading and shows the summary with the totals", () => {
+    expect(html).toContain("<h1>Design v3 &lt;draft&gt; vs Storybook</h1>");
+    expect(html).toContain(
+      "<p>Made-up data on both sides. Screens are 1440 px wide. 3 pairs.",
+    );
+  });
+
+  test("puts the two sides of a pair side by side under their labels", () => {
+    expect(html).toContain(
+      `<figcaption>Reference · <code>overview.html</code></figcaption><a href="reference/overview.jpg"><img loading="lazy" src="reference/overview.jpg" alt="Reference: Overview"></a>`,
+    );
+    expect(html).toContain(
+      `<figcaption>Storybook · <code>pages-overview--default</code></figcaption>`,
+    );
+  });
+
+  test("lists matches, differences and what differs on purpose", () => {
+    expect(html).toContain(
+      `<h3 class="ok">Matches (1)</h3><ol class="ok"><li>The title reads <code>Overview</code>.</li></ol>`,
+    );
+    expect(html).toContain(`<h3 class="bad">Differs (2)</h3>`);
+    expect(html).toContain("<li>Shows &lt;b&gt; as text.</li>");
+    expect(html).toContain("<h3>Different on purpose (1)</h3>");
+  });
+
+  test("marks a pair that is not reviewed, has no image, or was not built", () => {
+    expect(html).toContain(`<p class="pending">Not reviewed yet.</p>`);
+    expect(html).toContain(`<p class="pending">No screenshot.</p>`);
+    expect(html).toContain(
+      `<figure><figcaption>Storybook</figcaption><p class="pending">Not built.</p></figure>`,
+    );
+    expect(html).toContain(`<small class="match missing">Not built</small>`);
+    expect(html).toContain(
+      `<p class="none">Nothing was built for this screen.</p>`,
+    );
+  });
+
+  test("shows the count of differences in the navigation", () => {
+    expect(html).toContain(`<a href="#p1">Overview <span>2</span></a>`);
+    expect(html).toContain(`<a href="#p2">Orders, empty</a>`);
+  });
+
+  test("a single file does not link its images", () => {
+    expect(renderReport(work, { ...options, link: false })).not.toContain(
+      '<a href="reference/',
+    );
+  });
+});

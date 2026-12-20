@@ -6,6 +6,7 @@
     "packages/*",
     "packages/rag/*",
     "plugins/video",
+    "plugins/screen-compare",
     "plugins/status",
     "plugins/plugins-offload"
   ],

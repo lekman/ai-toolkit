@@ -625,7 +625,7 @@ nodes:
     title: The repository's guards report what is true
     outcome: A guard or a report in this repository says a change is safe only when it is.
     parent: null
-    covers: [SRC-15, SRC-16, SRC-17, SRC-18, SRC-19, SRC-20]
+    covers: [SRC-15, SRC-16, SRC-17, SRC-18, SRC-19, SRC-20, SRC-30]
     non_goals:
       - Changing a ruleset or a paid review plan, which the operator decides
       - New guards
@@ -703,7 +703,7 @@ nodes:
     title: Upkeep
     outcome: The open small faults in reports, dependencies and documents are closed.
     parent: E-5
-    covers: [SRC-18, SRC-19, SRC-20]
+    covers: [SRC-18, SRC-19, SRC-20, SRC-30]
     non_goals:
       - Dependency upgrades with no alert
     depends_on: []
@@ -730,6 +730,15 @@ nodes:
     type: task
     title: The graphs practice names the plugin's current owner
     outcome: The install command in the structural graphs practice points at the repository that holds the plugin today.
+    parent: F-14
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-49
+    issue: 398
+    type: story
+    title: A site shared on the tailnet is served over HTTPS
+    outcome: A shared site has an https address that a browser opens, and sites shared over plain HTTP before move to HTTPS on the same port.
     parent: F-14
     depends_on: []
     pipeline: pull-request

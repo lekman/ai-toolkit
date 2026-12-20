@@ -6,7 +6,7 @@ user-invocable: true
 
 # Site over Tailscale
 
-Make a local site reachable at `http://<machine>.<tailnet>.ts.net:<port>/` for every device
+Make a local site reachable at `https://<machine>.<tailnet>.ts.net:<port>/` for every device
 on the operator's tailnet, and for nobody else.
 
 The CLI is `bun "${CLAUDE_PLUGIN_ROOT}/scripts/share.ts"`. In a clone of the toolkit it is
@@ -44,6 +44,12 @@ the site's card on the home page; without them the card is named from the page t
 folder the server runs in. Rename a card later with `name <port> "<name>"`, or hide one with
 `name <port> --hide`.
 
+The address is HTTPS. A browser that has opened the machine's name over HTTPS can refuse the
+same name over plain HTTP, which is how a Storybook that answered did not open for the operator.
+A port that was shared over HTTP before moves to HTTPS when it is shared again, and
+`share.ts secure` moves every such port at once. `--http` shares over plain HTTP, for a client
+that cannot use HTTPS.
+
 ### When It Fails
 
 These were seen on 7 Oct 2026 with Storybook 10.6 and Tailscale 1.102:
@@ -58,6 +64,8 @@ These were seen on 7 Oct 2026 with Storybook 10.6 and Tailscale 1.102:
   free-port check sees it as taken and starts on 6007 instead. To restart a site, run
   `unexpose <port>` first, start the site, check it is on the port you asked for, then
   `expose` again.
+- **The HTTPS address does not answer.** The tailnet needs HTTPS certificates turned on in the
+  Tailscale admin console, under DNS. Only the operator can do that, so say so in the report.
 - **The tailnet IP gives 404.** `tailscale serve` routes by host name, so use the
   `.ts.net` address it prints, not the 100.x address.
 
@@ -66,7 +74,7 @@ These were seen on 7 Oct 2026 with Storybook 10.6 and Tailscale 1.102:
 Give the address in a fenced block on its own, so it can be copied:
 
 ```text
-http://server.tailnet.ts.net:6006/
+https://server.tailnet.ts.net:6006/
 ```
 
 Say what the site is, which port, and that it is reachable from the tailnet only. Also give

@@ -240,6 +240,48 @@ export function routesFrom(status: {
   return out.sort((a, b) => a.port - b.port || a.path.localeCompare(b.path));
 }
 
+/** A port served over plain HTTP, with the path and local address of each handler. */
+export interface PlainSite {
+  handlers: Array<{ path: string; proxy: string }>;
+  /** Paths that are more than a plain proxy, such as a file or a text, which cannot be set again from here. */
+  other: string[];
+  port: number;
+}
+
+/**
+ * The ports `tailscale serve` offers over plain HTTP, each with its handlers,
+ * so they can be served over HTTPS instead. A port has one entry however
+ * many host names it answers on.
+ */
+export function plainSites(
+  status: Parameters<typeof routesFrom>[0],
+): PlainSite[] {
+  const byPort = new Map<number, Map<string, null | string>>();
+  for (const [hostPort, cfg] of Object.entries(status.Web ?? {})) {
+    const port = Number(hostPort.split(":").pop());
+    if (!Number.isInteger(port) || status.TCP?.[String(port)]?.HTTPS) continue;
+    const handlers = byPort.get(port) ?? new Map<string, null | string>();
+    for (const [path, h] of Object.entries(cfg.Handlers ?? {}))
+      handlers.set(
+        path,
+        h.Proxy && Object.keys(h).length === 1 ? h.Proxy : null,
+      );
+    byPort.set(port, handlers);
+  }
+  return [...byPort.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([port, found]) => {
+      const all = [...found.entries()].sort(([a], [b]) => a.localeCompare(b));
+      return {
+        handlers: all.flatMap(([path, proxy]) =>
+          proxy === null ? [] : [{ path, proxy }],
+        ),
+        other: all.flatMap(([path, proxy]) => (proxy === null ? [path] : [])),
+        port,
+      };
+    });
+}
+
 const kindOf = (title: null | string) =>
   /storybook/i.test(title ?? "")
     ? "Storybook"

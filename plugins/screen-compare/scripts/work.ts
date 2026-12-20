@@ -109,12 +109,48 @@ export interface Decision {
   question: string;
 }
 
+const fixStates = ["fixed", "partly", "open"] as const;
+
+/** How one difference from an earlier run stands now. */
+export type FixState = (typeof fixStates)[number];
+
+/** A difference an earlier run found, carried into this one. */
+export interface EarlierPoint {
+  /** What the earlier run said about a point it had itself carried. */
+  note: string;
+  /** How a carried point stood in the earlier run, or null when it was new there. */
+  state: "open" | "partly" | null;
+  text: string;
+}
+
+/** A reviewer's answer on one earlier point. */
+export interface EarlierCheck {
+  /** What the screen shows now. */
+  note: string;
+  /** The point's number in the pair's list, from 1. */
+  point: number;
+  state: FixState;
+}
+
+/** What earlier.json holds. */
+export interface Earlier {
+  /** The work directory of the earlier run. */
+  from: string;
+  /** The points by pair id. */
+  points: Record<string, EarlierPoint[]>;
+}
+
 /** What a reviewer found on one pair. */
 export interface Findings {
   /** Questions this pair raises for a person to answer. */
   decide: Decision[];
-  /** What the built screen does differently from the reference. */
+  /**
+   * What the built screen does differently from the reference. After an
+   * earlier run, only what that run did not have.
+   */
   differs: string[];
+  /** How each point of the earlier run stands now. */
+  earlier: EarlierCheck[];
   /** Differences made on purpose, which do not count as differences. */
   intended: string[];
   /** What the built screen has as the reference shows it. */
@@ -130,6 +166,8 @@ export interface Work {
    */
   decide: Decision[] | null;
   directory: string;
+  /** The points carried from an earlier run, or null for a first run. */
+  earlier: Earlier | null;
   findings: Record<string, Findings>;
 }
 
@@ -582,6 +620,133 @@ export function checkDecisions(
 }
 
 /**
+ * Check a reviewer's answers on the earlier run's points.
+ * @param where - The file and the pair, for the error text.
+ * @param value - The parsed list, or undefined when there is none.
+ * @returns The answers.
+ * @throws {Error} Naming the first answer that is malformed or given twice.
+ */
+function checkEarlier(where: string, value: unknown): EarlierCheck[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new Error(`${where}: "earlier" must be a list`);
+  }
+  const seen = new Set<number>();
+  return value.map((entry: unknown, i) => {
+    const { note, point, state } = isRecord(entry) ? entry : {};
+    if (
+      !Number.isInteger(point) ||
+      !fixStates.includes(state as FixState) ||
+      typeof note !== "string"
+    ) {
+      throw new Error(
+        `${where}, earlier ${i + 1}: needs "point" as a number, "state" as one of ${fixStates.join(", ")}, and "note" as text`,
+      );
+    }
+    if (seen.has(point as number)) {
+      throw new Error(
+        `${where}: earlier point ${String(point)} is answered twice`,
+      );
+    }
+    seen.add(point as number);
+    return { note, point: point as number, state: state as FixState };
+  });
+}
+
+/**
+ * Check earlier.json.
+ * @param path - The file's path, for the error text.
+ * @param parsed - The parsed JSON.
+ * @returns The points by pair id.
+ * @throws {Error} When the file does not have the shape carry.ts writes.
+ */
+export function checkEarlierFile(path: string, parsed: unknown): Earlier {
+  const { from, points } = isRecord(parsed) ? parsed : {};
+  if (typeof from !== "string" || !isRecord(points)) {
+    throw new Error(`${path} is not a file that carry.ts wrote`);
+  }
+  const checked = dictionary<EarlierPoint[]>();
+  for (const [id, list] of Object.entries(points)) {
+    const valid =
+      Array.isArray(list) &&
+      list.every(
+        (point: unknown) =>
+          isRecord(point) &&
+          typeof point.text === "string" &&
+          typeof point.note === "string" &&
+          (point.state === null ||
+            point.state === "open" ||
+            point.state === "partly"),
+      );
+    if (!valid) {
+      throw new Error(`${path}, pair "${id}" is not a list of points`);
+    }
+    checked[id] = list as EarlierPoint[];
+  }
+  return { from, points: checked };
+}
+
+/** One earlier point with the answer on it, or null when nobody checked it. */
+export type AnsweredPoint = EarlierPoint & { now: EarlierCheck | null };
+
+/**
+ * The earlier run's points on one pair, each with how it stands now.
+ * @param work - The work directory.
+ * @param id - The pair's id.
+ * @returns The points in their numbered order.
+ */
+export function earlierPoints(work: Work, id: string): AnsweredPoint[] {
+  const answers = work.findings[id]?.earlier ?? [];
+  return (work.earlier?.points[id] ?? []).map((point, i) => ({
+    ...point,
+    now: answers.find((answer) => answer.point === i + 1) ?? null,
+  }));
+}
+
+/**
+ * What a finished run hands to the next one. These are the points it
+ * carried itself that are not fixed, then the differences it found.
+ * A carried point that nobody checked stays open.
+ * @param work - The finished run.
+ * @returns The points by pair id, without the pairs that have none.
+ */
+export function pointsToCarry(work: Work): Record<string, EarlierPoint[]> {
+  const points = dictionary<EarlierPoint[]>();
+  for (const { id } of work.config.pairs) {
+    const carried = earlierPoints(work, id).flatMap((point): EarlierPoint[] => {
+      if (point.now?.state === "fixed") return [];
+      return [
+        {
+          note: point.now?.note ?? point.note,
+          state: point.now?.state ?? "open",
+          text: point.text,
+        },
+      ];
+    });
+    const found = (work.findings[id]?.differs ?? []).map((text) => ({
+      note: "",
+      state: null,
+      text,
+    }));
+    if (carried.length + found.length > 0) points[id] = [...carried, ...found];
+  }
+  return points;
+}
+
+/**
+ * The earlier points no reviewer has answered.
+ * @param work - The work directory.
+ * @returns For example "overview 2", one for each point.
+ */
+export function unchecked(work: Work): string[] {
+  return work.config.pairs.flatMap(({ id }) =>
+    earlierPoints(work, id).flatMap((point, i) =>
+      point.now === null ? [`${id} ${i + 1}`] : [],
+    ),
+  );
+}
+
+/**
  * Check one findings file.
  * @param file - The file's path, for the error text.
  * @param parsed - The parsed JSON.
@@ -614,6 +779,10 @@ export function checkFindings(
         [id],
       ),
       differs,
+      earlier: checkEarlier(
+        `${file}, pair "${id}"`,
+        isRecord(entry) ? entry.earlier : undefined,
+      ),
       intended: intended ?? [],
       matches: same,
     };
@@ -706,7 +875,45 @@ export function readWork(argument: string): Work {
       `${decidePath} names pairs that compare.json does not have: ${unknown.join(", ")}`,
     );
   }
-  return { config, decide, directory, findings };
+  const earlierPath = join(directory, "earlier.json");
+  const earlier = existsSync(earlierPath)
+    ? checkEarlierFile(earlierPath, readJson(earlierPath))
+    : null;
+  refuseLostPoints(earlier, findings, ids);
+  return { config, decide, directory, earlier, findings };
+}
+
+/**
+ * Refuse earlier points that would drop out of the report, and answers on
+ * points that do not exist.
+ * @param earlier - The carried points, or null for a first run.
+ * @param findings - The findings by pair id.
+ * @param ids - The pair ids of the comparison.
+ * @throws {Error} Naming each pair and point that is wrong.
+ */
+export function refuseLostPoints(
+  earlier: Earlier | null,
+  findings: Record<string, Findings>,
+  ids: string[],
+): void {
+  const points = earlier?.points ?? {};
+  const problems = [
+    ...Object.keys(points)
+      .filter((id) => !ids.includes(id))
+      .map(
+        (id) =>
+          `The earlier run has points on "${id}", which is no pair here. Give its pair that "id"`,
+      ),
+    ...Object.entries(findings).flatMap(([id, found]) =>
+      found.earlier
+        .filter(({ point }) => point < 1 || point > (points[id]?.length ?? 0))
+        .map(
+          ({ point }) =>
+            `"${id}" answers earlier point ${point}, and it has ${points[id]?.length ?? 0}`,
+        ),
+    ),
+  ];
+  if (problems.length > 0) throw new Error(problems.join("\n"));
 }
 
 /**
@@ -799,11 +1006,21 @@ export function unreviewed(work: Work): string[] {
  */
 export function totals(work: Work): {
   differs: number;
+  /** The earlier run's points by how they stand now. */
+  earlier: Record<"unchecked" | FixState, number>;
   intended: number;
   matches: number;
 } {
-  const sum = { differs: 0, intended: 0, matches: 0 };
+  const sum = {
+    differs: 0,
+    earlier: { fixed: 0, open: 0, partly: 0, unchecked: 0 },
+    intended: 0,
+    matches: 0,
+  };
   for (const pair of work.config.pairs) {
+    for (const { now } of earlierPoints(work, pair.id)) {
+      sum.earlier[now?.state ?? "unchecked"]++;
+    }
     const found = work.findings[pair.id];
     if (!found) continue;
     sum.differs += found.differs.length;
@@ -829,6 +1046,8 @@ export interface Exported {
   labels: Record<SideName, string>;
   pairs: {
     built: ExportedShot | null;
+    /** The earlier run's points, each with how it stands now. */
+    earlier: AnsweredPoint[];
     /** Null when the pair has not been reviewed. */
     findings: Findings | null;
     id: string;
@@ -867,6 +1086,7 @@ export function exported(
     labels: { built: built.label, reference: reference.label },
     pairs: pairs.map((pair) => ({
       built: pair.built === null ? null : shot("built", pair.built),
+      earlier: earlierPoints(work, pair.id),
       findings: work.findings[pair.id] ?? null,
       id: pair.id,
       match: pair.match,

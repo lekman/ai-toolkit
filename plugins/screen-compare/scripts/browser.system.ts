@@ -72,53 +72,207 @@ export async function showImage(
   });
 }
 
+/** The tallest page the script captures. */
+const tallest = 30_000;
+
 /**
- * Grow the viewport until a page that scrolls inside one tall element, and
- * not in the window, shows all of its content. A full-page screenshot then
- * holds the whole screen. Small scrolling boxes, such as a list with its
- * own scroll bar, are left as they are.
+ * How many pixels the tall scrolling elements of a page hide, in the page
+ * and in its frames. Small scrolling boxes, such as a list with its own
+ * scroll bar, do not count. `tall` is a fixed number of pixels, because an
+ * element measured against a window that has grown looks small and would be
+ * missed.
+ */
+async function hiddenPixels(page: Page, tall: number): Promise<number> {
+  const found = await Promise.all(
+    page.frames().map((frame) =>
+      frame
+        .evaluate(
+          ({ inFrame, least }) => {
+            const root = document.scrollingElement;
+            let most = 0;
+            for (const element of Array.from(document.querySelectorAll("*"))) {
+              if (element === root || element === document.body) continue;
+              if (element.clientHeight < least) continue;
+              const { overflowY } = getComputedStyle(element);
+              if (!/auto|scroll/.test(overflowY)) continue;
+              most = Math.max(
+                most,
+                element.scrollHeight - element.clientHeight,
+              );
+            }
+            if (inFrame && root && window.innerHeight >= least) {
+              most = Math.max(most, root.scrollHeight - window.innerHeight);
+            }
+            return most;
+          },
+          { inFrame: frame !== page.mainFrame(), least: tall },
+        )
+        // A frame that went away while the page settled hides nothing.
+        .catch(() => 0),
+    ),
+  );
+  return Math.max(0, ...found);
+}
+
+/**
+ * Give every tall scrolling element, and every element around it, the
+ * height of its content. This is for a page whose scrolling element has a
+ * height of its own and does not follow the window.
+ */
+async function expandScrollers(page: Page, tall: number): Promise<void> {
+  // Inner frames first, so an outer frame measures the height they end with.
+  for (const frame of page.frames().reverse()) {
+    const inFrame = frame !== page.mainFrame();
+    const height = await frame
+      .evaluate((least) => {
+        const set = (element: Element, styles: Record<string, string>) => {
+          if (!(element instanceof HTMLElement)) return;
+          for (const [name, value] of Object.entries(styles)) {
+            element.style.setProperty(name, value, "important");
+          }
+        };
+        const scrollers = Array.from(document.querySelectorAll("*")).filter(
+          (element) =>
+            element.clientHeight >= least &&
+            element.scrollHeight > element.clientHeight &&
+            /auto|scroll/.test(getComputedStyle(element).overflowY),
+        );
+        for (const scroller of scrollers) {
+          for (
+            let element: Element | null = scroller;
+            element;
+            element = element.parentElement
+          ) {
+            set(element, {
+              "flex-shrink": "0",
+              height: "auto",
+              "max-height": "none",
+              overflow: "visible",
+            });
+          }
+        }
+        return document.documentElement.scrollHeight;
+      }, tall)
+      .catch(() => 0);
+    if (!inFrame || height === 0) continue;
+    const holder = await frame.frameElement().catch(() => null);
+    await holder?.evaluate(
+      (node, { least, size }) => {
+        const element = node as HTMLElement;
+        if (element.clientHeight < least || element.clientHeight >= size) {
+          return;
+        }
+        element.style.setProperty("height", `${size}px`, "important");
+        for (
+          let around = element.parentElement;
+          around;
+          around = around.parentElement
+        ) {
+          around.style.setProperty("height", "auto", "important");
+          around.style.setProperty("max-height", "none", "important");
+          around.style.setProperty("overflow", "visible", "important");
+        }
+      },
+      { least: tall, size: height },
+    );
+  }
+  await page.waitForTimeout(250);
+}
+
+/**
+ * Make a page that scrolls inside one tall element, and not in the window,
+ * show all of its content, so that a full-page screenshot holds the whole
+ * screen. The window grows first, which leaves the page's own layout as it
+ * is. When the element does not follow the window, the window goes back and
+ * the element itself is made as tall as its content.
  * @param page - The page, already loaded.
  * @param width - The viewport width, which stays the same.
  * @param height - The viewport height to start from.
- * @returns The viewport height the page ended with, and how many pixels are
- *   still hidden because the page is taller than the script will grow.
+ * @returns Whether the page was changed, and how many pixels are still
+ *   hidden because neither way showed them.
  */
 export async function growToContent(
   page: Page,
   width: number,
   height: number,
-): Promise<{ height: number; hidden: number }> {
-  const hidden = () =>
-    page.evaluate(() => {
-      let most = 0;
-      for (const element of Array.from(document.querySelectorAll("*"))) {
-        if (element === document.documentElement || element === document.body) {
-          continue;
-        }
-        if (element.clientHeight < window.innerHeight / 2) continue;
-        if (!/auto|scroll/.test(getComputedStyle(element).overflowY)) continue;
-        most = Math.max(most, element.scrollHeight - element.clientHeight);
-      }
-      return most;
-    });
+): Promise<{ changed: boolean; hidden: number }> {
+  const tall = height / 2;
   let current = height;
-  let left = await hidden();
-  for (let round = 0; round < 6 && left > 0; round++) {
-    // A page taller than this is reported and not captured cropped.
-    if (current + left > 30_000) return { height: current, hidden: left };
-    const before = current;
+  let left = await hiddenPixels(page, tall);
+  if (left === 0) return { changed: false, hidden: 0 };
+  for (let round = 0; round < 6 && current + left <= tallest; round++) {
     current += left;
     await page.setViewportSize({ height: current, width });
     await page.waitForTimeout(250);
-    const now = await hidden();
-    if (now >= left) {
-      // The element did not grow with the viewport, so more height shows
-      // nothing more of it.
-      current = before;
-      await page.setViewportSize({ height: current, width });
-      break;
-    }
+    const now = await hiddenPixels(page, tall);
+    if (now === 0) return { changed: true, hidden: 0 };
+    // An element that takes only part of the added height would leave the
+    // rest of the window empty.
+    if (now > left / 4) break;
     left = now;
   }
-  return { height: current, hidden: 0 };
+  await page.setViewportSize({ height, width });
+  await page.waitForTimeout(250);
+  await expandScrollers(page, tall);
+  // Content in a fixed layer adds nothing to the page's height, so the
+  // window has to reach its end.
+  const { bottom, scrolls } = await page.evaluate(() => ({
+    bottom: Math.ceil(
+      Math.max(
+        ...Array.from(document.querySelectorAll("*")).map((element) =>
+          getComputedStyle(element).overflowY === "visible"
+            ? element.getBoundingClientRect().bottom + window.scrollY
+            : 0,
+        ),
+      ),
+    ),
+    scrolls: document.documentElement.scrollHeight,
+  }));
+  if (Math.max(bottom, scrolls) > tallest) {
+    return { changed: true, hidden: Math.max(bottom, scrolls) - height };
+  }
+  if (bottom > scrolls) {
+    await page.setViewportSize({ height: bottom, width });
+    await page.waitForTimeout(250);
+  }
+  return { changed: true, hidden: await hiddenPixels(page, tall) };
+}
+
+/**
+ * The part of an image, counted from the bottom, in which every row of
+ * pixels is the same as the row above it. A window that grew past its
+ * content ends like that, also when a coloured side column runs to the end.
+ * @param page - A browser page to measure in.
+ * @param image - The image file.
+ * @returns A share from 0 to 1.
+ */
+export async function emptyTail(page: Page, image: string): Promise<number> {
+  await showImage(page, image);
+  return page.$eval("#i", (element) => {
+    const picture = element as HTMLImageElement;
+    const { naturalHeight: height, naturalWidth: width } = picture;
+    const strip = 1000;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context || height < 2) return 0;
+    let last: null | Uint32Array = null;
+    for (let end = height; end > 0; end -= strip) {
+      const top = Math.max(0, end - strip);
+      canvas.height = end - top;
+      context.drawImage(picture, 0, -top);
+      const pixels = new Uint32Array(
+        context.getImageData(0, 0, width, end - top).data.buffer,
+      );
+      for (let row = end - top - 1; row >= 0; row--) {
+        const line = pixels.slice(row * width, (row + 1) * width);
+        const below = last;
+        if (below && line.some((pixel, i) => pixel !== below[i])) {
+          return (height - (top + row + 1)) / height;
+        }
+        last = line;
+      }
+    }
+    return 1;
+  });
 }

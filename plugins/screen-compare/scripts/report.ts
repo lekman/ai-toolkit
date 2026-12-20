@@ -35,6 +35,7 @@ import {
   readWork,
   shotsOf,
   type SideName,
+  unchecked,
   unreviewed,
 } from "./work.ts";
 
@@ -158,6 +159,10 @@ const line = totalsLine(work);
 if (line !== "") console.log(line);
 const open = unreviewed(work);
 if (open.length > 0) console.log(`Not reviewed yet: ${open.join(", ")}`);
+const left = unchecked(work);
+if (left.length > 0) {
+  console.log(`Earlier points not checked yet: ${left.join(", ")}`);
+}
 if (single) {
   const megabytes = statSync(out).size / 1024 / 1024;
   console.log(`${megabytes.toFixed(1)} MB`);

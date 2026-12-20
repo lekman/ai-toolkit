@@ -7,6 +7,8 @@
 
 import {
   decisions,
+  earlierPoints,
+  type FixState,
   matchLabel,
   type Pair,
   type SideName,
@@ -53,21 +55,46 @@ function list(items: string[], kind: string): string {
     : `<ol class="${kind}">${items.map((item) => `<li>${inline(item)}</li>`).join("")}</ol>`;
 }
 
+const stateLabel: Record<FixState, string> = {
+  fixed: "Fixed",
+  open: "Still open",
+  partly: "Partly fixed",
+};
+
+function earlierBlock(work: Work, pair: Pair): string {
+  const points = earlierPoints(work, pair.id);
+  if (points.length === 0) return "";
+  const items = points
+    .map(({ now, text }) => {
+      const state = now?.state ?? "unchecked";
+      const label = now === null ? "Not checked" : stateLabel[now.state];
+      const note =
+        now === null || now.note === ""
+          ? ""
+          : `<p class="note">${inline(now.note)}</p>`;
+      return `<li><span class="state ${state}">${label}</span> ${inline(text)}${note}</li>`;
+    })
+    .join("");
+  return `\n<div class="earlier"><h3>From the earlier run (${points.length})</h3><ol>${items}</ol></div>`;
+}
+
 function findingsBlock(work: Work, pair: Pair): string {
   const found = work.findings[pair.id];
+  const earlier = earlierBlock(work, pair);
   if (!found) {
     return pair.built === null
-      ? `<p class="none">Nothing was built for this screen.</p>`
-      : `<p class="pending">Not reviewed yet.</p>`;
+      ? `<p class="none">Nothing was built for this screen.</p>${earlier}`
+      : `<p class="pending">Not reviewed yet.</p>${earlier}`;
   }
+  const differs = work.earlier === null ? "Differs" : "New differences";
   const intended =
     found.intended.length === 0
       ? ""
       : `\n<div class="intended"><h3>Different on purpose (${found.intended.length})</h3>${list(found.intended, "chosen")}</div>`;
   return `<div class="findings">
   <div><h3 class="ok">Matches (${found.matches.length})</h3>${list(found.matches, "ok")}</div>
-  <div><h3 class="bad">Differs (${found.differs.length})</h3>${list(found.differs, "bad")}</div>
-</div>${intended}`;
+  <div><h3 class="bad">${differs} (${found.differs.length})</h3>${list(found.differs, "bad")}</div>
+</div>${earlier}${intended}`;
 }
 
 function figure(
@@ -140,9 +167,24 @@ export function totalsLine(work: Work): string {
   const count = work.config.pairs.length;
   const open = unreviewed(work).length;
   const asked = decisions(work).length;
+  const { fixed, open: still, partly, unchecked } = sum.earlier;
+  const carried = fixed + partly + still + unchecked;
+  const differ =
+    work.earlier === null
+      ? sum.differs === 1
+        ? "differs"
+        : "differ"
+      : sum.differs === 1
+        ? "is a new difference"
+        : "are new differences";
   return [
     `${count} pair${count === 1 ? "" : "s"}.`,
-    `${sum.matches} finding${sum.matches === 1 ? " matches" : "s match"} and ${sum.differs} ${sum.differs === 1 ? "differs" : "differ"}.`,
+    `${sum.matches} finding${sum.matches === 1 ? " matches" : "s match"} and ${sum.differs} ${differ}.`,
+    ...(carried > 0
+      ? [
+          `Of ${carried} from the earlier run, ${fixed} fixed, ${partly} partly fixed and ${still} still open${unchecked > 0 ? `, with ${unchecked} not checked` : ""}.`,
+        ]
+      : []),
     ...(sum.intended > 0 ? [`${sum.intended} more differ on purpose.`] : []),
     ...(open > 0 ? [`${open} not reviewed yet.`] : []),
     ...(asked > 0
@@ -166,8 +208,10 @@ section{padding:24px 16px;border-bottom:1px solid var(--line)}section h2{margin:
 figure{margin:0;min-width:0}figcaption{padding:4px 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 img{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff;display:block}
 .findings{margin-top:16px}
-.findings>div,.intended{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 16px}
-.intended{margin-top:16px}
+.findings>div,.intended,.earlier{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 16px}
+.intended,.earlier{margin-top:16px}
+.state{display:inline-block;padding:0 7px;border-radius:9px;border:1px solid currentColor;font-size:12px;color:var(--muted)}
+.state.fixed{color:var(--ok)}.state.partly{color:var(--note)}.state.open{color:var(--bad)}.note{margin:2px 0 0;color:var(--muted);font-size:13px}
 h3{margin:0 0 6px;font-size:14px}h3.ok{color:var(--ok)}h3.bad{color:var(--bad)}.intended h3{color:var(--note)}
 ol{margin:0;padding-left:20px}li{margin:4px 0}
 .pending,.none{color:var(--muted);font-style:italic;margin:12px 0 0}
@@ -187,7 +231,12 @@ export function renderReport(work: Work, options: RenderOptions): string {
   const { heading, pairs, summary } = work.config;
   const navigation = pairs
     .map((pair, i) => {
-      const count = work.findings[pair.id]?.differs.length;
+      const left = earlierPoints(work, pair.id).filter(
+        ({ now }) => now?.state !== "fixed",
+      ).length;
+      const found = work.findings[pair.id]?.differs.length;
+      const count =
+        found === undefined && left === 0 ? undefined : (found ?? 0) + left;
       const badge = count === undefined ? "" : ` <span>${count}</span>`;
       return `<a href="#p${i + 1}">${escapeHtml(pair.title)}${badge}</a>`;
     })

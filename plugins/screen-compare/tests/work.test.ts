@@ -3,15 +3,20 @@ import { describe, expect, test } from "bun:test";
 import {
   checkConfig,
   checkDecisions,
+  checkEarlierFile,
   checkFindings,
   decisions,
+  earlierPoints,
   exported,
   imageFile,
   mergeFindings,
   missingImages,
   nameOf,
+  pointsToCarry,
+  refuseLostPoints,
   shotsOf,
   totals,
+  unchecked,
   unreviewed,
   type Work,
 } from "../scripts/work.ts";
@@ -201,7 +206,13 @@ describe("findings", () => {
     expect(
       checkFindings("f.json", { overview: { differs: [], matches: ["a"] } }),
     ).toEqual({
-      overview: { decide: [], differs: [], intended: [], matches: ["a"] },
+      overview: {
+        decide: [],
+        differs: [],
+        earlier: [],
+        intended: [],
+        matches: ["a"],
+      },
     });
     expect(() =>
       checkFindings("f.json", { overview: { matches: ["a"] } }),
@@ -221,7 +232,7 @@ describe("findings", () => {
           ["constructor"],
         ),
       ),
-    ).toEqual({ ...entry, decide: [], intended: [] });
+    ).toEqual({ ...entry, decide: [], earlier: [], intended: [] });
   });
 
   test("a pair in two files and a key that is no pair are refused", () => {
@@ -245,6 +256,7 @@ describe("a work directory", () => {
     config: checkConfig("compare.json", base),
     decide: null,
     directory: "/work",
+    earlier: null,
     findings: {
       overview: {
         decide: [
@@ -256,6 +268,7 @@ describe("a work directory", () => {
           },
         ],
         differs: ["a", "b"],
+        earlier: [],
         intended: ["c"],
         matches: ["d"],
       },
@@ -279,7 +292,12 @@ describe("a work directory", () => {
   });
 
   test("counts the findings, and a pair with nothing built needs none", () => {
-    expect(totals(work)).toEqual({ differs: 2, intended: 1, matches: 1 });
+    expect(totals(work)).toEqual({
+      differs: 2,
+      earlier: { fixed: 0, open: 0, partly: 0, unchecked: 0 },
+      intended: 1,
+      matches: 1,
+    });
     expect(unreviewed(work)).toEqual([]);
     expect(unreviewed({ ...work, findings: {} })).toEqual(["overview"]);
   });
@@ -297,6 +315,7 @@ describe("a work directory", () => {
         steps: [],
         target: "pages-overview--default",
       },
+      earlier: [],
       findings: work.findings.overview ?? null,
       id: "overview",
       match: "same",
@@ -474,7 +493,13 @@ describe("declared choices and decisions", () => {
         matches: [],
       },
     });
-    const own = { config, decide: null, directory: "/w", findings: found };
+    const own = {
+      config,
+      decide: null,
+      directory: "/w",
+      earlier: null,
+      findings: found,
+    };
     expect(decisions(own).map((decision) => decision.question)).toEqual([
       "From a reviewer?",
     ]);
@@ -482,5 +507,93 @@ describe("declared choices and decisions", () => {
       { pairs: ["overview"], question: "The final one?" },
     ]);
     expect(decisions({ ...own, decide: final })).toEqual(final);
+  });
+});
+
+describe("points from an earlier run", () => {
+  const config = checkConfig("compare.json", base);
+  const entry = (more: object) =>
+    checkFindings("f.json", {
+      overview: { differs: [], matches: [], ...more },
+    });
+  const first: Work = {
+    config,
+    decide: null,
+    directory: "/first",
+    earlier: null,
+    findings: entry({ differs: ["No footer.", "Blue button.", "Old title."] }),
+  };
+  const second: Work = {
+    ...first,
+    directory: "/second",
+    earlier: { from: "/first", points: pointsToCarry(first) },
+    findings: entry({
+      differs: ["A new banner."],
+      earlier: [
+        { note: "It is there.", point: 1, state: "fixed" },
+        { note: "The text is still blue.", point: 2, state: "partly" },
+      ],
+    }),
+  };
+
+  test("a first run hands on its differences", () => {
+    expect(pointsToCarry(first)).toEqual({
+      overview: [
+        { note: "", state: null, text: "No footer." },
+        { note: "", state: null, text: "Blue button." },
+        { note: "", state: null, text: "Old title." },
+      ],
+    });
+  });
+
+  test("a later run hands on what is not fixed, then what it found", () => {
+    expect(pointsToCarry(second)).toEqual({
+      overview: [
+        {
+          note: "The text is still blue.",
+          state: "partly",
+          text: "Blue button.",
+        },
+        { note: "", state: "open", text: "Old title." },
+        { note: "", state: null, text: "A new banner." },
+      ],
+    });
+  });
+
+  test("a point without an answer is named", () => {
+    expect(unchecked(second)).toEqual(["overview 3"]);
+    expect(earlierPoints(second, "overview")[2]?.now).toBeNull();
+    expect(unchecked(first)).toEqual([]);
+  });
+
+  test("an answer needs a known state, a note and its own point", () => {
+    expect(() =>
+      entry({ earlier: [{ note: "", point: 1, state: "done" }] }),
+    ).toThrow("earlier 1: needs");
+    const answer = { note: "", point: 1, state: "open" };
+    expect(() => entry({ earlier: [answer, answer] })).toThrow(
+      "answered twice",
+    );
+  });
+
+  test("a point on a pair that is gone, or an answer on no point, is refused", () => {
+    expect(() => refuseLostPoints(second.earlier, {}, ["orders"])).toThrow(
+      `points on "overview", which is no pair here`,
+    );
+    expect(() =>
+      refuseLostPoints(
+        null,
+        entry({ earlier: [{ note: "", point: 1, state: "open" }] }),
+        ["overview"],
+      ),
+    ).toThrow("answers earlier point 1, and it has 0");
+  });
+
+  test("earlier.json is read back as it was written", () => {
+    const earlier = JSON.parse(JSON.stringify(second.earlier));
+    expect(checkEarlierFile("earlier.json", earlier)).toEqual(earlier);
+    expect(() => checkEarlierFile("earlier.json", { points: {} })).toThrow(
+      "carry.ts",
+    );
   });
 });

@@ -124,17 +124,23 @@ bun "${CLAUDE_PLUGIN_ROOT}/scripts/capture.ts" $W
 ```
 
 The script opens every screen at the set width with the light colour
-scheme, grows the window until a page that scrolls inside itself shows all
-of its content, and saves one full-page image per screen in `$W/reference/`
-and `$W/built/`. A zip or folder is served on `127.0.0.1` by the script
+scheme and saves one full-page image per screen in `$W/reference/` and
+`$W/built/`. A page that scrolls inside itself, or inside a frame, is made
+to show all of its content first. The window grows when the page follows
+it, and otherwise the scrolling element does. A page that still hides
+something, or whose image has an empty lower half, is refused and not
+saved. A zip or folder is served on `127.0.0.1` by the script
 itself. A Storybook must already be running or served, and every story id
 is checked against its `index.json` first. The script does not start
 anything.
 
 It tries every screen, names the ones that failed, and exits 1 when any
-did. Correct `compare.json` and run it again. `--side reference` or
+did. It ends with the folder that holds each side's images, and for a zip
+or a folder the one that holds its pages. Those two go into the reviewers'
+brief. Correct `compare.json` and run it again. `--side reference` or
 `--side built` captures one side, and `--keep` leaves a screen alone when
-its image exists.
+its image exists. With `--keep` a zip is still unpacked, so the pages can
+be read. When the zip itself is gone, the last lines say so.
 
 ### A Screen in a State
 
@@ -272,6 +278,44 @@ entries. Without it, the report shows theirs as they are. Add a question of
 your own when the findings together raise one that no single pair does,
 such as whether the built side may merge as it is.
 
+### A Run After Fixes
+
+To show what the fixes closed, make a new work directory for the second
+run, with the same pairs and the same pair ids, capture it, and carry the
+first run's differences into it:
+
+```bash
+bun "${CLAUDE_PLUGIN_ROOT}/scripts/carry.ts" $W <the first run's work directory>
+```
+
+It writes `$W/earlier.json` and prints every point, numbered within its
+pair. Copy each pair's points into the brief. A reviewer answers every one
+under `earlier`, and lists under `differs` only what the first run did not
+have:
+
+```json
+{
+  "overview": {
+    "matches": ["The title reads `Overview`."],
+    "differs": [],
+    "earlier": [
+      { "point": 1, "state": "fixed", "note": "The footer line is there." },
+      {
+        "point": 2,
+        "state": "partly",
+        "note": "The bar is there, without its icon."
+      }
+    ]
+  }
+}
+```
+
+`state` is `fixed`, `partly` or `open`. The report marks each point under
+its pair and counts them, and names the points nobody answered. A third run
+carries what the second left open or partly fixed, with its note, and what
+the second found. When a page that was `missing` has been built, change its
+pair to the new screen and keep its id.
+
 ## 4. Build the Report
 
 ```bash
@@ -321,5 +365,6 @@ bun "${CLAUDE_PLUGIN_ROOT}/scripts/export.ts" $W
 
 It writes `$W/screens.json` with every pair's id, its two screens with the
 path of each image, and its findings, or null for a pair not reviewed, and
-with the chosen differences and the questions to decide. Run
+with the chosen differences, the questions to decide and the earlier run's
+points. Run
 it again after `compare.json` or a findings file changes.

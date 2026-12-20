@@ -751,7 +751,7 @@ nodes:
     title: A reviewer reads the reference and the built screen on one page
     outcome: A person who reviews an interface against its reference reads one report with both sides of every screen, and does not open each screen twice.
     parent: null
-    covers: [SRC-28, SRC-29]
+    covers: [SRC-28, SRC-29, SRC-31]
     non_goals:
       - Comparing pixels
       - Signing in to an application, or clicking through one
@@ -772,7 +772,7 @@ nodes:
     title: Both sides of a comparison are captured from one pairs file
     outcome: Every screen the pairs file names has a full-page image at the set width, whatever kind its side is.
     parent: E-6
-    covers: [SRC-28, SRC-29]
+    covers: [SRC-28, SRC-29, SRC-31]
     non_goals:
       - Starting the application or the Storybook that is captured
     depends_on: []
@@ -804,6 +804,24 @@ nodes:
     depends_on: [S-42]
     pipeline: pull-request
     size: S
+  - id: S-50
+    issue: 401
+    type: story
+    title: A page that scrolls inside a fixed element is captured whole or refused
+    outcome: A page whose scrolling element or frame does not follow the window is captured with all of its content, and an image with an empty lower half is not saved.
+    parent: F-18
+    depends_on: [S-42]
+    pipeline: pull-request
+    size: S
+  - id: S-51
+    issue: 402
+    type: story
+    title: The capture names the folders a reviewer reads
+    outcome: The capture ends with the folder of each side's images and of its pages, also when every image is kept.
+    parent: F-18
+    depends_on: [S-42]
+    pipeline: pull-request
+    size: S
 
   - id: F-19
     issue: 388
@@ -811,7 +829,7 @@ nodes:
     title: A report with each pair side by side
     outcome: A reviewer opens one HTML report and reads, under the two images of each pair, what matches and what differs.
     parent: E-6
-    covers: [SRC-28, SRC-29]
+    covers: [SRC-28, SRC-29, SRC-31]
     non_goals:
       - A dated report committed to a repository, and before and after rounds, which stay with the repository that needs them
     depends_on: [F-18]
@@ -847,6 +865,15 @@ nodes:
     type: story
     title: Chosen differences are listed once in the pairs file
     outcome: The pairs file lists the differences made on purpose, the report shows them before the pairs, and a reviewer reports each at most once per pair.
+    parent: F-19
+    depends_on: [S-45]
+    pipeline: pull-request
+    size: S
+  - id: S-52
+    issue: 403
+    type: story
+    title: A second run marks each point of the first
+    outcome: The report of a second run shows every difference the first run found as fixed, partly fixed or still open.
     parent: F-19
     depends_on: [S-45]
     pipeline: pull-request

@@ -33,8 +33,9 @@ the reference screen.
 1. **Capture.** `scripts/capture.ts` opens every screen in Playwright's
    Chromium at the set width and saves one full-page image. A zip or folder
    is served on `127.0.0.1` by the script. A page that scrolls inside one
-   tall element is captured whole, because the script grows the window
-   until nothing in that element is hidden. Story ids are checked against
+   tall element or frame is captured whole. The script grows the window
+   when the page follows it, and the element itself when it does not, and
+   it refuses an image whose lower half came out empty. Story ids are checked against
    the Storybook's `index.json` before anything is opened.
 2. **Review.** `scripts/tiles.ts` cuts the images into tiles a model can
    read. Subagents get the [reviewer brief](skills/compare/reviewer-brief.md)
@@ -44,7 +45,11 @@ the reference screen.
 3. **Report.** `scripts/report.ts` writes a folder with `index.html` and the
    images, or one HTML file with the images inside it. The report ends with
    the questions to decide, each with its options and what it blocks.
-4. **Share.** The folder goes on the tailnet with the
+4. **Compare again.** After fixes, `scripts/carry.ts` takes the differences
+   of an earlier run into a new one. The reviewers mark each as fixed,
+   partly fixed or still open, and the report shows the mark under the
+   pair.
+5. **Share.** The folder goes on the tailnet with the
    [share](../share/README.md) plugin. The single file is for a claude.ai
    artifact, when the operator asks for one and both sides may be
    published there.
@@ -75,6 +80,6 @@ the reference screen.
 bun run --cwd plugins/screen-compare check
 ```
 
-The tests cover reading `compare.json`, turning targets into addresses and
-rendering the report. The scripts that drive the browser have no test and
+The tests cover reading `compare.json`, turning targets into addresses,
+carrying an earlier run's points and rendering the report. The scripts that drive the browser have no test and
 are checked by running them against a small folder of pages.

@@ -161,3 +161,10 @@ sources:
       served over HTTPS by default, the printed links are https, and sites
       already shared over plain HTTP move to HTTPS.
     from: "Commander brief H-1220-40, 20 December 2026: a shared Storybook answered on the server and did not open in the operator's browser over http"
+  - id: SRC-31
+    text: >-
+      A comparison captures a page that scrolls inside an element which does
+      not follow the window, or refuses the image. The reviewer is given the
+      folders that exist, also when images are kept. A second run shows each
+      point of the first as fixed, partly fixed or still open.
+    from: "Commander brief H-1220-55, 20 December 2026: a real run saved a mostly blank image with no warning, named a folder that did not exist, and merged two runs by hand"

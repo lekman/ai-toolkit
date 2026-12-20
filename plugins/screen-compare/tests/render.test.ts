@@ -33,6 +33,7 @@ const work: Work = {
   }),
   decide: null,
   directory: "/work",
+  earlier: null,
   findings: {
     overview: {
       decide: [
@@ -44,6 +45,7 @@ const work: Work = {
         },
       ],
       differs: ["The footer line is missing.", "Shows <b> as text."],
+      earlier: [],
       intended: ["The date picker was left out."],
       matches: ["The title reads `Overview`."],
     },
@@ -161,5 +163,62 @@ describe("renderReport", () => {
     expect(renderReport(work, { ...options, link: false })).not.toContain(
       '<a href="reference/',
     );
+  });
+});
+
+describe("a run after an earlier one", () => {
+  const found = work.findings.overview;
+  if (!found) throw new Error("the fixture has no overview findings");
+  const second: Work = {
+    ...work,
+    earlier: {
+      from: "/before",
+      points: {
+        "orders-state-empty": [
+          { note: "", state: null, text: "The filter bar is missing." },
+        ],
+        overview: [
+          { note: "", state: null, text: "The title was `Start`." },
+          { note: "Was grey.", state: "open", text: "The button is blue." },
+        ],
+      },
+    },
+    findings: {
+      overview: {
+        ...found,
+        earlier: [
+          { note: "Reads `Overview` now.", point: 1, state: "fixed" },
+          { note: "The colour fits, the size not.", point: 2, state: "partly" },
+        ],
+      },
+    },
+  };
+  const page = renderReport(second, options);
+
+  test("marks each earlier point under its pair", () => {
+    expect(page).toContain("<h3>From the earlier run (2)</h3>");
+    expect(page).toContain(
+      `<li><span class="state fixed">Fixed</span> The title was <code>Start</code>.<p class="note">Reads <code>Overview</code> now.</p></li>`,
+    );
+    expect(page).toContain(`<span class="state partly">Partly fixed</span>`);
+    expect(page).toContain(`<h3 class="bad">New differences (2)</h3>`);
+  });
+
+  test("shows a point nobody checked, also on a pair not reviewed yet", () => {
+    expect(page).toContain(
+      `<span class="state unchecked">Not checked</span> The filter bar is missing.`,
+    );
+  });
+
+  test("counts what is left in the menu and the totals", () => {
+    expect(page).toContain(`<a href="#p1">Overview <span>3</span></a>`);
+    expect(page).toContain(`<a href="#p2">Orders, empty <span>1</span></a>`);
+    expect(totalsLine(second)).toContain(
+      "2 are new differences. Of 3 from the earlier run, 1 fixed, 1 partly fixed and 0 still open, with 1 not checked.",
+    );
+  });
+
+  test("a first run has no such block", () => {
+    expect(renderReport(work, options)).not.toContain("earlier run");
   });
 });

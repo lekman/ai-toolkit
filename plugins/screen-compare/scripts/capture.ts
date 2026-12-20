@@ -11,7 +11,8 @@
  * `captures.json` records what was opened and when.
  *
  * `--keep` leaves a screen alone when its image exists, so a screen that was
- * captured by hand is not replaced. Every screen is tried before the script
+ * captured by hand is not replaced. The last lines name the folders a
+ * reviewer reads, each side's images and the source of its pages. Every screen is tried before the script
  * stops, and it exits 1 when any of them failed.
  */
 
@@ -28,7 +29,12 @@ import {
 import { extname, join, resolve } from "node:path";
 import { chromium, type Page, type Response } from "playwright";
 
-import { growToContent, servePages } from "./browser.system.ts";
+import {
+  drawsBelow,
+  emptyTail,
+  growToContent,
+  servePages,
+} from "./browser.system.ts";
 import { pagesRoot, targetUrl, unknownStories } from "./targets.ts";
 import {
   imageFile,
@@ -69,6 +75,9 @@ const work = readWork(workArgument);
 const failures: string[] = [];
 const capturesPath = join(work.directory, "captures.json");
 const captures = earlierCaptures();
+/** Where the pages of a zip or a folder are, once they are unpacked. */
+const pagesFolders: Partial<Record<SideName, string>> = {};
+const sourceProblems: Partial<Record<SideName, string>> = {};
 
 /** What an earlier run recorded, or nothing when this is the first run. */
 function earlierCaptures(): Record<string, Record<string, Capture>> {
@@ -272,7 +281,9 @@ async function shoot(
   side: Side,
   shots: Shot[],
 ): Promise<void> {
-  const folder = pagesFolder(sideName, side);
+  const problem = sourceProblems[sideName];
+  if (problem !== undefined) throw new Error(problem);
+  const folder = pagesFolders[sideName];
   if (side.kind === "storybook") await checkStories(side, shots);
   const server = folder === undefined ? undefined : servePages(folder);
   const browser = await chromium.launch();
@@ -300,11 +311,24 @@ async function shoot(
         const grown = await growToContent(page, width, 900);
         if (grown.hidden > 0) {
           throw new Error(
-            `the page scrolls inside an element with ${grown.hidden} px more than the script will show. Capture it by hand`,
+            `the page scrolls inside an element with ${grown.hidden} px more than the script could show. Capture it by hand`,
           );
         }
         const image = unfinished(sideName, shot.name, ".png");
         await page.screenshot({ fullPage: true, path: image });
+        if (grown.changed) {
+          const measure = await context.newPage();
+          const { height: size, share: empty } = await emptyTail(
+            measure,
+            image,
+          ).finally(() => measure.close());
+          if (empty > 0.5 && !(await drawsBelow(page, size * (1 - empty)))) {
+            rmSync(image);
+            throw new Error(
+              `the page scrolls inside an element, and the lower ${Math.round(empty * 100)}% of the image came out empty. The image was not saved. Capture it by hand`,
+            );
+          }
+        }
         replaceImage(sideName, shot.name, image, ".png");
         const height = await page.evaluate(
           () => document.documentElement.scrollHeight,
@@ -331,6 +355,14 @@ for (const sideName of sides) {
   if (onlySide !== undefined && onlySide !== sideName) continue;
   const side = work.config[sideName];
   mkdirSync(join(work.directory, sideName), { recursive: true });
+  if (side.kind === "zip" || side.kind === "folder") {
+    // The reviewers read the pages' source, also when every image is kept.
+    try {
+      pagesFolders[sideName] = pagesFolder(sideName, side);
+    } catch (error) {
+      sourceProblems[sideName] = (error as Error).message;
+    }
+  }
   const shots = shotsOf(work.config, sideName).filter(
     (shot) => !keep || imageFile(work.directory, sideName, shot.name) === null,
   );
@@ -343,6 +375,17 @@ for (const sideName of sides) {
   }
 }
 writeFileSync(capturesPath, `${JSON.stringify(captures, null, 2)}\n`);
+
+for (const sideName of sides) {
+  if (onlySide !== undefined && onlySide !== sideName) continue;
+  console.log(`${sideName} images: ${join(work.directory, sideName)}`);
+  const folder = pagesFolders[sideName];
+  const problem = sourceProblems[sideName];
+  if (folder !== undefined) console.log(`${sideName} source: ${folder}`);
+  if (problem !== undefined) {
+    console.log(`${sideName} source: none, because ${problem}`);
+  }
+}
 
 if (failures.length > 0) {
   console.error(["These screens have no new image:", ...failures].join("\n"));

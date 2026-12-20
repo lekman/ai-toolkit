@@ -9,7 +9,9 @@
  *   bun share.ts up                start the files site and put it on the tailnet
  *   bun share.ts down              take the files site off the tailnet and stop it
  *   bun share.ts serve             run the files site in the foreground (`up` starts this)
- *   bun share.ts expose <port>     put a site listening on 127.0.0.1:<port> on the tailnet
+ *   bun share.ts expose <port>     put a site listening on 127.0.0.1:<port> on the tailnet over HTTPS
+ *                                  (--http for plain HTTP)
+ *   bun share.ts secure            move every site shared over plain HTTP to HTTPS
  *   bun share.ts unexpose <port>   take it off again
  *   bun share.ts exposed           list what this machine serves on the tailnet
  *   bun share.ts page <file.md>... [--slug S] [--name N]   share a Markdown page
@@ -63,6 +65,8 @@ import {
   HOME_PATH,
   homePage,
   PAGES_PATH,
+  type PlainSite,
+  plainSites,
   readConfig,
   readPages,
   readStatus,
@@ -469,6 +473,20 @@ export function handle(
 
 const TAILSCALE_APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 
+/** Runs tailscale and reports whether it worked, for a step that may have nothing to do. */
+function tailscaleQuiet(args: string[]): boolean {
+  const bin =
+    existsSync(TAILSCALE_APP) && !onPath("tailscale")
+      ? TAILSCALE_APP
+      : "tailscale";
+  try {
+    execFileSync(bin, args, { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function tailscale(args: string[]): string {
   const bin =
     existsSync(TAILSCALE_APP) && !onPath("tailscale")
@@ -554,10 +572,60 @@ function wideListeners(p: number): string[] {
   }
 }
 
-/** Puts 127.0.0.1:<port> on the tailnet and returns the tailnet address, after checking it answers there. */
+type ServeStatus = Parameters<typeof plainSites>[0];
+
+const serveStatus = (): ServeStatus =>
+  JSON.parse(tailscale(["serve", "status", "--json"]) || "{}") as ServeStatus;
+
+/** Serves every path of a site on its port. Stops at the first that fails. */
+const serveSite = (scheme: "http" | "https", site: PlainSite): boolean =>
+  site.handlers.every(({ path, proxy }) =>
+    tailscaleQuiet([
+      "serve",
+      "--bg",
+      `--${scheme}=${site.port}`,
+      ...(path === "/" ? [] : [`--set-path=${path}`]),
+      proxy,
+    ]),
+  );
+
+/**
+ * Serves a plain HTTP site over HTTPS on the same port, with the same paths.
+ * A port has one scheme, so HTTP goes off first, and comes back when HTTPS
+ * cannot be set.
+ */
+function moveToHttps(site: PlainSite): boolean {
+  if (!tailscaleQuiet(["serve", `--http=${site.port}`, "off"])) return false;
+  if (serveSite("https", site)) return true;
+  tailscaleQuiet(["serve", `--https=${site.port}`, "off"]);
+  serveSite("http", site);
+  return false;
+}
+
+/**
+ * The tailnet address answers from this machine. The first request to a new
+ * HTTPS port can wait for its certificate, so it is tried six times.
+ */
+async function probeTailnet(
+  url: string,
+): Promise<null | { status: number; text: string }> {
+  for (let i = 0; i < 6; i++) {
+    const seen = await probe(url);
+    if (seen) return seen;
+    await Bun.sleep(1000);
+  }
+  return null;
+}
+
+/**
+ * Puts 127.0.0.1:<port> on the tailnet and returns the tailnet address, after
+ * checking it answers there. The address is HTTPS unless `plain` asks for
+ * HTTP, because a browser that knows the tailnet's name from an HTTPS page
+ * refuses the same name over HTTP.
+ */
 export async function expose(
   p: number,
-  label: { description?: string; name?: string } = {},
+  label: { description?: string; name?: string; plain?: boolean } = {},
 ): Promise<string> {
   if (!(await answers(`http://127.0.0.1:${p}/`)))
     fail(
@@ -565,13 +633,26 @@ export async function expose(
       `Nothing answers on http://127.0.0.1:${p}/. Start the site first, bound to 127.0.0.1.`,
     );
   const wide = wideListeners(p);
-  tailscale(["serve", "--bg", `--http=${p}`, `http://127.0.0.1:${p}`]);
-  const url = `http://${dnsName()}:${p}/`;
-  const seen = await probe(url);
+  const scheme = label.plain ? "http" : "https";
+  const before = plainSites(serveStatus()).find((site) => site.port === p);
+  if (label.plain) {
+    if (!before) tailscaleQuiet(["serve", `--https=${p}`, "off"]);
+  } else if (before && !moveToHttps(before)) {
+    fail(
+      1,
+      `Port ${p} is still served over HTTP, because tailscale could not serve it over HTTPS. Check that HTTPS certificates are on for the tailnet, or use --http.`,
+    );
+  }
+  tailscale(["serve", "--bg", `--${scheme}=${p}`, `http://127.0.0.1:${p}`]);
+  const url = `${scheme}://${dnsName()}:${p}/`;
+  const seen = await probeTailnet(url);
   if (!seen)
     fail(
       1,
-      `tailscale serve is set, but ${url} does not answer from this machine.`,
+      `tailscale serve is set, but ${url} does not answer from this machine.` +
+        (label.plain
+          ? ""
+          : " HTTPS needs certificates turned on for the tailnet (admin console, DNS, HTTPS Certificates). Use --http to share over plain HTTP instead."),
     );
   if (hostRefused(seen))
     fail(
@@ -591,6 +672,18 @@ export async function expose(
     });
   await refresh().catch(() => undefined);
   return url;
+}
+
+/** Moves every site on the tailnet from plain HTTP to HTTPS, and says which could not move. */
+async function secure(): Promise<{ failed: number[]; moved: string[] }> {
+  const failed: number[] = [];
+  const moved: string[] = [];
+  for (const site of plainSites(serveStatus())) {
+    if (moveToHttps(site)) moved.push(`https://${dnsName()}:${site.port}/`);
+    else failed.push(site.port);
+  }
+  await refresh().catch(() => undefined);
+  return { failed, moved };
 }
 
 /** The address a person opens for a path on the site: the public address when set, else the tailnet's. */
@@ -806,7 +899,8 @@ async function main(argv: string[]) {
     case "up":
       return console.log(await up());
     case "down": {
-      tailscale(["serve", `--http=${port()}`, "off"]);
+      tailscaleQuiet(["serve", `--https=${port()}`, "off"]);
+      tailscaleQuiet(["serve", `--http=${port()}`, "off"]);
       const pidFile = join(home(), "site.pid");
       if (existsSync(pidFile)) {
         try {
@@ -829,6 +923,7 @@ async function main(argv: string[]) {
         ...(str(opts.description)
           ? { description: str(opts.description) }
           : {}),
+        ...(opts.http ? { plain: true } : {}),
       });
       console.log(url);
       return console.log(`Listed on ${linkFor(`${HOME_PATH}/`)}`);
@@ -903,15 +998,31 @@ async function main(argv: string[]) {
       const p = Number(rest[0]);
       if (!Number.isInteger(p) || p <= 0)
         return fail(2, "unexpose needs a port");
-      tailscale(["serve", `--http=${p}`, "off"]);
+      if (p === 443)
+        return fail(2, "Port 443 holds the home page, so it stays.");
+      const https = tailscaleQuiet(["serve", `--https=${p}`, "off"]);
+      const http = tailscaleQuiet(["serve", `--http=${p}`, "off"]);
+      if (!https && !http)
+        return fail(1, `tailscale could not take port ${p} off the tailnet.`);
       return console.log(`Port ${p} is off the tailnet.`);
+    }
+    case "secure": {
+      const { failed, moved } = await secure();
+      for (const url of moved) console.log(url);
+      if (failed.length)
+        return fail(1, `Still on plain HTTP: ${failed.join(", ")}.`);
+      return console.log(
+        moved.length
+          ? `${moved.length} site(s) moved from HTTP to HTTPS. Listed on ${linkFor(`${HOME_PATH}/`)}`
+          : "No site is shared over plain HTTP.",
+      );
     }
     case "exposed":
       return console.log(tailscale(["serve", "status"]).trim());
     default:
       return fail(
         2,
-        "usage: share.ts add|remove|list|up|down|serve|expose|unexpose|exposed|page|unpage|name|refresh|home (see the header of this file)",
+        "usage: share.ts add|remove|list|up|down|serve|expose|unexpose|exposed|secure|page|unpage|name|refresh|home (see the header of this file)",
       );
   }
 }

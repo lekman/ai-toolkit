@@ -155,3 +155,9 @@ sources:
       steps that bring its page to a state, and differences that were
       chosen are listed once in the pairs file.
     from: "Commander brief H-1220-37, 20 December 2026: the first real run wrote its decisions by hand and captured five states of one page with a separate script"
+  - id: SRC-30
+    text: >-
+      A site shared on the tailnet opens on the operator's devices. It is
+      served over HTTPS by default, the printed links are https, and sites
+      already shared over plain HTTP move to HTTPS.
+    from: "Commander brief H-1220-40, 20 December 2026: a shared Storybook answered on the server and did not open in the operator's browser over http"

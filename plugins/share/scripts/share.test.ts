@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -10,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { addPage, discover } from "./home";
+import { addPage, discover, plainSites } from "./home";
 import {
   addShare,
   handle,
@@ -413,3 +414,160 @@ test("the CLI shares and removes a page, and names a service, without touching t
   ).toEqual({ name: "Design system", description: "Components" });
   expect(run("name", "abc", "x").exitCode).toBe(2);
 });
+
+test("only ports without HTTPS count as plain sites, with every path they serve", () => {
+  expect(
+    plainSites({
+      TCP: {
+        "443": { HTTPS: true },
+        "5440": {},
+        "6006": {},
+      },
+      Web: {
+        "host.ts.net:443": {
+          Handlers: { "/": { Proxy: "http://127.0.0.1:7400" } },
+        },
+        "host.ts.net:6006": {
+          Handlers: {
+            "/": { Proxy: "http://127.0.0.1:6006" },
+            "/docs": { Proxy: "http://127.0.0.1:6007" },
+          },
+        },
+      },
+    }),
+  ).toEqual([
+    {
+      handlers: [
+        { path: "/", proxy: "http://127.0.0.1:6006" },
+        { path: "/docs", proxy: "http://127.0.0.1:6007" },
+      ],
+      port: 6006,
+    },
+  ]);
+  expect(plainSites({})).toEqual([]);
+});
+
+/**
+ * A stand-in for the tailscale command that keeps its serve settings in a
+ * file, so a test never changes the machine's own. As the real one does, it
+ * refuses a port that is already served with the other scheme.
+ */
+const FAKE_TAILSCALE = `#!${process.execPath}
+import { readFileSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const file = process.env.FAKE_STATE;
+const state = JSON.parse(readFileSync(file, "utf8"));
+if (args[0] === "status") {
+  console.log(JSON.stringify({ Self: { DNSName: "host.ts.net." } }));
+} else if (args[1] === "status") {
+  console.log(JSON.stringify(state));
+} else {
+  const [, scheme, port] = /^--(https?)=(\\d+)$/.exec(args.find((a) => /^--https?=/.test(a)));
+  const https = scheme === "https";
+  const key = "host.ts.net:" + port;
+  const has = state.TCP[port];
+  if (has && !!has.HTTPS !== https) process.exit(1);
+  if (args.at(-1) === "off") {
+    if (!has) process.exit(1);
+    delete state.TCP[port];
+    delete state.Web[key];
+  } else {
+    if (https && process.env.FAKE_NO_HTTPS) process.exit(1);
+    const path = args.find((a) => a.startsWith("--set-path="))?.slice(11) ?? "/";
+    state.TCP[port] = https ? { HTTPS: true } : { HTTP: true };
+    state.Web[key] ??= { Handlers: {} };
+    state.Web[key].Handlers[path] = { Proxy: args.at(-1) };
+  }
+  writeFileSync(file, JSON.stringify(state));
+}
+`;
+
+function fakeTailnet(extra: Record<string, string> = {}) {
+  const bin = join(src, "..", "bin");
+  const state = join(src, "..", "serve.json");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "tailscale"), FAKE_TAILSCALE);
+  chmodSync(join(bin, "tailscale"), 0o755);
+  writeFileSync(
+    state,
+    JSON.stringify({
+      TCP: { "443": { HTTPS: true }, "6006": { HTTP: true } },
+      Web: {
+        "host.ts.net:443": {
+          Handlers: { "/home": { Proxy: "http://127.0.0.1:9" } },
+        },
+        "host.ts.net:6006": {
+          Handlers: {
+            "/": { Proxy: "http://127.0.0.1:9" },
+            "/docs": { Proxy: "http://127.0.0.1:9" },
+          },
+        },
+      },
+    }),
+  );
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    FAKE_STATE: state,
+    PATH: `${bin}:${process.env.PATH}`,
+    SHARE_HOME: root,
+    ...extra,
+  };
+  delete env.SHARE_NO_TAILNET;
+  return {
+    read: () => JSON.parse(readFileSync(state, "utf8")),
+    run: (...args: string[]) =>
+      Bun.spawnSync([process.execPath, SCRIPT, ...args], { env }),
+  };
+}
+
+/** Each of these tests starts some ten processes. */
+const SLOW = 30_000;
+
+test(
+  "secure moves a plain site to HTTPS with its paths, and leaves the rest",
+  () => {
+    const { read, run } = fakeTailnet();
+    const first = run("secure");
+    expect(first.exitCode).toBe(0);
+    expect(first.stdout.toString()).toContain("https://host.ts.net:6006/");
+    const state = read();
+    expect(state.TCP).toEqual({
+      "443": { HTTPS: true },
+      "6006": { HTTPS: true },
+    });
+    expect(Object.keys(state.Web["host.ts.net:6006"].Handlers)).toEqual([
+      "/",
+      "/docs",
+    ]);
+    expect(run("secure").stdout.toString()).toContain(
+      "No site is shared over plain HTTP.",
+    );
+  },
+  SLOW,
+);
+
+test(
+  "a site that cannot move to HTTPS stays on HTTP",
+  () => {
+    const { read, run } = fakeTailnet({ FAKE_NO_HTTPS: "1" });
+    const before = read();
+    const result = run("secure");
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr.toString()).toContain("Still on plain HTTP: 6006.");
+    expect(read()).toEqual(before);
+  },
+  SLOW,
+);
+
+test(
+  "unexpose takes a port off whichever scheme it has, and never the home page's",
+  () => {
+    const { read, run } = fakeTailnet();
+    expect(run("unexpose", "6006").exitCode).toBe(0);
+    expect(read().TCP).toEqual({ "443": { HTTPS: true } });
+    expect(run("unexpose", "6006").exitCode).toBe(1);
+    expect(run("unexpose", "443").exitCode).toBe(2);
+    expect(read().TCP).toEqual({ "443": { HTTPS: true } });
+  },
+  SLOW,
+);

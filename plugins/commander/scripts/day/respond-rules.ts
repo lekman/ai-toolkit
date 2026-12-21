@@ -81,7 +81,7 @@ const A_DAY =
 
 /** A decision that only puts the ask off, such as "moved to Thursday". It does not answer it. */
 const PUT_OFF = new RegExp(
-  `\\b(?:moved?|push(?:ed)?|reschedul\\w+)(?: it| this)? (?:back )?(?:to|until) ${A_DAY}|\\b(?:postpone[sd]?|defer(?:s|red)?|on hold|parked?|not yet|ask (?:me )?again|later|tomorrow|next week|wait(?:s|ing)? (?:for|until))\\b`,
+  `\\b(?:moved?|push(?:ed)?|reschedul\\w+)(?: it| this)? (?:back )?(?:to|until) ${A_DAY}|\\b(?:postpone[sd]?|defer(?:s|red)?|on hold|parked?|not yet|ask (?:me )?again|later|tomorrow|next week|wait(?:s|ing)? (?:for|until|on))\\b`,
   "i",
 );
 

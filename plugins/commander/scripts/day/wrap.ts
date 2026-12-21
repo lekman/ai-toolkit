@@ -28,7 +28,7 @@ import { join } from "node:path";
 import type { Meeting } from "./model.ts";
 
 import { calendarColours } from "./agenda.ts";
-import { openAsks, wrapClosings, writeClosing } from "./close-asks.ts";
+import { settleAsks } from "./close-asks.ts";
 import {
   appendCapacity,
   calendarText,
@@ -72,7 +72,7 @@ import {
   WORK_TO,
   wrapTarget,
 } from "./model.ts";
-import { landedReader, readPrs } from "./prs-io.ts";
+import { readPrs } from "./prs-io.ts";
 import { publishPage } from "./publish.ts";
 import { renderEvening } from "./render.ts";
 import {
@@ -137,7 +137,13 @@ export function wrapDay(
   // First, so an ask closed here counts as done today and leaves the list.
   const asksClosed =
     operator && !options.catchUp
-      ? closeAsks(date, config, operator, !!options.dryRun, warnings)
+      ? settleAsks(
+          date,
+          config,
+          operator,
+          { dryRun: !!options.dryRun, forWrap: true, time: clock() },
+          warnings,
+        )
       : [];
   const found = report(date);
   for (const client of found.clients) names.set(client.id, client.name);
@@ -301,50 +307,6 @@ export function missingDays(
 
 /** The time now, as "HH:MM UTC". */
 const clock = () => `${new Date().toISOString().slice(11, 16)} UTC`;
-
-/**
- * Close the asks that need no answer from the operator: those the evidence
- * answers, and those that only ask for the wrap. A dry run closes nothing
- * and gives what a run would close.
- */
-function closeAsks(
-  date: string,
-  config: Config,
-  operator: string,
-  dryRun: boolean,
-  warnings: string[],
-): NonNullable<WrapData["asksClosed"]> {
-  const closed: NonNullable<WrapData["asksClosed"]> = [];
-  try {
-    const open = openAsks(operator, date, config, warnings);
-    const landed = landedReader(warnings);
-    for (const item of wrapClosings(open, operator, landed, clock())) {
-      try {
-        if (!dryRun) {
-          // First the names, so a copy is never dropped with its agent forgotten.
-          for (const note of item.keep?.notes ?? [])
-            database.log(item.keep!.id, note, config.by);
-          writeClosing(item.id, item.action, item.note, config.by);
-        }
-        closed.push({
-          id: item.id,
-          title: item.title,
-          clientId: item.clientId,
-          note: item.note,
-        });
-      } catch (error) {
-        warnings.push(
-          `Task ${item.id} could not be closed: ${(error as Error).message}`,
-        );
-      }
-    }
-  } catch (error) {
-    warnings.push(
-      `The asks that need no answer could not be closed: ${(error as Error).message}`,
-    );
-  }
-  return closed;
-}
 
 /**
  * What waits on the operator for the next working day, and what the page

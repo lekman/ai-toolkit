@@ -471,6 +471,12 @@ def run(args) -> tuple[object, str]:
         res = call("task_update", {"by": by(args), "id": args.id, "revision": revision(args.id), "blocked": False,
                                    **({"note": args.note} if args.note else {})})
         return res, f"{args.id} waits on nobody"
+    if c == "wait":
+        # Who it waits for changes; the block stays, so it is still not ready to work on.
+        res = call("task_update", {"by": by(args), "id": args.id, "revision": revision(args.id), "blocked": True,
+                                   "blockedOn": {"since": date.today().isoformat(), "waitingFor": args.on},
+                                   **({"note": args.note} if args.note else {})})
+        return res, f"{args.id} waits on {args.on}"
     if c == "log":
         res = call("task_log", {"by": by(args), "id": args.id, "status": args.status, "note": args.note})
         return res, f"logged on {args.id}"
@@ -543,6 +549,8 @@ def parser() -> argparse.ArgumentParser:
     se.add_argument("state", choices=["todo", "doing", "review", "approved", "merged", "done", "dropped"]); se.add_argument("--note")
     m = sub.add_parser("move", help="schedule an item"); m.add_argument("id"); m.add_argument("to", help="YYYY-MM-DD, today, tomorrow or backlog")
     ub = sub.add_parser("unblock", help="take the block off an item"); ub.add_argument("id"); ub.add_argument("--note")
+    wt = sub.add_parser("wait", help="say whom an item waits on now"); wt.add_argument("id")
+    wt.add_argument("--on", required=True, help="the person or session it waits on"); wt.add_argument("--note")
     lg = sub.add_parser("log", help="append a progress note"); lg.add_argument("id")
     lg.add_argument("--status", default="doing", choices=["todo", "doing", "review", "approved", "merged", "done", "dropped", "blocked"]); lg.add_argument("note")
     a = sub.add_parser("add", help="add an item")

@@ -65,3 +65,41 @@ it("takes the block off at the revision it read, and logs the note", async () =>
     revision: 4,
   });
 });
+
+it("moves the block to another person at the revision it read", async () => {
+  calls.length = 0;
+  const proc = Bun.spawn(
+    [
+      "python3",
+      join(import.meta.dir, "tasks"),
+      "--by",
+      "builder",
+      "wait",
+      "t1",
+      "--on",
+      "Robin",
+      "--note",
+      "Waits on Robin, as the decision says.",
+    ],
+    {
+      env: {
+        HOME: home,
+        PATH: process.env.PATH ?? "",
+        TASKS_MCP_TOKEN: "test-token",
+        TASKS_MCP_URL: `http://127.0.0.1:${server.port}/mcp`,
+      },
+      stderr: "pipe",
+      stdout: "pipe",
+    },
+  );
+  expect(await proc.exited).toBe(0);
+  expect(calls.map((c) => c.name)).toEqual(["task_get", "task_update"]);
+  expect(calls[1]!.arguments).toMatchObject({
+    blocked: true,
+    blockedOn: { waitingFor: "Robin" },
+    by: "builder",
+    id: "t1",
+    note: "Waits on Robin, as the decision says.",
+    revision: 4,
+  });
+});

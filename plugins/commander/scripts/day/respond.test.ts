@@ -181,6 +181,10 @@ describe("asks the evidence answers", () => {
       entry("Decision: use the west region", "2026-03-01T09:00:00Z"),
       entry("Decision: moved to Thursday", "2026-03-11T09:00:00Z"),
       entry("Decision: wait for the audit", "2026-03-11T09:00:00Z"),
+      entry(
+        "Decision: waits on Robin until he is back",
+        "2026-03-11T09:00:00Z",
+      ),
       entry("Decision: move it to 16 Mar", "2026-03-11T09:00:00Z"),
       entry(
         putOffNote("2026-03-12", "the west region"),

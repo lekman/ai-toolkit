@@ -196,3 +196,14 @@ sources:
       default, with the current rule as the fallback, sending only the ask's
       and the reply's text and never client material.
     from: "Commander brief H-1221-37, 21 December 2026: the operator asked for a trial after the write-up in #406"
+  - id: SRC-36
+    text: >-
+      A Claude Code plugin shows an agent's plan as diagrams for review before
+      any code is written. First, in the conversation the operator is having
+      with the session: the agent renders each view to SVG and sends it
+      inline, and the operator replies in words. Then, for sessions he is not
+      talking to, a review page over the tailnet, on a computer or a phone,
+      where he answers decisions, comments on parts and sends the review back
+      to the terminal that wrote the plan, and to no other. The next version
+      marks what changed. Tailnet only.
+    from: "Commander brief H-1221-61, 21 December 2026, and its addition the same day: take the idea of a plan-review desktop mod, start with diagrams in the conversation, then a page over the tailnet"

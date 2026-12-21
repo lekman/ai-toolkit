@@ -17,7 +17,7 @@ import {
   type Held,
   hold,
   isDecision,
-  sameAsk,
+  sameText,
   statusOf,
   titleOf,
   toDoItems,
@@ -152,8 +152,10 @@ export interface Database {
     title: string;
     operator: string;
     summary: string;
-  }): void;
+  }): string | void;
   log(id: string, note: string, by: string): void;
+  /** Drop a task, with the note that says why. */
+  drop?(id: string, note: string, by: string): void;
   /** Mark a to-do done, with the note that says why. */
   done?(id: string, note: string, by: string): void;
 }
@@ -180,8 +182,8 @@ export const database: Database = {
         notes: task.log.map((entry) => entry.note ?? ""),
       })),
     ),
-  add: (input) => {
-    tasks([
+  add: (input) =>
+    tasks<{ id?: string }>([
       "--by",
       input.by,
       "add",
@@ -195,13 +197,15 @@ export const database: Database = {
       "today",
       "--summary",
       input.summary,
-    ]);
-  },
+    ]).id,
   log: (id, note, by) => {
     tasks(["--by", by, "log", id, note]);
   },
   done: (id, note, by) => {
     tasks(["--by", by, "done", "--note", note, id]);
+  },
+  drop: (id, note, by) => {
+    tasks(["--by", by, "state", "--note", note, id, "dropped"]);
   },
 };
 
@@ -306,21 +310,46 @@ export function readTracked(
 export interface Recorded {
   item: string;
   action:
-    "added" | "also raised" | "already there" | "closed today" | "no client";
+    | "added"
+    | "also raised"
+    | "already there"
+    | "closed today"
+    | "no client"
+    /** Added, then dropped: another run had added the same to-do first. */
+    | "added twice";
   /** The client the item was filed under. */
   clientId?: string;
   id?: string;
 }
 
+/** The handoffs of a reply that one of its to-dos names in its own text. */
+export const handoffsIn = (item: string, handoffs: readonly string[] = []) =>
+  handoffs.filter((h) => item.toLowerCase().includes(h.toLowerCase()));
+
+/** The note on a to-do that was added twice, on the copy that is dropped. */
+export const addedTwiceNote = (kept: string) =>
+  `Decision: same ask as ${kept}, which stays open.`;
+
 /**
  * Record the To do list a reply ends with as tasks that wait on the
  * operator. `clientFor` gives each item's client: see `itemClient` in
- * todo-logic.ts. An item with no client is not added. A to-do that is the
- * same ask as an open one of its client is not added: the session's name
- * goes on that task's log instead, once. With `day`, the same holds for a
- * to-do of its client that was closed on that day, so an ask the operator
- * has answered is not raised again the same day. The closed task stays
- * closed.
+ * todo-logic.ts. An item with no client is not added.
+ *
+ * A to-do is matched by its exact text (see `normalAsk` in waiting.ts),
+ * never by words that look alike. A to-do with the same text as an open one
+ * of its client is not added. When another session raised it, that
+ * session's name goes on the task's log, once. With `day`, the same holds
+ * for a to-do of its client that was closed on that day, so an ask the
+ * operator has answered is not raised again the same day. The closed task
+ * stays closed.
+ *
+ * The handoffs of the reply go on a new task. On a task that is already
+ * there, only the handoffs the to-do names in its own text are noted, as a
+ * reply's other handoffs need not be about that ask.
+ *
+ * Two runs can record the same reply at once, and then neither sees the
+ * other's task. So after adding, the open asks are read again, and a task
+ * this run added is dropped when an older open one has the same text.
  */
 export function recordToDos(
   input: {
@@ -365,52 +394,43 @@ export function recordToDos(
     }
     return found;
   };
-  /** Write the handoffs this reply names on a task of this session that does not carry them yet. */
-  const noteNewHandoffs = (id: string) => {
-    if (!id || !input.handoffs?.length) return;
+  /** Write the handoffs a to-do names on a task of this session that does not carry them yet. */
+  const noteNewHandoffs = (id: string, named: readonly string[]) => {
+    if (!id || !named.length) return;
     try {
       const held = handoffsOf(db.show(id)).map((h) => h.toLowerCase());
-      const fresh = input.handoffs.filter(
-        (h) => !held.includes(h.toLowerCase()),
-      );
+      const fresh = named.filter((h) => !held.includes(h.toLowerCase()));
       if (fresh.length)
         db.log(id, alsoRaisedBy(input.session, fresh), input.session);
     } catch {
       // The task is found by its session's name without the note.
     }
   };
-  return items.map((item): Recorded => {
+  const recorded = items.map((item): Recorded => {
     const clientId = input.clientFor(item);
     if (!clientId) return { item, action: "no client" };
+    const named = handoffsIn(item, input.handoffs);
     const waiting = openOf(clientId);
-    const match = waiting.find((w) => sameAsk(askOf(w), item));
+    const match = waiting.find((w) => sameText(askOf(w), item));
     if (match) {
       if (match.raisedBy.some((by) => sameSession(by, input.session))) {
-        noteNewHandoffs(match.id);
+        noteNewHandoffs(match.id, named);
         return { item, action: "already there", clientId, id: match.id };
       }
-      db.log(
-        match.id,
-        alsoRaisedBy(input.session, input.handoffs),
-        input.session,
-      );
+      db.log(match.id, alsoRaisedBy(input.session, named), input.session);
       match.raisedBy.push(input.session);
       return { item, action: "also raised", clientId, id: match.id };
     }
-    const closed = closedOf(clientId).find((w) => sameAsk(askOf(w), item));
+    const closed = closedOf(clientId).find((w) => sameText(askOf(w), item));
     if (closed) {
       if (!closed.raisedBy.some((by) => sameSession(by, input.session))) {
-        db.log(
-          closed.id,
-          alsoRaisedBy(input.session, input.handoffs),
-          input.session,
-        );
+        db.log(closed.id, alsoRaisedBy(input.session, named), input.session);
         closed.raisedBy.push(input.session);
       }
       return { item, action: "closed today", clientId, id: closed.id };
     }
     const title = titleOf(item);
-    db.add({
+    const id = db.add({
       by: input.session,
       clientId,
       title,
@@ -422,9 +442,9 @@ export function recordToDos(
         title === item ? undefined : item,
       ),
     });
-    // Kept in the list so a second, alike item of the same reply is not added again.
+    // Kept in the list so the same item twice in one reply is added once.
     waiting.push({
-      id: "",
+      id: id || "",
       title,
       ask: item,
       clientId,
@@ -432,7 +452,62 @@ export function recordToDos(
       raisedBy: [input.session],
       blocking: blocks(item),
     });
-    return { item, action: "added", clientId };
+    return { item, action: "added", clientId, ...(id ? { id } : {}) };
+  });
+  return dropAddedTwice(recorded, input, db);
+}
+
+/**
+ * Drop each task this run added when an older open to-do of its client has
+ * the same text, and say so in what was recorded. The run that added the
+ * older one keeps it, so of two runs that add at once, one task stays.
+ */
+function dropAddedTwice(
+  recorded: Recorded[],
+  input: { session: string; operator: string },
+  db: Database,
+): Recorded[] {
+  const added = recorded.filter((r) => r.action === "added" && r.id);
+  if (!added.length || !db.drop) return recorded;
+  const again = new Map<string, Full[]>();
+  const openOf = (clientId: string) => {
+    let found = again.get(clientId);
+    if (!found) {
+      found = [];
+      try {
+        for (const item of db.search(clientId).items)
+          if (item.blocked) {
+            const task = db.show(item.id);
+            if (asWaiting(task, input.operator) && isToDo(task, input.operator))
+              found.push(task);
+          }
+      } catch {
+        // Without a second read, the tasks stay as they were added.
+      }
+      again.set(clientId, found);
+    }
+    return found;
+  };
+  const older = (a: Full, b: Full) =>
+    (a.createdAt ?? "") < (b.createdAt ?? "") ||
+    ((a.createdAt ?? "") === (b.createdAt ?? "") && a.id < b.id);
+  return recorded.map((r) => {
+    if (r.action !== "added" || !r.id || !r.clientId) return r;
+    const tasksNow = openOf(r.clientId);
+    const own = tasksNow.find((t) => t.id === r.id);
+    if (!own) return r;
+    const first = tasksNow
+      .filter((t) => t.id !== r.id && sameText(askOf(asItem(t)), r.item))
+      .reduce<Full | null>((a, t) => (!a || older(t, a) ? t : a), null);
+    if (!first || !older(first, own)) return r;
+    try {
+      db.drop!(r.id, addedTwiceNote(first.id), input.session);
+      if (!raisedBy(first).some((by) => sameSession(by, input.session)))
+        db.log(first.id, alsoRaisedBy(input.session), input.session);
+    } catch {
+      return r;
+    }
+    return { ...r, action: "added twice", id: first.id };
   });
 }
 
@@ -453,7 +528,8 @@ export interface Swept {
  * holds. `items` is that list, and the list is the evidence, so the note
  * names it. A to-do is left open when another session raised it too, when
  * it was added after the list was written (`listedAt`), or when an item of
- * the list is the same ask. A session in `relays`, such as the commander,
+ * the list has the same text (see `normalAsk` in waiting.ts), as recording
+ * matches. A session in `relays`, such as the commander,
  * only passes asks on, so it does not count as another session that raised
  * one. An empty list closes nothing, because a reply with no To do list is
  * not read as one.
@@ -489,7 +565,7 @@ export function sweepToDos(
       !(Date.parse(task.createdAt ?? "") <= Date.parse(input.listedAt))
     )
       return null;
-    return input.items.some((listed) => sameAsk(askOf(waiting), listed))
+    return input.items.some((listed) => sameText(askOf(waiting), listed))
       ? null
       : waiting;
   };

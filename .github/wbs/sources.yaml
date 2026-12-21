@@ -181,3 +181,11 @@ sources:
       complexity and confidence, in optional fields with fixed values that a
       reader can parse. Hours and rates are never written on the issue.
     from: "Commander brief H-1221-35, 21 December 2026: the operator asked for an estimate on the feature form in T-shirt sizes"
+  - id: SRC-34
+    text: >-
+      The operator's list of open asks holds each ask once and only while it
+      is open. A to-do is recorded once, by its exact text, and never filed on
+      an ask that only looks like it. An answer that closes nothing says so.
+      Before the brief and the wrap render, asks that their evidence already
+      settles are closed or moved to whom they wait on.
+    from: "Commander brief H-1221-43, 21 December 2026: duplicate asks, answers that closed nothing in silence, and unrelated handoffs merged onto one ask"

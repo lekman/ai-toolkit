@@ -165,6 +165,30 @@ export function sameAsk(a: string, b: string): boolean {
 }
 
 /**
+ * A to-do's text as recording compares it: lower case, one space between
+ * words, no emphasis marks, straight quotes, no "please" in front and no
+ * full stop at the end.
+ */
+export function normalAsk(text: string): string {
+  return text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/\*\*|[*`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^please,?\s+/, "")
+    .replace(/[.!\s]+$/, "");
+}
+
+/**
+ * Whether two to-dos are the same text. Recording uses this and not
+ * `sameAsk`, so a to-do is never filed on an ask that only looks like it.
+ */
+export const sameText = (a: string, b: string) => normalAsk(a) === normalAsk(b);
+
+/**
  * Whether two to-dos name different work for certain: each names a pull
  * request with its repository, or a ticket key, and they have none in
  * common.

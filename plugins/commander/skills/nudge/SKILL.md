@@ -165,6 +165,10 @@ bun <skill-base-dir>/../../scripts/day/respond.ts answered --for <handoff id> --
 `--for` also takes a session's name or a task id. Without `--answer` it
 lists the open asks and writes nothing. Exit code 3 means several asks
 match: read `matches`, then give `--id` with the ones the text answers.
+Exit code 4 means the answer closed nothing: read `open`, which lists the
+open asks with their ids, handoffs and sessions, and run it again with
+`--for` set to the right id. Do not report the ask as closed until a run
+exits 0 with it in `closed`.
 Use `--all` only when the worker's final reply ended with no To do list,
 because an ask that the reply still lists is still open. Never close an
 ask without an answer or a `DONE` to quote.

@@ -367,19 +367,30 @@ task whose `blockedOn.waitingFor` is the operator's name.
   An item with no client is not recorded, and the log says so. A mapping
   to a client the task database does not have counts as no match.
 
-- Sessions pass each other's asks on, so the same to-do arrives from
-  several sessions in other words. Before it adds one, it reads the
-  client's open tasks that wait on the operator and skips the item when it
-  is the same ask. It then adds `Also raised by <session>.` to the log of
-  the task that stays, once per session.
-- Two to-dos are the same ask when they name the same pull request, ticket
-  key or address, when their titles share 0.6 or more of their words after
-  lower case, punctuation and stop words are taken out, or when they share
-  a name (a person or a product) and one more word. Two different pull
-  requests or ticket keys keep them apart, however alike the words are.
-  The test is one function, `sameAsk` in
-  [scripts/day/waiting.ts](scripts/day/waiting.ts).
-- The wrap and the brief group the open tasks again with the same test, and
+- A to-do is recorded once. Before it adds one, it reads the client's open
+  tasks that wait on the operator and skips the item when one has the same
+  text: lower case, one space between words, no emphasis marks, no
+  "please" in front and no full stop at the end (`normalAsk` in
+  [scripts/day/waiting.ts](scripts/day/waiting.ts)). When another session
+  raised that task, it adds `Also raised by <session>.` to its log, once
+  per session. Words that only look alike never file a to-do on another
+  task.
+- A new task carries every handoff id the reply names. A task that is
+  already there gets only the handoff ids the to-do names in its own text,
+  because the reply's other handoffs need not be about that ask.
+- Two recorders can read a reply at the same moment, and then neither sees
+  the other's task. After adding, the recorder reads the open asks again
+  and drops the task it added when an older open one has the same text,
+  with the note `Decision: same ask as <id>, which stays open.`
+- Two to-dos are the same ask, for the wrap and the brief, when they name
+  the same pull request, ticket key or address, when their titles share
+  0.6 or more of their words after lower case, punctuation and stop words
+  are taken out, or when they share a name (a person or a product) and one
+  more word. Two different pull requests or ticket keys keep them apart,
+  however alike the words are. The test is one function, `sameAsk` in
+  [scripts/day/waiting.ts](scripts/day/waiting.ts). It groups rows on a
+  page and writes nothing.
+- The wrap and the brief group the open tasks with that test, and
   across clients when a pull request, ticket key or address matches. Each
   group is one row and counts once: the oldest title, its age, and every
   session that raised it. What blocks a worker comes first, then the
@@ -396,7 +407,10 @@ task whose `blockedOn.waitingFor` is the operator's name.
      becomes the task's note, as `Decision: <text>`. Without `--answer` the
      command lists the matching asks and writes nothing. When several asks
      match, it writes nothing and exits 3 until `--id` names the ones the
-     answer covers, or `--all` says it covers each of them.
+     answer covers, or `--all` says it covers each of them. When an answer
+     closes nothing, because no open ask matches or none could be closed,
+     it prints the open asks with their ids, handoffs and sessions, and
+     exits 4.
   2. The session's later To do list no longer holds the item. The recorder
      checks this each time it records a list, and `/commander:nudge` runs
      the same check with `bun scripts/todo-tasks.ts sweep`, from each

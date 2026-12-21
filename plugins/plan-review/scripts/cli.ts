@@ -26,7 +26,7 @@ import { checkPlan, formatIssues, hasErrors } from "./check.ts";
 import { d2Binary, renderSvg } from "./d2.ts";
 import { parsePlan, type Plan } from "./plan.ts";
 
-const HERE = dirname(new URL(import.meta.url).pathname);
+const HERE = import.meta.dir;
 export const GUIDE = resolve(HERE, "../skills/plan-review/guide.md");
 export const STARTER = resolve(HERE, "../examples/starter.md");
 
@@ -41,31 +41,48 @@ export function versions(folder: string): number[] {
     .sort((a, b) => a - b);
 }
 
-/** The views whose heading or diagram differ from the earlier version, and those it lacks. */
+/**
+ * The views that changed since the earlier version, and those added or
+ * removed, by the new version's ids. A view is matched by its heading
+ * first, so inserting a view does not mark the ones after it as changed,
+ * and then by its id, so a view whose heading was reworded counts as changed.
+ */
 export function changedViews(
   before: Plan | null,
   after: Plan,
-): { changed: string[]; added: string[]; removed: string[] } {
+): { added: string[]; changed: string[]; removed: string[] } {
   if (!before)
-    return { changed: [], added: after.views.map((v) => v.id), removed: [] };
-  const old = new Map(before.views.map((v) => [v.id, v]));
-  const changed: string[] = [];
+    return { added: after.views.map((v) => v.id), changed: [], removed: [] };
+  const byHeading = new Map(before.views.map((v) => [v.heading, v]));
+  const byId = new Map(before.views.map((v) => [v.id, v]));
+  const headings = new Set(after.views.map((v) => v.heading));
+  const used = new Set<string>();
   const added: string[] = [];
+  const changed: string[] = [];
   for (const v of after.views) {
-    const was = old.get(v.id);
-    if (!was) added.push(v.id);
-    else if (
+    const same = byHeading.get(v.heading);
+    const renamed = byId.get(v.id);
+    const was =
+      same ??
+      (renamed && !headings.has(renamed.heading) && !used.has(renamed.id)
+        ? renamed
+        : undefined);
+    if (!was) {
+      added.push(v.id);
+      continue;
+    }
+    used.add(was.id);
+    if (
       was.heading !== v.heading ||
       was.source !== v.source ||
       was.prose !== v.prose
     )
       changed.push(v.id);
   }
-  const ids = new Set(after.views.map((v) => v.id));
   return {
-    changed,
     added,
-    removed: before.views.filter((v) => !ids.has(v.id)).map((v) => v.id),
+    changed,
+    removed: before.views.filter((v) => !used.has(v.id)).map((v) => v.id),
   };
 }
 

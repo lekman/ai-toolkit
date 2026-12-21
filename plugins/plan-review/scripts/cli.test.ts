@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { changedViews, main } from "./cli.ts";
+import { changedViews, GUIDE, main, STARTER } from "./cli.ts";
 import { d2Binary } from "./d2.ts";
 import { parsePlan } from "./plan.ts";
 
@@ -45,6 +45,13 @@ const folder = () => {
 };
 
 describe("the command line", () => {
+  it("finds its guide and starter as plain file paths", () => {
+    for (const path of [GUIDE, STARTER]) {
+      expect(path).not.toContain("%");
+      expect(existsSync(path)).toBe(true);
+    }
+  });
+
   it("writes a starter plan once, and refuses to overwrite it", () => {
     const cwd = folder();
     expect(run(cwd, "init").code).toBe(0);
@@ -69,6 +76,36 @@ describe("the command line", () => {
       changed: ["V1"],
       added: [],
       removed: ["V3"],
+    });
+  });
+
+  it("does not mark the views after an inserted one as changed", () => {
+    const before = parsePlan(example);
+    const after = parsePlan(
+      example.replace(
+        "### How it flows:",
+        "### What states: An export moves from queued to ready\n\n```d2\nq: queued\nr: ready\nq -> r: worker finishes\n```\n\n### How it flows:",
+      ),
+    );
+    expect(changedViews(before, after)).toEqual({
+      added: ["V2"],
+      changed: [],
+      removed: [],
+    });
+  });
+
+  it("counts a view whose heading was reworded as changed", () => {
+    const before = parsePlan(example);
+    const after = parsePlan(
+      example.replace(
+        "Exports run in a worker, outside the API request",
+        "Exports run in a worker, never in the request",
+      ),
+    );
+    expect(changedViews(before, after)).toEqual({
+      added: [],
+      changed: ["V1"],
+      removed: [],
     });
   });
 });

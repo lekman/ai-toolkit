@@ -99,6 +99,11 @@ export function objectsOf(svg: string): {
       continue;
     }
     if (!id || /[^\x20-\x7e\u00a0-\uffff]/.test(id)) continue;
+    // d2 writes the arrows of a connection id escaped, as `-&gt;`.
+    id = id
+      .replaceAll("&gt;", ">")
+      .replaceAll("&lt;", "<")
+      .replaceAll("&amp;", "&");
     if (/\(.*(?:->|<-|--).*\)\[\d+\]$/.test(id)) connections.add(id);
     else shapes.add(id);
   }
@@ -126,19 +131,45 @@ export function styleUses(source: string): { key: string; line: number }[] {
   return out;
 }
 
+/** The text with each quoted string blanked, so an arrow or colon in a label does not count. */
+const unquoted = (text: string) =>
+  text.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, (m) =>
+    " ".repeat(m.length),
+  );
+
 const ARROW = /<->|->|<-|--/;
 
-/** Connections written without a label, such as `a -> b` or `a -> b {class: new}`. */
+/**
+ * Connections written without a label, such as `a -> b` or
+ * `a -> b {class: new}`. A line is a connection when an arrow comes before
+ * its first colon; a label is the text after that colon, or `label:` in its
+ * braces.
+ */
 export function unlabelled(source: string): { text: string; line: number }[] {
   const out: { text: string; line: number }[] = [];
   source.split("\n").forEach((raw, i) => {
-    const text = raw.replace(/#.*$/, "").trim();
-    if (!ARROW.test(text) || text.startsWith("classes")) return;
-    const head = text.replace(/\{.*\}?\s*$/, "").trim();
-    const last = Math.max(
-      ...["->", "<-", "--"].map((a) => head.lastIndexOf(a)),
+    const plain = raw.replace(/#.*$/, "").trim();
+    // Same length as `plain`, with quoted strings blanked.
+    const text = unquoted(plain);
+    const colon = text.indexOf(":");
+    const brace = text.indexOf("{");
+    const head = text.slice(
+      0,
+      [colon, brace]
+        .filter((n) => n >= 0)
+        .reduce((a, b) => Math.min(a, b), text.length),
     );
-    if (!head.slice(last).includes(":")) out.push({ text: head, line: i + 1 });
+    if (!ARROW.test(head)) return;
+    const labelled =
+      (colon >= 0 &&
+        (brace < 0 || colon < brace) &&
+        plain
+          .slice(colon + 1)
+          .replace(/\{.*$/, "")
+          .trim() !== "") ||
+      /\blabel\s*:/.test(text);
+    if (!labelled)
+      out.push({ text: raw.trim().replace(/\s*\{.*$/, ""), line: i + 1 });
   });
   return out;
 }

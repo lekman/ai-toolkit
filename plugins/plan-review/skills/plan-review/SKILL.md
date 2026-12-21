@@ -8,30 +8,31 @@ description: Plan a change as one Markdown file with decisions, D2 diagram views
 Plan the change, show the plan as diagrams in this conversation, and wait.
 Build nothing until the operator approves a version.
 
-```bash
-PLAN="bun <skill-base-dir>/../../scripts/cli.ts"
-```
+Run every command below as `bun <skill-base-dir>/../../scripts/cli.ts
+<command>`, written out in full each time: a shell variable does not
+survive from one command to the next. Below, `plan-review <command>` is
+short for that line.
 
 Each command works on `.plan-review/plan.md` in the current folder. Pass
 `--plan <path>` for another file.
 
 ## 1. Write the Plan
 
-1. Read the code the task touches, then the guide: `$PLAN guide` prints its
+1. Read the code the task touches, then the guide: `plan-review guide` prints its
    path. It describes the file, the views and the classes.
 2. Read `~/.config/plan-review/preferences.md` if it exists. It holds the
    operator's preferences for plans, such as "keep it to three views".
-3. `$PLAN init` writes a starter file. Replace every `{…}` in it.
+3. `plan-review init` writes a starter file. Replace every `{…}` in it.
 
 ## 2. Check It
 
-Run `$PLAN check` and fix every error it reports, then the warnings you
+Run `plan-review check` and fix every error it reports, then the warnings you
 can. It exits 0 when there are no errors. When it says d2 is missing, tell
 the operator the install line it prints, and stop.
 
 ## 3. Show It
 
-Run `$PLAN render`. It saves the version and prints JSON with the version,
+Run `plan-review render`. It saves the version and prints JSON with the version,
 the goal, the decisions and one SVG file per view.
 
 Send one short message with the title, the goal and the decisions, each
@@ -52,11 +53,12 @@ Then **stop and wait** for the operator's reply.
 ## 4. Revise or Build
 
 - **A reply that answers a decision or asks for a change.** Revise the
-  same plan file. Keep the id of each decision, view and step whose meaning
-  did not change, and give a new one the next free number. Check it, render
+  same plan file. Keep the id of each decision and step whose meaning did not
+  change, give a new one the next free number, and keep a view's heading
+  while its claim holds: views are matched by heading between versions. Check it, render
   it and show it again (step 3).
 - **A reply that approves the plan**, such as "approved" or "go ahead".
-  Run `$PLAN approve`, which records the version in
+  Run `plan-review approve`, which records the version in
   `.plan-review/approved.md`, and build the steps in order, one pull
   request for each `pr:` letter.
 - **A reply that leaves a decision open.** Keep it open and carry on with

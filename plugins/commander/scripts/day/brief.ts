@@ -175,6 +175,16 @@ export function waitingOf(
   };
 }
 
+/** The asks settled today: those an earlier brief settled, then the new ones, once each. */
+export function settledToday(
+  earlier: BriefData["asksClosed"],
+  now: NonNullable<BriefData["asksClosed"]>,
+): Pick<BriefData, "asksClosed"> {
+  const byId = new Map((earlier ?? []).map((a) => [a.id, a]));
+  for (const item of now) byId.set(item.id, item);
+  return byId.size ? { asksClosed: [...byId.values()] } : {};
+}
+
 /** Collect a day, order and plan its work, draft the stand-up and write the day's file. */
 export function brief(
   date: string,
@@ -284,7 +294,7 @@ export function brief(
         )
       : {}),
     caughtUp,
-    ...(asksClosed.length ? { asksClosed } : {}),
+    ...settledToday(readDay(date).brief?.asksClosed, asksClosed),
     ...(daysOffLine(date) ? { daysOff: daysOffLine(date)! } : {}),
     warnings,
     notes: [],

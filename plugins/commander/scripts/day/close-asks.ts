@@ -79,18 +79,30 @@ const NOT_A_NAME = new Set(
   "a an the this that it him her them me you us someone somebody".split(" "),
 );
 
-const WAITS_ON = /\b(?:waits?|waiting) (?:on|for) (\p{Lu}[\p{L}'’-]*)/u;
+const WAITS_ON =
+  /\b(?:waits?|waiting) (?:on|for) (\p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*)*)/u;
 
 /**
- * The person an ask waits on now, when its latest "Decision:" note says it
- * waits on somebody who is not the operator, such as "Decision: waits on
- * Robin until the 5th". Null otherwise.
+ * The person an ask waits on now, when its latest "Decision:" note, written
+ * on or after `since`, says it waits on somebody who is not the operator,
+ * such as "Decision: waits on Robin Lee until the 5th". A name of several
+ * capital words is kept whole. Null otherwise.
  */
-export function waitsOn(task: Full, operator: string): null | string {
+export function waitsOn(
+  task: Full,
+  operator: string,
+  since = "",
+): null | string {
   const last = (task.log ?? []).findLast((e) => isDecision(e.note ?? ""));
+  if (since && (last?.at ?? "").slice(0, 10) < since) return null;
   const name = WAITS_ON.exec(last?.note ?? "")?.[1]?.replace(/['’]s$/, "");
-  if (!name || NOT_A_NAME.has(name.toLowerCase())) return null;
-  return name.toLowerCase() === operator.trim().toLowerCase() ? null : name;
+  if (!name || NOT_A_NAME.has(name.split(" ")[0]!.toLowerCase())) return null;
+  const me = operator.trim().toLowerCase();
+  const it = name.toLowerCase();
+  // "Sam" and "Sam Lee" are one person when the operator goes by either.
+  return it === me || it.startsWith(`${me} `) || me.startsWith(`${it} `)
+    ? null
+    : name;
 }
 
 /**
@@ -107,8 +119,9 @@ export function settled(
   // First, because a decision that it waits on somebody else does not answer it.
   const moved: Settled[] = [];
   for (const task of open) {
-    if (!asWaiting(task, operator)) continue;
-    const name = waitsOn(task, operator);
+    const ask = asWaiting(task, operator);
+    if (!ask) continue;
+    const name = waitsOn(task, operator, ask.since);
     if (name)
       moved.push({
         id: task.id,
@@ -123,6 +136,8 @@ export function settled(
   const rest = open.filter((t) => !taken.has(t.id));
   const byEvidence = answered(rest, operator, landed);
   for (const item of byEvidence) taken.add(item.id);
+  // An ask that took in a copy may carry that copy's work too, so the ledger leaves it.
+  for (const item of byEvidence) if (item.keep) taken.add(item.keep.id);
   const cancelled = byLedger(
     rest.filter((t) => !taken.has(t.id)),
     operator,

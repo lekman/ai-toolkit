@@ -121,6 +121,20 @@ describe("what the evidence settles before a page", () => {
     ).toBe("Robin");
     expect(waitsOn(decided("Decision: waits on Sam."), "sam")).toBeNull();
     expect(
+      waitsOn(decided("Decision: waits on Robin Lee until the 5th."), "Sam"),
+    ).toBe("Robin Lee");
+    expect(
+      waitsOn(decided("Decision: waits on Sam Lee."), "Sam Lee"),
+    ).toBeNull();
+    expect(waitsOn(decided("Decision: waits on Sam Lee."), "Sam")).toBeNull();
+    // A decision from before the ask began does not move it.
+    expect(
+      waitsOn(decided("Decision: waits on Robin."), "Sam", "2026-12-03"),
+    ).toBeNull();
+    expect(
+      waitsOn(decided("Decision: waits on Robin."), "Sam", "2026-12-02"),
+    ).toBe("Robin");
+    expect(
       waitsOn(decided("Decision: waits on the release."), "Sam"),
     ).toBeNull();
     expect(waitsOn(decided("Waits on Robin."), "Sam")).toBeNull();
@@ -169,5 +183,50 @@ describe("what the evidence settles before a page", () => {
       waitFor: "Robin",
       note: "Moved to Robin: its decision note says it waits on Robin.",
     });
+  });
+});
+
+describe("an ask that took in a copy", () => {
+  it("is not closed by the ledger, as the copy's handoff may still be open", () => {
+    const out = settled(
+      [
+        ask("a", "Rotate the key", {
+          createdAt: "2026-12-01T09:00:00Z",
+          summary:
+            "A to-do for Sam, raised by Builder at the end of a reply. Handoff: H-0310-1.",
+        }),
+        ask("b", "Rotate the key", {
+          createdAt: "2026-12-01T10:00:00Z",
+          summary:
+            "A to-do for Sam, raised by Builder at the end of a reply. Handoff: H-0310-2.",
+        }),
+      ],
+      "Sam",
+      () => null,
+      [
+        {
+          id: "H-0310-1",
+          agent: "B",
+          task: "t",
+          status: "cancelled",
+          result: "",
+        },
+        { id: "H-0310-2", agent: "B", task: "t", status: "sent", result: "" },
+      ],
+    );
+    expect(out.map((s) => [s.id, s.action])).toEqual([["b", "dropped"]]);
+  });
+});
+
+describe("the asks a brief settled", () => {
+  it("keeps what an earlier brief settled when a later one settles nothing", async () => {
+    const { settledToday } = await import("./brief.ts");
+    const one = { id: "a", title: "A", clientId: "acme", note: "n" };
+    const two = { id: "b", title: "B", clientId: "acme", note: "m" };
+    expect(settledToday([one], [])).toEqual({ asksClosed: [one] });
+    expect(settledToday([one], [two, { ...one, note: "again" }])).toEqual({
+      asksClosed: [{ ...one, note: "again" }, two],
+    });
+    expect(settledToday(undefined, [])).toEqual({});
   });
 });

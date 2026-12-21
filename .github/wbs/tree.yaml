@@ -925,3 +925,12 @@ nodes:
     depends_on: [S-54]
     pipeline: pull-request
     size: S
+  - id: T-10
+    issue: 417
+    type: task
+    title: The review fixes to the evidence check
+    outcome: The evidence check keeps whole names, reads only decisions from the ask's time, leaves an ask that took in a copy to the ledger, and a later brief keeps what an earlier one settled.
+    parent: F-6
+    depends_on: [S-54]
+    pipeline: pull-request
+    size: S

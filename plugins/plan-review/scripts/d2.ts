@@ -147,10 +147,11 @@ const ARROW = /<->|->|<-|--/;
  */
 export function unlabelled(source: string): { text: string; line: number }[] {
   const out: { text: string; line: number }[] = [];
-  source.split("\n").forEach((raw, i) => {
-    const plain = raw.replace(/#.*$/, "").trim();
-    // Same length as `plain`, with quoted strings blanked.
-    const text = unquoted(plain);
+  const lines = source.split("\n");
+  // Same length as each line, without its comment and with quoted strings blanked.
+  const blanked = lines.map((raw) => unquoted(raw.replace(/#.*$/, "")));
+  blanked.forEach((text, i) => {
+    const plain = lines[i]!.replace(/#.*$/, "");
     const colon = text.indexOf(":");
     const brace = text.indexOf("{");
     const head = text.slice(
@@ -167,9 +168,24 @@ export function unlabelled(source: string): { text: string; line: number }[] {
           .slice(colon + 1)
           .replace(/\{.*$/, "")
           .trim() !== "") ||
-      /\blabel\s*:/.test(text);
+      /\blabel\s*:/.test(text) ||
+      blockHasLabel(blanked, i);
     if (!labelled)
-      out.push({ text: raw.trim().replace(/\s*\{.*$/, ""), line: i + 1 });
+      out.push({ text: lines[i]!.trim().replace(/\s*\{.*$/, ""), line: i + 1 });
   });
   return out;
+}
+
+/** Whether the block a line opens, and that closes on a later line, sets `label:` at its own level. */
+function blockHasLabel(blanked: string[], at: number): boolean {
+  let depth = 0;
+  for (let i = at; i < blanked.length; i++) {
+    const text = blanked[i]!;
+    if (i > at && depth === 1 && /^\s*label\s*:/.test(text)) return true;
+    for (const c of text)
+      if (c === "{") depth++;
+      else if (c === "}") depth--;
+    if (depth <= 0) return false;
+  }
+  return false;
 }

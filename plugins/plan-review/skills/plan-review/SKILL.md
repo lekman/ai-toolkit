@@ -41,8 +41,9 @@ with the file-sending tool (`SendUserFile`) and its display set to
 `render`, so the Claude app draws it inline. Put the view's heading in the
 message that goes with it.
 
-When this session has no file-sending tool, say so in one line and list
-the SVG paths instead.
+When this session has no file-sending tool, or the diagrams do not show
+inline, say so in one line with the SVG paths, and stop. Do not take an
+approval for a plan whose diagrams the operator has not seen.
 
 From version 2 on, the JSON's `since` names the views, decisions and steps
 that changed since the version before. Show only the views that changed,

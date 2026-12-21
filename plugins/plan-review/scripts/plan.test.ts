@@ -65,4 +65,29 @@ describe("parsePlan", () => {
     expect(() => parsePlan("")).not.toThrow();
     expect(parsePlan("just words").title).toBeNull();
   });
+
+  it("keeps a heading's own trailing hash, and drops only a closing run", () => {
+    const plan = parsePlan(
+      "# Port to C# ##\n\n## Views\n\n### What changes: Move the service to C#\n\n```d2\na -> b: c\n```\n",
+    );
+    expect(plan.title).toBe("Port to C#");
+    expect(plan.views[0]!.title).toBe("Move the service to C#");
+  });
+
+  it("counts only top-level bullets as options, and reads step fields at any indent", () => {
+    const plan = parsePlan(
+      "# T\n\n## Decisions\n\n### D1: Q\n\n- (recommended) a\n  - a detail\n- b\n\n## Steps\n\n1. One\n- depends: 2\n- pr: A\n",
+    );
+    expect(plan.decisions[0]!.options.map((o) => o.text)).toEqual(["a", "b"]);
+    expect(plan.steps[0]!.depends).toEqual([2]);
+    expect(plan.steps[0]!.pr).toBe("A");
+  });
+
+  it("records a code fence that never closes", () => {
+    const plan = parsePlan(
+      "# T\n\n## Views\n\n### What changes: x\n\n```d2\na -> b: c\n\n## Steps\n\n1. One\n",
+    );
+    expect(plan.unclosedFence).toBe(7);
+    expect(parsePlan(example).unclosedFence).toBeNull();
+  });
 });

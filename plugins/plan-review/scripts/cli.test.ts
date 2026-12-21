@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { changedViews, GUIDE, main, STARTER } from "./cli.ts";
+import { changedParts, changedViews, GUIDE, main, STARTER } from "./cli.ts";
 import { d2Binary } from "./d2.ts";
 import { parsePlan } from "./plan.ts";
 
@@ -149,6 +149,11 @@ describe.if(!!d2Binary())("rendering and approving", () => {
     expect(two.since.version).toBe(1);
     expect(two.since.views.changed).toEqual(["V1"]);
     expect(two.since.decisions.changed).toEqual(["D2"]);
+    // A step whose only change is its pull request counts as changed.
+    const three = example.replace("   - pr: C", "   - pr: D");
+    expect(
+      changedParts(parsePlan(example), parsePlan(three))!.steps.changed,
+    ).toEqual([3]);
   });
 
   it("renders nothing while the plan has errors", () => {

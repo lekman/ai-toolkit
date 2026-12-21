@@ -58,6 +58,8 @@ export interface Plan {
   views: View[];
   steps: Step[];
   risks: { text: string; line: number }[];
+  /** The line of a code fence that opens and never closes, or null. */
+  unclosedFence: number | null;
 }
 
 interface Line {
@@ -71,9 +73,10 @@ interface Line {
 
 const FENCE = /^\s*(`{3,}|~{3,})\s*([\w-]*)/;
 
-function scan(text: string): Line[] {
+function scan(text: string): { lines: Line[]; unclosed: number | null } {
   const out: Line[] = [];
   let fence: string | null = null;
+  let opened = 0;
   text
     .replace(/\r\n?/g, "\n")
     .split("\n")
@@ -81,6 +84,7 @@ function scan(text: string): Line[] {
       const m = FENCE.exec(raw);
       if (!fence && m) {
         fence = m[1]!;
+        opened = i + 1;
         out.push({ raw, n: i + 1, code: true, fenceOpen: m[2]!.toLowerCase() });
       } else if (
         fence &&
@@ -91,7 +95,7 @@ function scan(text: string): Line[] {
         fence = null;
       } else out.push({ raw, n: i + 1, code: fence !== null });
     });
-  return out;
+  return { lines: out, unclosed: fence ? opened : null };
 }
 
 const canonical = (name: string): Section | null =>
@@ -119,7 +123,7 @@ interface Block {
 function blocks(body: Line[]): Block[] {
   const out: Block[] = [];
   for (const l of body) {
-    const m = !l.code && /^###\s+(.*?)\s*#*\s*$/.exec(l.raw);
+    const m = !l.code && /^###\s+(.*?)(?:\s+#+)?\s*$/.exec(l.raw);
     if (m) out.push({ heading: m[1]!, line: l.n, body: [] });
     else out.at(-1)?.body.push(l);
   }
@@ -131,7 +135,7 @@ function decision(block: Block, index: number): Decision {
   const options: Option[] = [];
   const context: Line[] = [];
   for (const l of block.body) {
-    const m = !l.code && /^\s*[-*+]\s+(.*)$/.exec(l.raw);
+    const m = !l.code && /^[-*+]\s+(.*)$/.exec(l.raw);
     if (m) {
       const rec = /^\(recommended\)\s*/i.exec(m[1]!);
       options.push({
@@ -202,7 +206,7 @@ function steps(body: Line[]): Step[] {
     const step = out.at(-1);
     if (!step) continue;
     const field =
-      !l.code && /^\s+[-*+]\s+(depends|touches|pr)\s*:\s*(.*)$/i.exec(l.raw);
+      !l.code && /^\s*[-*+]\s+(depends|touches|pr)\s*:\s*(.*)$/i.exec(l.raw);
     if (field) {
       const key = field[1]!.toLowerCase();
       const value = field[2]!.trim();
@@ -244,9 +248,10 @@ export function parsePlan(text: string): Plan {
     line: number;
     body: Line[];
   }[] = [];
-  for (const l of scan(String(text ?? ""))) {
-    const h1 = !l.code && /^#\s+(.*?)\s*#*\s*$/.exec(l.raw);
-    const h2 = !l.code && /^##\s+(.*?)\s*#*\s*$/.exec(l.raw);
+  const scanned = scan(String(text ?? ""));
+  for (const l of scanned.lines) {
+    const h1 = !l.code && /^#\s+(.*?)(?:\s+#+)?\s*$/.exec(l.raw);
+    const h2 = !l.code && /^##\s+(.*?)(?:\s+#+)?\s*$/.exec(l.raw);
     if (h1 && title === null && !sections.length) {
       title = h1[1]!;
       titleLine = l.n;
@@ -277,5 +282,6 @@ export function parsePlan(text: string): Plan {
     views: blocks(body("Views")).map(view),
     steps: steps(body("Steps")),
     risks: risks(body("Risks")),
+    unclosedFence: scanned.unclosed,
   };
 }

@@ -39,6 +39,16 @@ const named = (v: View) => `${v.id} "${v.heading}"`;
 
 function structure(plan: Plan): Issue[] {
   const out: Issue[] = [];
+  if (plan.unclosedFence)
+    out.push(
+      issue(
+        "error",
+        "unclosed-fence",
+        "plan",
+        plan.unclosedFence,
+        "The code block that opens here never closes, so everything after it is read as code. Add the closing ``` line.",
+      ),
+    );
   if (!plan.title)
     out.push(
       issue(

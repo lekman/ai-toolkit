@@ -81,6 +81,18 @@ describe("checkPlan without d2", () => {
   });
 });
 
+describe("an unclosed code block", () => {
+  it("is an error at the line it opens", () => {
+    const issues = checkPlan(
+      parsePlan(
+        "# T\n\n## Views\n\n### What changes: x\n\n```d2\na -> b: c\n\n## Steps\n\n1. One\n",
+      ),
+      null,
+    );
+    expect(issues.find((i) => i.rule === "unclosed-fence")?.line).toBe(7);
+  });
+});
+
 describe.if(!!d2)("checkPlan with d2", () => {
   it("passes the example with no issue", () => {
     expect(checkPlan(parsePlan(example), d2)).toEqual([]);

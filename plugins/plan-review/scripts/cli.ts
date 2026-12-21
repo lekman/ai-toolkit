@@ -122,8 +122,8 @@ export function changedParts(before: Plan | null, after: Plan) {
       before.steps,
       after.steps,
       (x, y) =>
-        JSON.stringify([x.title, x.depends, x.touches, x.detail]) ===
-        JSON.stringify([y.title, y.depends, y.touches, y.detail]),
+        JSON.stringify([x.title, x.depends, x.touches, x.pr, x.detail]) ===
+        JSON.stringify([y.title, y.depends, y.touches, y.pr, y.detail]),
     ),
   };
 }
@@ -236,8 +236,6 @@ export function main(argv: string[], cwd = process.cwd()): number {
         readFileSync(join(folder, "versions", `v${previous}.md`), "utf8"),
       )
     : null;
-  mkdirSync(join(folder, "versions"), { recursive: true });
-  writeFileSync(join(folder, "versions", `v${version}.md`), text);
   const dir = join(folder, "render", `v${version}`);
   mkdirSync(dir, { recursive: true });
   const views = plan.views.map((v) => {
@@ -245,6 +243,9 @@ export function main(argv: string[], cwd = process.cwd()): number {
     writeFileSync(file, renderSvg(v.source, d2!));
     return { id: v.id, heading: v.heading, file };
   });
+  // The version is saved only once every view is drawn, so approve never takes a half-rendered one.
+  mkdirSync(join(folder, "versions"), { recursive: true });
+  writeFileSync(join(folder, "versions", `v${version}.md`), text);
   out(
     JSON.stringify(
       {

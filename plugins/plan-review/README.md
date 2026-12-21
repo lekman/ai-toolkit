@@ -21,7 +21,7 @@ approved.
   [install page](https://d2lang.com/tour/install). The check says so when
   it is missing.
 - A Claude client that shows a sent SVG inline, such as the Claude app.
-  Where the session cannot send files, the agent lists the SVG paths.
+  Where the session cannot show them, the agent says so and stops.
 
 ## How a Review Goes
 
@@ -34,7 +34,8 @@ approved.
 4. **You reply in words.** Answer a decision, name a part that is wrong, or
    approve.
 5. **It revises the plan** and shows only the views that changed, with a
-   line on what changed. The ids of decisions, views and steps stay stable.
+   line on what changed. Decisions and steps keep their ids. Views are
+   matched by heading, and their ids follow their order.
 6. **When you approve,** it records the version in
    `.plan-review/approved.md` and builds the steps in order.
 
@@ -45,16 +46,17 @@ removed. Everything else stays as it is.
 
 ## The Command Line
 
-The skill runs these, and you can too. Each works on `.plan-review/plan.md`
+The skill runs these, and you can too, from the project that holds the plan.
+`<plugin>` is the folder the plugin is installed in. Each works on `.plan-review/plan.md`
 in the current folder, or on the file `--plan <path>` names.
 
-| Command                      | Does                                                           |
-| ---------------------------- | -------------------------------------------------------------- |
-| `bun scripts/cli.ts init`    | Writes a starter plan. `--force` overwrites one.               |
-| `bun scripts/cli.ts check`   | Checks the plan and compiles its views. `--json` for a report. |
-| `bun scripts/cli.ts render`  | Saves the version and renders each view to SVG. Prints JSON.   |
-| `bun scripts/cli.ts approve` | Records the last rendered version as approved.                 |
-| `bun scripts/cli.ts guide`   | Prints the path of the guide the agent follows.                |
+| Command                               | Does                                                           |
+| ------------------------------------- | -------------------------------------------------------------- |
+| `bun <plugin>/scripts/cli.ts init`    | Writes a starter plan. `--force` overwrites one.               |
+| `bun <plugin>/scripts/cli.ts check`   | Checks the plan and compiles its views. `--json` for a report. |
+| `bun <plugin>/scripts/cli.ts render`  | Saves the version and renders each view to SVG. Prints JSON.   |
+| `bun <plugin>/scripts/cli.ts approve` | Records the last rendered version as approved.                 |
+| `bun <plugin>/scripts/cli.ts guide`   | Prints the path of the guide the agent follows.                |
 
 Exit codes: 0 fine, 1 the plan has errors or the command failed, 2 the
 command was used wrongly.

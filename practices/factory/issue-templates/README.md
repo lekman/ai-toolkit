@@ -63,10 +63,12 @@ values exactly:
 | `### Estimate Complexity` | `Low`, `Medium`, `High`         |
 | `### Estimate Confidence` | `10`, `20`, … `100`, in percent |
 
-A field left empty in the web form is written as `_No response_`. An agent
-writes `None` under an empty field (see
-[ISSUES.md](../../../standards/ISSUES.md)), and an older issue has no such
-heading. A reader treats all three as no estimate for that field. Estimate Risk is the risk to the
+All four fields are dropdowns, and GitHub writes an empty dropdown as `None`
+(see GitHub's [issue-parser](https://github.com/github/issue-parser)). An
+agent also writes `None` under an empty field (see
+[ISSUES.md](../../../standards/ISSUES.md)). An older issue has no such
+heading, and a text field left empty reads `_No response_`. A reader treats
+`None`, `_No response_` and a missing heading as no estimate for that field. Estimate Risk is the risk to the
 delivery, and is separate from the Risk Class field.
 
 ## Boards and Jira

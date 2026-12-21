@@ -92,12 +92,26 @@ if (import.meta.main) {
   );
   const number = (name: string, fallback: number) => {
     const value = flag(name);
-    return typeof value === "string" ? Number(value) : fallback;
+    if (value === undefined) return fallback;
+    const n = typeof value === "string" ? Number(value) : Number.NaN;
+    if (!Number.isFinite(n)) {
+      console.error(`--${name} needs a number from 0 to 1.`);
+      process.exit(2);
+    }
+    return n;
   };
   const thresholds = {
     yes: number("yes", settings.yes),
     no: number("no", settings.no),
   };
+  if (!(
+    0 <= thresholds.no &&
+    thresholds.no < thresholds.yes &&
+    thresholds.yes <= 1
+  )) {
+    console.error("The thresholds need 0 <= --no < --yes <= 1.");
+    process.exit(2);
+  }
   const blocked = blockedOf(config);
   const warnings: string[] = [];
   const outcomes: Outcome[] = input.cases.map((c) => {

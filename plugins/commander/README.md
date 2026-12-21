@@ -455,7 +455,8 @@ task whose `blockedOn.waitingFor` is the operator's name.
   holds an email address or a long number is not sent. Before that check,
   each name in `jev.roles` is replaced by its role, such as "the reviewer",
   and the operator's name by "the operator". One sweep or one answer makes
-  at most `jev.maxCalls` (10) calls; the rule decides the rest. A clear no
+  at most `jev.maxCalls` (10) calls, and none after one fails; the rule
+  decides the rest. A clear no
   from Jev on an ask the rule saw listed closes it and is noted in the log. The key is read from
   1Password with the service account's token in `jev.tokenFile`, in the
   same command as the call. `bun scripts/day/jev-trial.ts --cases <file>`

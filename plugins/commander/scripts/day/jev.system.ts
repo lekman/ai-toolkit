@@ -41,9 +41,40 @@ const expand = (path: string) => path.replace(/^~(?=\/|$)/, homedir());
 export function termsOf(settings: JevSettings): RegExp[] {
   if (!settings.termsFile) return [];
   const path = expand(settings.termsFile);
-  return existsSync(path)
-    ? termPatterns(readFileSync(path, "utf8"))
-    : [/[\s\S]/];
+  try {
+    return existsSync(path)
+      ? termPatterns(readFileSync(path, "utf8"))
+      : [/[\s\S]/];
+  } catch {
+    // A file that cannot be read, such as a folder, blocks every text.
+    return [/[\s\S]/];
+  }
+}
+
+/**
+ * The calls one sweep or one answer may still make. A failed call stops the
+ * rest, so an outage costs one timeout and not one for each ask.
+ */
+export interface Budget {
+  left: number;
+  failed: boolean;
+}
+
+/** Send a request within a budget: null when the budget is spent or a call already failed. */
+export function within(
+  budget: Budget | undefined,
+  send: () => number | null,
+  warnings: string[],
+): number | null {
+  if (budget && (budget.failed || budget.left <= 0)) return null;
+  if (budget) budget.left -= 1;
+  try {
+    return send();
+  } catch (error) {
+    if (budget) budget.failed = true;
+    warnings.push((error as Error).message);
+    return null;
+  }
 }
 
 /**
@@ -102,20 +133,21 @@ export function stillAsked(
   blocked: Blocked,
   input: { clientId?: string; ask: string; toDo: readonly string[] },
   warnings: string[] = [],
+  budget?: Budget,
 ): number | null {
   if (!settings.allows(input.clientId)) return null;
   const ask = withRoles(input.ask, settings.roles);
   const toDo = input.toDo.map((t) => withRoles(t, settings.roles));
   if (![ask, ...toDo].every((t) => sendable(t, blocked))) return null;
-  try {
-    return noulOf(
-      callJev(stillAskedRequest(settings.model, ask, toDo), settings),
-      "still_asked",
-    );
-  } catch (error) {
-    warnings.push((error as Error).message);
-    return null;
-  }
+  return within(
+    budget,
+    () =>
+      noulOf(
+        callJev(stillAskedRequest(settings.model, ask, toDo), settings),
+        "still_asked",
+      ),
+    warnings,
+  );
 }
 
 /** Jev's probability that an answer settles an ask, or null as for stillAsked. */
@@ -124,20 +156,21 @@ export function settles(
   blocked: Blocked,
   input: { clientId?: string; ask: string; answer: string },
   warnings: string[] = [],
+  budget?: Budget,
 ): number | null {
   if (!settings.allows(input.clientId)) return null;
   const ask = withRoles(input.ask, settings.roles);
   const answer = withRoles(input.answer, settings.roles);
   if (![ask, answer].every((t) => sendable(t, blocked))) return null;
-  try {
-    return noulOf(
-      callJev(settlesRequest(settings.model, ask, answer), settings),
-      "settles",
-    );
-  } catch (error) {
-    warnings.push((error as Error).message);
-    return null;
-  }
+  return within(
+    budget,
+    () =>
+      noulOf(
+        callJev(settlesRequest(settings.model, ask, answer), settings),
+        "settles",
+      ),
+    warnings,
+  );
 }
 
 /** The client names in the config, by id and by name, which no text sent to Jev may hold. */
@@ -159,7 +192,8 @@ export function blockedOf(config: Config): Blocked {
 /**
  * The sweep's judge with the switch on: Jev decides whether a list still
  * holds an ask when its answer is clear, and `sameText` decides the rest.
- * After `maxCalls` calls in one sweep the rule decides alone. A clear no
+ * After `maxCalls` calls in one sweep, or after a call fails, the rule
+ * decides alone. Only asks that are sent use up a call. A clear no
  * from Jev on an ask the rule saw listed is noted in warnings, because it
  * closes the ask. Undefined with the switch off, so the sweep keeps its
  * own rule.
@@ -171,17 +205,16 @@ export function heldJudge(
   const settings = settingsOf(config);
   if (!settings.on) return undefined;
   const blocked = blockedOf(config);
-  let calls = 0;
+  const budget: Budget = { left: settings.maxCalls, failed: false };
   return (ask, items) => {
     const text = askOf(ask);
     const rule = items.some((item) => sameText(text, item));
-    if (calls >= settings.maxCalls) return rule;
-    calls += 1;
     const p = stillAsked(
       settings,
       blocked,
       { clientId: ask.clientId, ask: text, toDo: items },
       warnings,
+      budget,
     );
     const judged = decide(p, rule, settings);
     if (rule && !judged.value)
@@ -208,15 +241,17 @@ export function settledBy(
   if (!settings.on || !asks.length || asks.length > settings.maxCalls)
     return null;
   const blocked = blockedOf(config);
-  const judged = asks.map((a) => ({
-    id: a.id,
-    ...decide(
-      settles(settings, blocked, { ...a, answer }, warnings),
+  const budget: Budget = { left: settings.maxCalls, failed: false };
+  const yes: string[] = [];
+  for (const a of asks) {
+    const judged = decide(
+      settles(settings, blocked, { ...a, answer }, warnings, budget),
       false,
       settings,
-    ),
-  }));
-  if (!judged.every((j) => j.by === "jev")) return null;
-  const yes = judged.filter((j) => j.value).map((j) => j.id);
+    );
+    // One unclear or failed answer leaves the choice to the rule, so the rest need no call.
+    if (judged.by !== "jev") return null;
+    if (judged.value) yes.push(a.id);
+  }
   return yes.length ? yes : null;
 }

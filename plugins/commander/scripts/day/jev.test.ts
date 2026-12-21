@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import type { Config } from "./io.ts";
 
 import { type Outcome, score } from "./jev-trial.ts";
-import { heldJudge, settledBy } from "./jev.system.ts";
+import { heldJudge, settledBy, within } from "./jev.system.ts";
 import {
   blockedNames,
   decide,
@@ -73,6 +73,7 @@ describe("sendable", () => {
     expect(sendable("Call 0701 234 567", blocked)).toBe(false);
     expect(sendable("Patient 19121212-1212", blocked)).toBe(false);
     expect(sendable("Merge #1921 by 22 Dec", blocked)).toBe(true);
+    expect(sendable("Pick 2026-12-22 for the release", blocked)).toBe(true);
   });
 });
 
@@ -110,6 +111,11 @@ describe("termPatterns", () => {
 
   it("blocks every text when a line uses a POSIX class", () => {
     const terms = termPatterns("acme[[:space:]]+health\n");
+    expect(terms.some((t) => t.test("anything at all"))).toBe(true);
+  });
+
+  it("blocks every text when a line uses a word edge from grep", () => {
+    const terms = termPatterns("\\<acme\\>\n");
     expect(terms.some((t) => t.test("anything at all"))).toBe(true);
   });
 
@@ -204,6 +210,42 @@ describe("the operator's role", () => {
         .roles,
     ).toEqual({ Sam: "the owner" });
     expect(jevSettings({ on: true }, "home").maxCalls).toBe(10);
+  });
+});
+
+describe("within", () => {
+  it("calls while the budget lasts, and stops for good after a failure", () => {
+    const budget = { left: 3, failed: false };
+    const warnings: string[] = [];
+    let calls = 0;
+    const ok = () => {
+      calls += 1;
+      return 0.9;
+    };
+    const fail = () => {
+      calls += 1;
+      throw new Error("Jev: HTTP 503.");
+    };
+    expect(within(budget, ok, warnings)).toBe(0.9);
+    expect(within(budget, fail, warnings)).toBeNull();
+    expect(within(budget, ok, warnings)).toBeNull();
+    expect(calls).toBe(2);
+    expect(budget).toEqual({ left: 1, failed: true });
+    expect(warnings).toEqual(["Jev: HTTP 503."]);
+  });
+
+  it("makes no call once the budget is spent", () => {
+    let calls = 0;
+    const result = within(
+      { left: 0, failed: false },
+      () => {
+        calls += 1;
+        return 0.9;
+      },
+      [],
+    );
+    expect(result).toBeNull();
+    expect(calls).toBe(0);
   });
 });
 

@@ -140,8 +140,10 @@ export function decide(
 }
 
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/;
-/** Six digits or more in a row: an account, phone or personal number, never needed to judge an ask. */
-const LONG_NUMBER = /\d[\d -]{4,}\d/;
+/** Six digits or more, with at most one space or hyphen between two: an account, phone or personal number, never needed to judge an ask. */
+const LONG_NUMBER = /\d(?:[ -]?\d){5,}/;
+/** An ISO date, which is not a long number and is left out before the test. */
+const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/g;
 
 /**
  * A text with each person's name replaced by their role, as whole words in
@@ -174,7 +176,8 @@ export function sendable(
   text: string,
   blocked: { names: readonly string[]; terms: readonly RegExp[] },
 ): boolean {
-  if (EMAIL.test(text) || LONG_NUMBER.test(text)) return false;
+  if (EMAIL.test(text) || LONG_NUMBER.test(text.replace(ISO_DATE, " ")))
+    return false;
   const lower = text.toLowerCase();
   for (const name of blocked.names) {
     const n = name.trim().toLowerCase();
@@ -193,15 +196,16 @@ export function sendable(
 /**
  * The lines of a term file as patterns, without case. Blank lines and lines
  * that start with # are left out. A line that is not a valid JavaScript
- * pattern, or that uses a POSIX class, blocks everything.
+ * pattern, or that uses a POSIX class or a word edge such as \<, blocks
+ * everything.
  */
 export function termPatterns(file: string): RegExp[] {
   const out: RegExp[] = [];
   for (const raw of file.split("\n")) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
-    // A POSIX class such as [[:space:]] compiles in JavaScript but matches something else.
-    if (line.includes("[[:")) return [/[\s\S]/];
+    // A POSIX class such as [[:space:]], or a word edge \< or \>, compiles in JavaScript but matches something else.
+    if (line.includes("[[:") || /\\[<>]/.test(line)) return [/[\s\S]/];
     try {
       out.push(new RegExp(line, "i"));
     } catch {

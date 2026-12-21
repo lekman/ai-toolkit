@@ -916,3 +916,12 @@ nodes:
     depends_on: [S-53]
     pipeline: pull-request
     size: M
+  - id: T-9
+    issue: 415
+    type: task
+    title: The commander README and version for the evidence check
+    outcome: The commander README says how the brief and the wrap settle asks by their evidence, and the version goes up so the change can be installed.
+    parent: F-6
+    depends_on: [S-54]
+    pipeline: pull-request
+    size: S

@@ -10,13 +10,17 @@
  *   bun brief.ts confirm --date YYYY-MM-DD [--intention TEXT] [--virtue V] [--promise TEXT]...
  *
  * A run first closes each past working day that has no row in the capacity
- * log, with a catch-up wrap. It then reads the open items scheduled up to
+ * log, with a catch-up wrap. It then settles the open asks their evidence
+ * answers (see `settleAsks` in close-asks.ts): each is closed, or moved to
+ * the person it waits on, with a note that names the evidence, and the page
+ * lists them as `asksClosed`. It then reads the open items scheduled up to
  * the day, orders them, compares their effort with a usual day of that
  * weekday, proposes moves, drafts the stand-up, writes the day's file and
- * renders the page. It moves no task: the moves are proposals.
+ * renders the page. It moves no planned task: the moves are proposals.
  *
- * --dry-run changes nothing in ~/.claude/commander and runs no catch-up
- * wrap. It writes the day's file and page under a temporary folder.
+ * --dry-run changes no task and nothing in ~/.claude/commander, and runs no
+ * catch-up wrap. It lists the asks a run would settle, and writes the day's
+ * file and page under a temporary folder.
  *
  * `refresh` reads again which asks are open and which were decided since
  * the brief ran, and which tasks of the order are done, dropped or moved.
@@ -37,6 +41,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { calendarColours } from "./agenda.ts";
+import { settleAsks } from "./close-asks.ts";
 import {
   type BriefData,
   checkedDay,
@@ -209,6 +214,18 @@ export function brief(
     if (caughtUp.length) rows = readCapacity();
   }
 
+  // Before the asks are read, so one its evidence settles is not listed.
+  const operator = operatorOf(config);
+  const asksClosed = operator
+    ? settleAsks(
+        date,
+        config,
+        operator,
+        { dryRun: options.dryRun, forWrap: false, time: "" },
+        warnings,
+      )
+    : [];
+
   const {
     load: dayLoad,
     planned,
@@ -267,6 +284,7 @@ export function brief(
         )
       : {}),
     caughtUp,
+    ...(asksClosed.length ? { asksClosed } : {}),
     ...(daysOffLine(date) ? { daysOff: daysOffLine(date)! } : {}),
     warnings,
     notes: [],

@@ -64,6 +64,28 @@
         "generatedAt": {
           "type": "string"
         },
+        "asksClosed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "clientId": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "title", "clientId", "note"]
+          },
+          "description": "Asks the brief settled by their evidence before it listed what waits, with the note it wrote on each."
+        },
         "waiting": {
           "type": "array",
           "items": {

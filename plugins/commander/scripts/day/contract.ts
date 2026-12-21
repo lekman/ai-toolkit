@@ -47,6 +47,8 @@ export interface AdminAction {
 
 export interface BriefData {
   generatedAt: string;
+  /** Asks the brief settled by their evidence before it listed what waits, with the note it wrote on each. */
+  asksClosed?: { id: string; title: string; clientId: string; note: string }[];
   /** What waited on the operator when the day's first brief ran, one row per ask. */
   waiting?: Cluster[];
   /** Asks the page leaves out: their client is off today, or they are planned for a later day. One entry per client. */

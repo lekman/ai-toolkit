@@ -30,7 +30,10 @@
  * --answer it lists them and writes nothing. With --answer and one match,
  * it closes that ask with the answer as its note. With several matches it
  * writes nothing and exits 3, until --id names the ones the answer covers
- * or --all says it covers each of them.
+ * or --all says it covers each of them. When --answer closes nothing,
+ * because no open ask matches or none of the matches could be closed, it
+ * prints the open asks it read, so the right --for or --id can be given,
+ * and exits 4.
  *
  * `move` carries out the brief's proposed moves that still stand, except the
  * tasks in --keep. Run it only when the operator has agreed the moves.
@@ -40,7 +43,8 @@
  *
  * It prints one JSON object. Exit codes: 0 done; 1 the task database could
  * not be read; 2 usage, or no brief for the day; 3 `answered` found
- * several asks and was not told which to close.
+ * several asks and was not told which to close; 4 `answered` was given an
+ * answer and closed nothing.
  */
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -399,6 +403,14 @@ export function applyMoves(
   });
 }
 
+/** The title shown for an open ask of a card-only client. */
+export const CARD_ONLY_TITLE = "(card-only client: see the task)";
+
+/** Whether one result of `close` took an ask off the list, or would in a dry run. */
+export const closedOne = (result: { result: string }) =>
+  ["done", "unblock", "dropped", "dry run"].includes(result.result) ||
+  result.result.startsWith("moved to ");
+
 if (import.meta.main) {
   const usage = (message: string): never => {
     console.error(message);
@@ -444,11 +456,10 @@ if (import.meta.main) {
       const answer = text("answer");
       const only = ids(flag("id"));
       const warnings: string[] = [];
-      const found = asksFor(
-        readOpen(operator, date, () => false, warnings),
-        key!,
-        operator,
-      ).filter((task) => !only.length || only.includes(task.id));
+      const open = readOpen(operator, date, () => false, warnings);
+      const found = asksFor(open, key!, operator).filter(
+        (task) => !only.length || only.includes(task.id),
+      );
       const matches = found.map((task) => ({
         id: task.id,
         title: task.title,
@@ -459,31 +470,61 @@ if (import.meta.main) {
       const unsure =
         !!answer && found.length > 1 && !only.length && flag("all") !== true;
       const dry = flag("dry-run") === true;
+      const closed =
+        answer && !unsure && dry
+          ? found.map((task) => ({ id: task.id, result: "dry run" }))
+          : answer && !unsure
+            ? close(
+                {
+                  ids: found.map((task) => task.id),
+                  decision: answer,
+                  from: text("from"),
+                },
+                config,
+                operator,
+              )
+            : [];
+      const nothing = !!answer && !unsure && !closed.some(closedOne);
       print({
         matches,
-        closed:
-          answer && !unsure && dry
-            ? found.map((task) => ({ id: task.id, result: "dry run" }))
-            : answer && !unsure
-              ? close(
-                  {
-                    ids: found.map((task) => task.id),
-                    decision: answer,
-                    from: text("from"),
-                  },
-                  config,
-                  operator,
-                )
-              : [],
+        closed,
         ...(unsure
           ? {
               needs:
                 "Several asks match. Give --id with the ones the answer covers, or --all.",
             }
           : {}),
+        ...(nothing
+          ? {
+              needs: found.length
+                ? "No match could be closed: see each result. These asks are open."
+                : `No open ask matches "${key}". These asks are open; give --for with one of their ids.`,
+              // A card-only client's text stays in its own tools.
+              open: open.map((task) => ({
+                id: task.id,
+                title: isCardOnly({
+                  clientId: address(task.clientId),
+                  config: askConfig(),
+                })
+                  ? CARD_ONLY_TITLE
+                  : task.title,
+                clientId: task.clientId,
+                raisedBy: raisedBy(task),
+                handoffs: handoffsOf(task),
+              })),
+            }
+          : {}),
         warnings,
       });
       if (unsure) process.exit(3);
+      if (nothing) {
+        console.error(
+          found.length
+            ? `answered: none of the ${found.length} matching asks was closed.`
+            : `answered: no open ask matches "${key}"; ${open.length} asks are open.`,
+        );
+        process.exit(4);
+      }
     } else {
       if (!readDay(date).brief)
         usage(`No brief is stored for ${date}. Run the brief first.`);

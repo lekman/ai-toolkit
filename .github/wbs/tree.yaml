@@ -148,6 +148,7 @@ nodes:
         SRC-23,
         SRC-24,
         SRC-25,
+        SRC-34,
         SRC-26,
         SRC-27,
       ]
@@ -255,7 +256,7 @@ nodes:
     title: Asks that close when they are answered
     outcome: An ask to the operator is always visible to him and is closed by his answer wherever he gives it.
     parent: E-2
-    covers: [SRC-8, SRC-9, SRC-25]
+    covers: [SRC-8, SRC-9, SRC-25, SRC-34]
     non_goals:
       - Answering an ask on the operator's behalf
     depends_on: []
@@ -897,3 +898,21 @@ nodes:
     depends_on: []
     pipeline: pull-request
     size: S
+  - id: S-53
+    issue: 411
+    type: story
+    title: A to-do is recorded once and an answer that closes nothing says so
+    outcome: Each to-do of a reply becomes one task, matched by its exact text and never filed on a look-alike, and an answer that closes no ask fails and lists the open ones.
+    parent: F-6
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-54
+    issue: 412
+    type: story
+    title: The brief and the wrap close the asks their evidence settles
+    outcome: Before the brief and the wrap render, each open ask whose pull request, ledger row or decision note settles it is closed or moved to whom it waits on, with a note that names the evidence.
+    parent: F-6
+    depends_on: [S-53]
+    pipeline: pull-request
+    size: M

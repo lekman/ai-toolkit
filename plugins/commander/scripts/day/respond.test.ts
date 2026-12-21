@@ -590,7 +590,9 @@ function setUp(tasks: Full[], config: object = {}) {
     return {
       code: done.exitCode,
       err: done.stderr.toString(),
-      out: done.exitCode === 0 ? JSON.parse(done.stdout.toString()) : null,
+      out: /^\s*[[{]/.test(done.stdout.toString())
+        ? JSON.parse(done.stdout.toString())
+        : null,
     };
   };
   const run = Object.assign((...args: string[]) => start({}, args), {
@@ -707,6 +709,38 @@ describe("the script", () => {
     );
     expect(all.out.closed).toEqual([{ id: "c", result: "done" }]);
     // Six runs of the script, each with several calls to the tasks command.
+  }, 30_000);
+
+  it("fails and lists the open asks when an answer closes nothing", () => {
+    const { run, task } = setUp([
+      ask("a", "Choose the report format", {
+        summary:
+          "A to-do for Sam, raised by Builder at the end of a reply. Handoff: H-0310-2.",
+      }),
+    ]);
+    const none = run("answered", "--for", "Reviewer", "--answer", "yes");
+    expect(none.code).toBe(4);
+    expect(none.out.closed).toEqual([]);
+    expect(none.out.open).toEqual([
+      expect.objectContaining({ id: "a", handoffs: ["H-0310-2"] }),
+    ]);
+    expect(none.err).toContain('no open ask matches "Reviewer"');
+    // A card-only client's ask is listed by its id, without its text.
+    const card = setUp([
+      ask("g", "Name the Globex owner", { clientId: "globex" }),
+    ]);
+    const hidden = card.run("answered", "--for", "Reviewer", "--answer", "yes");
+    expect(hidden.code).toBe(4);
+    expect(hidden.out.open).toEqual([
+      expect.objectContaining({
+        id: "g",
+        title: "(card-only client: see the task)",
+      }),
+    ]);
+    expect(task("a").state).toBe("todo");
+    // Only an answer that closes nothing fails; a listing does not.
+    expect(run("answered", "--for", "Reviewer").code).toBe(0);
+    expect(run("answered", "--for", "H-0310-2", "--answer", "a").code).toBe(0);
   }, 30_000);
 
   it("closes what is answered, then lists the rest once", () => {

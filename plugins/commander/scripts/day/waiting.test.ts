@@ -7,6 +7,7 @@ import {
   type Database,
   droppedNote,
   type Full,
+  handoffsIn,
   handoffsOf,
   orderState,
   raisedBy,
@@ -285,9 +286,7 @@ describe("recording a reply's to-dos", () => {
     const record = (session: string, day?: string) =>
       recordToDos(
         {
-          reply: reply(
-            'Say "wrap up" when you are done, and I will run the wrap.',
-          ),
+          reply: reply('Say "wrap up" when you are done for the day'),
           session,
           clientFor: () => "acme",
           operator: "Sam",
@@ -340,7 +339,7 @@ describe("recording a reply's to-dos", () => {
       full("t1", "Merge acme/app#41 when green"),
     ]);
     const input = {
-      reply: reply("acme/app#41 is green and waits for a merge."),
+      reply: reply("Please merge acme/app#41 when green."),
       session: "Commander",
       clientFor: () => "acme",
       operator: "Sam",
@@ -357,16 +356,18 @@ describe("recording a reply's to-dos", () => {
     expect(logged).toHaveLength(1);
   });
 
-  it("writes the handoffs a reply names on the task, and on the note of a second session", () => {
+  it("writes the reply's handoffs on a new task, and on a task already there only those the to-do names", () => {
     const summaries: string[] = [];
-    const { db, logged } = fake([full("t1", "Merge acme/app#41 when green")]);
+    const { db, logged } = fake([
+      full("t1", "Merge acme/app#41 when green (H-1201-3)"),
+    ]);
     db.add = (input) => {
       summaries.push(input.summary);
     };
     recordToDos(
       {
         reply: reply(
-          "acme/app#41 is green and waits for a merge.",
+          "Merge acme/app#41 when green (H-1201-3)",
           `Renew the certificate ${"before it runs out ".repeat(10)}.`,
         ),
         session: "Commander",
@@ -377,21 +378,21 @@ describe("recording a reply's to-dos", () => {
       db,
     );
     expect(logged).toEqual([
-      ["t1", "Also raised by Commander (handoff H-1201-3, H-1201-4)."],
+      ["t1", "Also raised by Commander (handoff H-1201-3)."],
     ]);
     // The same session with a handoff the task does not carry yet: one note, once.
     const again = fake([
-      full("t1", "Merge acme/app#41 when green", {
+      full("t1", "Merge acme/app#41 when green, H-1201-3 and H-1201-5", {
         log: [{ note: "Also raised by Acme (handoff H-1201-3)." }],
       }),
     ]);
     recordToDos(
       {
-        reply: reply("acme/app#41 is green and waits for a merge."),
+        reply: reply("Merge acme/app#41 when green, H-1201-3 and H-1201-5"),
         session: "Acme",
         clientFor: () => "acme",
         operator: "Sam",
-        handoffs: ["H-1201-3", "H-1201-5"],
+        handoffs: ["H-1201-3", "H-1201-5", "H-1201-9"],
       },
       again.db,
     );
@@ -411,6 +412,102 @@ describe("recording a reply's to-dos", () => {
     expect(
       handoffsOf({ summary: "A to-do for Sam. In full: Handoff: H-1." }),
     ).toEqual([]);
+  });
+
+  it("files a to-do only on an open ask with the same text, never on one that looks alike", () => {
+    const { db, added, logged } = fake([
+      full("t1", "Send Robin the proposal for the service window", {
+        history: [{ by: "Commander" }],
+      }),
+    ]);
+    const done = recordToDos(
+      {
+        reply: reply(
+          "Tell Robin the text messages wait until the service window",
+          "send robin the proposal for the service window.",
+        ),
+        session: "Commander",
+        clientFor: () => "acme",
+        operator: "Sam",
+        handoffs: ["H-1201-7", "H-1201-8"],
+      },
+      db,
+    );
+    expect(done.map((d) => d.action)).toEqual(["added", "already there"]);
+    expect(added).toEqual([
+      "Tell Robin the text messages wait until the service window",
+    ]);
+    // The reply's handoffs are not about the ask that was already there.
+    expect(logged).toEqual([]);
+  });
+
+  it("reads a handoff id in a to-do only as a whole id", () => {
+    expect(
+      handoffsIn("Merge it (H-1201-30)", ["H-1201-3", "H-1201-30"]),
+    ).toEqual(["H-1201-30"]);
+    expect(handoffsIn("for h-1201-3.", ["H-1201-3"])).toEqual(["H-1201-3"]);
+    expect(handoffsIn("XH-1201-3", ["H-1201-3"])).toEqual([]);
+  });
+
+  it("keeps one task when two runs add the same to-do at once", () => {
+    const stored: Full[] = [];
+    let next = 0;
+    const db: Database = {
+      search: (clientId) => ({
+        items: stored
+          .filter((t) => t.clientId === clientId && t.state === "todo")
+          .map((t) => ({ ...t, blocked: true })),
+        cut: false,
+      }),
+      show: (id) => stored.find((t) => t.id === id)!,
+      add: (input) => {
+        const id = `t${++next}`;
+        stored.push(
+          full(id, input.title, {
+            summary: input.summary,
+            history: [{ by: input.by }],
+            createdAt: `2026-12-02T10:00:0${next}Z`,
+          }),
+        );
+        return id;
+      },
+      log: (id, note) => {
+        stored.find((t) => t.id === id)!.log!.push({ note });
+      },
+      drop: (id, note) => {
+        const task = stored.find((t) => t.id === id)!;
+        task.state = "dropped";
+        task.log!.push({ note });
+      },
+    };
+    const input = {
+      reply: reply("Renew the certificate."),
+      session: "Acme",
+      clientFor: () => "acme",
+      operator: "Sam",
+    };
+    // The second run read the open asks before the first one added its task.
+    const search = db.search;
+    db.search = () => ({ items: [], cut: false });
+    const first = recordToDos({ ...input }, { ...db, search: db.search });
+    db.search = search;
+    expect(first[0]!.action).toBe("added");
+    let reads = 0;
+    const second = recordToDos(input, {
+      ...db,
+      search: (clientId) =>
+        reads++ === 0 ? { items: [], cut: false } : search(clientId),
+    });
+    expect(second[0]).toMatchObject({ action: "added twice", id: "t1" });
+    expect(stored.map((t) => [t.id, t.state])).toEqual([
+      ["t1", "todo"],
+      ["t2", "dropped"],
+    ]);
+    expect(stored[1]!.log!.at(-1)!.note).toBe(
+      "Decision: same ask as t1, which stays open.",
+    );
+    // The run that added the older task keeps it.
+    expect(recordToDos(input, db)[0]!.action).toBe("already there");
   });
 
   describe("a later To do list", () => {
@@ -445,7 +542,7 @@ describe("recording a reply's to-dos", () => {
           toDo("t1", "Renew the certificate."),
           toDo("t2", "Merge acme/app#41 when green"),
         ],
-        ["acme/app#41 is green and waits for a merge."],
+        ["Merge acme/app#41 when green."],
         "2026-12-02T10:00:00.000Z",
       );
       expect(closed).toEqual([["t1", droppedNote("acme"), "acme"]]);

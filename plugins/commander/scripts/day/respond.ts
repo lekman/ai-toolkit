@@ -403,6 +403,9 @@ export function applyMoves(
   });
 }
 
+/** The title shown for an open ask of a card-only client. */
+export const CARD_ONLY_TITLE = "(card-only client: see the task)";
+
 /** Whether one result of `close` took an ask off the list, or would in a dry run. */
 export const closedOne = (result: { result: string }) =>
   ["done", "unblock", "dropped", "dry run"].includes(result.result) ||
@@ -496,9 +499,15 @@ if (import.meta.main) {
               needs: found.length
                 ? "No match could be closed: see each result. These asks are open."
                 : `No open ask matches "${key}". These asks are open; give --for with one of their ids.`,
+              // A card-only client's text stays in its own tools.
               open: open.map((task) => ({
                 id: task.id,
-                title: task.title,
+                title: isCardOnly({
+                  clientId: address(task.clientId),
+                  config: askConfig(),
+                })
+                  ? CARD_ONLY_TITLE
+                  : task.title,
                 clientId: task.clientId,
                 raisedBy: raisedBy(task),
                 handoffs: handoffsOf(task),

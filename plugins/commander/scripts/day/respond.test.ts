@@ -725,6 +725,18 @@ describe("the script", () => {
       expect.objectContaining({ id: "a", handoffs: ["H-0310-2"] }),
     ]);
     expect(none.err).toContain('no open ask matches "Reviewer"');
+    // A card-only client's ask is listed by its id, without its text.
+    const card = setUp([
+      ask("g", "Name the Globex owner", { clientId: "globex" }),
+    ]);
+    const hidden = card.run("answered", "--for", "Reviewer", "--answer", "yes");
+    expect(hidden.code).toBe(4);
+    expect(hidden.out.open).toEqual([
+      expect.objectContaining({
+        id: "g",
+        title: "(card-only client: see the task)",
+      }),
+    ]);
     expect(task("a").state).toBe("todo");
     // Only an answer that closes nothing fails; a listing does not.
     expect(run("answered", "--for", "Reviewer").code).toBe(0);

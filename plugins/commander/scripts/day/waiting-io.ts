@@ -322,9 +322,13 @@ export interface Recorded {
   id?: string;
 }
 
-/** The handoffs of a reply that one of its to-dos names in its own text. */
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The handoffs of a reply that one of its to-dos names in its own text, as whole ids: H-1201-3 is not in H-1201-30. */
 export const handoffsIn = (item: string, handoffs: readonly string[] = []) =>
-  handoffs.filter((h) => item.toLowerCase().includes(h.toLowerCase()));
+  handoffs.filter((h) =>
+    new RegExp(`(?<![\\w-])${escaped(h)}(?![\\w-])`, "i").test(item),
+  );
 
 /** The note on a to-do that was added twice, on the copy that is dropped. */
 export const addedTwiceNote = (kept: string) =>

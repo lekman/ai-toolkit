@@ -7,6 +7,7 @@ import {
   type Database,
   droppedNote,
   type Full,
+  handoffsIn,
   handoffsOf,
   orderState,
   raisedBy,
@@ -438,6 +439,14 @@ describe("recording a reply's to-dos", () => {
     ]);
     // The reply's handoffs are not about the ask that was already there.
     expect(logged).toEqual([]);
+  });
+
+  it("reads a handoff id in a to-do only as a whole id", () => {
+    expect(
+      handoffsIn("Merge it (H-1201-30)", ["H-1201-3", "H-1201-30"]),
+    ).toEqual(["H-1201-30"]);
+    expect(handoffsIn("for h-1201-3.", ["H-1201-3"])).toEqual(["H-1201-3"]);
+    expect(handoffsIn("XH-1201-3", ["H-1201-3"])).toEqual([]);
   });
 
   it("keeps one task when two runs add the same to-do at once", () => {

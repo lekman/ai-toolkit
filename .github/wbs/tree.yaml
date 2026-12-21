@@ -151,6 +151,7 @@ nodes:
         SRC-34,
         SRC-26,
         SRC-27,
+        SRC-35,
       ]
     non_goals:
       - Changes to the console that shows the messages
@@ -256,7 +257,7 @@ nodes:
     title: Asks that close when they are answered
     outcome: An ask to the operator is always visible to him and is closed by his answer wherever he gives it.
     parent: E-2
-    covers: [SRC-8, SRC-9, SRC-25, SRC-34]
+    covers: [SRC-8, SRC-9, SRC-25, SRC-34, SRC-35]
     non_goals:
       - Answering an ask on the operator's behalf
     depends_on: []
@@ -283,6 +284,15 @@ nodes:
     type: story
     title: A to-do task closes when it is answered or leaves its worker's list
     outcome: A task raised from a To do list carries its handoff, closes with the answer as its note when the commander records one, and closes when the worker's later list no longer holds it.
+    parent: F-6
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-55
+    issue: 409
+    type: story
+    title: A fast decision model can judge whether a reply answers an ask, behind a switch
+    outcome: With a switch that is off by default, a fast decision model judges whether a worker's reply answers an open ask, and the text rule decides whenever its answer is unclear.
     parent: F-6
     depends_on: []
     pipeline: pull-request

@@ -548,6 +548,8 @@ export function sweepToDos(
     listedAt?: string;
     /** Sessions that pass other sessions' asks on. */
     relays?: readonly string[];
+    /** Whether the list still holds an ask. Default: an item has the same text by `sameText`. */
+    stillHeld?: (ask: Waiting, items: readonly string[]) => boolean;
   },
   db: Database = database,
   warnings: string[] = [],
@@ -569,9 +571,11 @@ export function sweepToDos(
       !(Date.parse(task.createdAt ?? "") <= Date.parse(input.listedAt))
     )
       return null;
-    return input.items.some((listed) => sameText(askOf(waiting), listed))
-      ? null
-      : waiting;
+    const held =
+      input.stillHeld ??
+      ((ask: Waiting, items: readonly string[]) =>
+        items.some((listed) => sameText(askOf(ask), listed)));
+    return held(waiting, input.items) ? null : waiting;
   };
   const closed: Swept[] = [];
   const seen = new Set<string>();

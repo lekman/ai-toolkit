@@ -48,6 +48,7 @@ import { join } from "node:path";
 
 import { obsidianClients } from "./ask.system.ts";
 import { home, readConfig, tasks } from "./day/io.ts";
+import { heldJudge } from "./day/jev.system.ts";
 import { today } from "./day/model.ts";
 import { ghEventsConfig } from "./day/prs-io.ts";
 import { repoClients } from "./day/prs.ts";
@@ -165,6 +166,7 @@ function sweep(
       clientIds: clients,
       listedAt: list.at,
       relays: roster.commander ? [roster.commander] : [],
+      stillHeld: heldJudge(readConfig(), warnings),
     },
     database,
     warnings,

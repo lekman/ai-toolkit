@@ -33,7 +33,9 @@
  * or --all says it covers each of them. When --answer closes nothing,
  * because no open ask matches or none of the matches could be closed, it
  * prints the open asks it read, so the right --for or --id can be given,
- * and exits 4.
+ * and exits 4. With day.json's `jev.on`, Jev is asked first whether the
+ * answer settles each of several matches; when every answer is clear, it
+ * closes those Jev says yes to (see jev.ts).
  *
  * `move` carries out the brief's proposed moves that still stand, except the
  * tasks in --keep. Run it only when the operator has agreed the moves.
@@ -69,6 +71,7 @@ import {
   tasks,
   writeDay,
 } from "./io.ts";
+import { settledBy } from "./jev.system.ts";
 import { today } from "./model.ts";
 import { landedReader } from "./prs-io.ts";
 import {
@@ -94,7 +97,7 @@ import {
   operatorOf,
   raisedBy,
 } from "./waiting-io.ts";
-import { type Ask, cluster } from "./waiting.ts";
+import { type Ask, askOf, cluster } from "./waiting.ts";
 
 /** The time now, as the day's file writes it. */
 const stamp = () =>
@@ -457,10 +460,27 @@ if (import.meta.main) {
       const only = ids(flag("id"));
       const warnings: string[] = [];
       const open = readOpen(operator, date, () => false, warnings);
-      const found = asksFor(open, key!, operator).filter(
+      const matched = asksFor(open, key!, operator).filter(
         (task) => !only.length || only.includes(task.id),
       );
-      const matches = found.map((task) => ({
+      // With the Jev switch on, a clear judgement picks which of several asks the answer settles.
+      const picked =
+        answer && matched.length > 1 && !only.length && flag("all") !== true
+          ? settledBy(
+              config,
+              matched.map((task) => ({
+                id: task.id,
+                clientId: task.clientId,
+                ask: askOf(asWaiting(task, operator) ?? task),
+              })),
+              answer,
+              warnings,
+            )
+          : null;
+      const found = picked
+        ? matched.filter((task) => picked.includes(task.id))
+        : matched;
+      const matches = matched.map((task) => ({
         id: task.id,
         title: task.title,
         clientId: task.clientId,
@@ -468,7 +488,11 @@ if (import.meta.main) {
         handoffs: handoffsOf(task),
       }));
       const unsure =
-        !!answer && found.length > 1 && !only.length && flag("all") !== true;
+        !picked &&
+        !!answer &&
+        found.length > 1 &&
+        !only.length &&
+        flag("all") !== true;
       const dry = flag("dry-run") === true;
       const closed =
         answer && !unsure && dry
@@ -487,6 +511,7 @@ if (import.meta.main) {
       const nothing = !!answer && !unsure && !closed.some(closedOne);
       print({
         matches,
+        ...(picked ? { settledByJev: picked } : {}),
         closed,
         ...(unsure
           ? {

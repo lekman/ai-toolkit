@@ -63,6 +63,15 @@ State that changes constantly is not, and belongs behind a live query.
   live connector beats a pipeline. Design for the implementation in
   [packages/rag/DESIGN.md](../packages/rag/DESIGN.md).
 
+## Fast Decision Models
+
+A fast model that only classifies can take high-volume sorting work away from
+Claude, and pass Claude only the cases it is unsure of.
+
+- [system-one-models/](system-one-models/README.md): what TypeSafe's Jev is,
+  checked against the vendor's pages; what it would and would not add to
+  Claude Code's own model choice and skill lookup; and what a trial costs.
+
 ## Meetings
 
 Notes from meetings the meeting tool cannot or should not record: transcribe

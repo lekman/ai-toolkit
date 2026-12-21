@@ -173,6 +173,13 @@
         "comparison",
         "report"
       ]
+    },
+    {
+      "name": "plan-review",
+      "source": "./plugins/plan-review",
+      "description": "Review an agent's plan as diagrams before any code is written: one Markdown plan with decisions, D2 views and steps, a check, and each view shown as an SVG in the conversation",
+      "category": "development",
+      "tags": ["plan", "review", "diagrams", "d2", "workflow"]
     }
   ]
 }

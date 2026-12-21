@@ -1,0 +1,5 @@
+{
+  "name": "plan-review",
+  "description": "Review an agent's plan as diagrams before any code is written: the agent writes one Markdown plan with decisions, D2 views and steps, a check names what makes it hard to review, and each view is shown as an SVG diagram in the conversation, so the operator answers by replying and the agent builds only an approved version",
+  "version": "0.1.0"
+}

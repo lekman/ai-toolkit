@@ -27,6 +27,7 @@ path, or a spec.
 /plugin install diagrams@ai-toolkit
 /plugin install catalog@ai-toolkit
 /plugin install screen-compare@ai-toolkit
+/plugin install plan-review@ai-toolkit
 ```
 
 Then invoke a skill, for example `/git:commit`.
@@ -172,6 +173,12 @@ Then invoke a skill, for example `/git:commit`.
   default. The skill asks you only for what the code cannot show, such as an
   owner, and marks those answers so the next run keeps them. The same script
   checks in CI that the file passes its schema and still matches the code. See [catalog/README.md](catalog/README.md).
+- **plan-review**, [plan-review](plan-review/skills/plan-review/SKILL.md):
+  review an agent's plan as diagrams before any code is written. The agent
+  writes one Markdown plan with decisions, D2 views and steps, a check names
+  what would make it hard to review, and each view is shown as an SVG in the
+  conversation. You answer by replying, and the agent builds only an
+  approved version. See [plan-review/README.md](plan-review/README.md).
 - **screen-compare**, [compare](screen-compare/skills/compare/SKILL.md): put
   a reference next to what was built, screen by screen. Either side is a zip
   or folder of static HTML, a list of URLs, Storybook story ids or images you

@@ -45,6 +45,30 @@ These rules shape every form:
   a scripted check replaces it later.
 - The forms name no client, product or person, so they can be public.
 
+## Estimate on a Feature
+
+A feature can carry its delivery estimate in four optional fields. Existing
+features without them stay valid. The issue holds size and judgement only.
+Hours per size and hourly rates belong to whoever turns an estimate into a
+cost, and are never written on the issue.
+
+GitHub writes each answered field as a level-three heading in the issue body,
+with its value on the next line. A reader finds these headings, with these
+values exactly:
+
+| Heading                   | Allowed values                  |
+| ------------------------- | ------------------------------- |
+| `### Estimate Size`       | `XS`, `S`, `M`, `L`, `XL`       |
+| `### Estimate Risk`       | `Low`, `Medium`, `High`         |
+| `### Estimate Complexity` | `Low`, `Medium`, `High`         |
+| `### Estimate Confidence` | `10`, `20`, … `100`, in percent |
+
+A field left empty in the web form is written as `_No response_`. An agent
+writes `None` under an empty field (see
+[ISSUES.md](../../../standards/ISSUES.md)), and an older issue has no such
+heading. A reader treats all three as no estimate for that field. Estimate Risk is the risk to the
+delivery, and is separate from the Risk Class field.
+
 ## Boards and Jira
 
 - [Project Board](board.md): the five statuses and two dates every GitHub

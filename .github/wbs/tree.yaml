@@ -625,7 +625,8 @@ nodes:
     title: The repository's guards report what is true
     outcome: A guard or a report in this repository says a change is safe only when it is.
     parent: null
-    covers: [SRC-15, SRC-16, SRC-17, SRC-18, SRC-19, SRC-20, SRC-30, SRC-32]
+    covers:
+      [SRC-15, SRC-16, SRC-17, SRC-18, SRC-19, SRC-20, SRC-30, SRC-32, SRC-33]
     non_goals:
       - Changing a ruleset or a paid review plan, which the operator decides
       - New guards
@@ -703,7 +704,7 @@ nodes:
     title: Upkeep
     outcome: The open small faults in reports, dependencies and documents are closed.
     parent: E-5
-    covers: [SRC-18, SRC-19, SRC-20, SRC-30, SRC-32]
+    covers: [SRC-18, SRC-19, SRC-20, SRC-30, SRC-32, SRC-33]
     non_goals:
       - Dependency upgrades with no alert
     depends_on: []
@@ -883,6 +884,15 @@ nodes:
     type: task
     title: A page on fast decision models beside Claude Code
     outcome: The practices folder has a page on fast decision models, checked against the vendor's pages, that says what they would add to Claude Code and what a trial costs.
+    parent: F-14
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: T-8
+    issue: 407
+    type: task
+    title: An optional estimate on the feature issue form
+    outcome: The feature form has four optional estimate fields with fixed values, and the README and the issue standard name the headings a reader parses.
     parent: F-14
     depends_on: []
     pipeline: pull-request

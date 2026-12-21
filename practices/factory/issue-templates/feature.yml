@@ -83,6 +83,70 @@ body:
     validations:
       required: false
 
+  - type: markdown
+    attributes:
+      value: |
+        ## Estimate
+
+        Optional. How big the delivery is, as T-shirt size, risk, complexity and confidence. Hours and rates are not written here.
+
+  - type: dropdown
+    id: estimate-size
+    attributes:
+      label: Estimate Size
+      description: The T-shirt size of the whole feature, from XS (smallest) to XL.
+      options:
+        - XS
+        - S
+        - M
+        - L
+        - XL
+    validations:
+      required: false
+
+  - type: dropdown
+    id: estimate-risk
+    attributes:
+      label: Estimate Risk
+      description: How likely the delivery is to take longer than its size. This is not the Risk Class above, which comes from the risk assessment of its stories.
+      options:
+        - Low
+        - Medium
+        - High
+    validations:
+      required: false
+
+  - type: dropdown
+    id: estimate-complexity
+    attributes:
+      label: Estimate Complexity
+      description: How many parts, people or unknowns the work has to bring together.
+      options:
+        - Low
+        - Medium
+        - High
+    validations:
+      required: false
+
+  - type: dropdown
+    id: estimate-confidence
+    attributes:
+      label: Estimate Confidence
+      description: How well the work is understood, in percent.
+      options:
+        - "10"
+        - "20"
+        - "30"
+        - "40"
+        - "50"
+        - "60"
+        - "70"
+        - "80"
+        - "90"
+        - "100"
+    validations:
+      required: false
+
   - type: textarea
     id: open-questions
     attributes:

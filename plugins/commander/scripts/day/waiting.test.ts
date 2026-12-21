@@ -536,6 +536,34 @@ describe("recording a reply's to-dos", () => {
       return { closed, swept };
     };
 
+    it("asks a given judge whether the list still holds each ask, in place of the text rule", () => {
+      const { db } = fake([
+        toDo("t1", "Renew the certificate."),
+        toDo("t2", "Merge acme/app#41 when green"),
+      ]);
+      const closed: string[] = [];
+      db.done = (id) => {
+        closed.push(id);
+      };
+      const asked: string[] = [];
+      sweepToDos(
+        {
+          session: "acme",
+          items: ["acme/app#41 is green and waits for a merge."],
+          operator: "Sam",
+          clientIds: ["acme"],
+          // The judge keeps the certificate and lets the pull request go, the opposite of the rule.
+          stillHeld: (ask, items) => {
+            asked.push(`${ask.id}:${items.length}`);
+            return ask.id === "t1";
+          },
+        },
+        db,
+      );
+      expect(closed).toEqual(["t2"]);
+      expect(asked).toContain("t1:1");
+    });
+
     it("closes the session's to-do that the list no longer holds, and names the list", () => {
       const { closed, swept } = sweep(
         [

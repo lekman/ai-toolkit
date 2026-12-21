@@ -28,6 +28,7 @@ import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 
 import type { DayFile } from "./contract.ts";
+import type { JevConfig } from "./jev.ts";
 import type { CapacityRow, ClientRule, DayConfig, Item } from "./model.ts";
 import type { Trip } from "./weather.ts";
 
@@ -82,6 +83,8 @@ export interface Config extends DayConfig {
    * means no days off.
    */
   holidaysFile?: string;
+  /** The trial of TypeSafe's Jev as a second judge of asks; off unless `on` is true. See jev.ts. */
+  jev?: JevConfig;
 }
 
 const DEFAULTS: Config = {

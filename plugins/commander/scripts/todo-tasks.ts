@@ -48,6 +48,7 @@ import { join } from "node:path";
 
 import { obsidianClients } from "./ask.system.ts";
 import { home, readConfig, tasks } from "./day/io.ts";
+import { heldJudge } from "./day/jev.system.ts";
 import { today } from "./day/model.ts";
 import { ghEventsConfig } from "./day/prs-io.ts";
 import { repoClients } from "./day/prs.ts";
@@ -149,6 +150,7 @@ function sweep(
   operator: string,
   clients: readonly string[],
   warnings: string[],
+  judge: ReturnType<typeof heldJudge> = heldJudge(readConfig(), warnings),
 ): Swept[] {
   if (!roster) {
     warnings.push(
@@ -165,6 +167,7 @@ function sweep(
       clientIds: clients,
       listedAt: list.at,
       relays: roster.commander ? [roster.commander] : [],
+      stillHeld: judge,
     },
     database,
     warnings,
@@ -179,9 +182,11 @@ if (import.meta.main && process.argv[2] === "sweep") {
     if (operator) {
       const clients = clientIds();
       const roster = readRoster();
+      // One judge for the whole run, so jev.maxCalls caps the run and not each session.
+      const judge = heldJudge(readConfig(), warnings);
       for (const [session, list] of Object.entries(readLast()))
         closed.push(
-          ...sweep(roster, session, list, operator, clients, warnings),
+          ...sweep(roster, session, list, operator, clients, warnings, judge),
         );
     }
     console.log(JSON.stringify(closed, null, 2));

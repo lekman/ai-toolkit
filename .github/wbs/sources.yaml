@@ -189,3 +189,10 @@ sources:
       Before the brief and the wrap render, asks that their evidence already
       settles are closed or moved to whom they wait on.
     from: "Commander brief H-1221-43, 21 December 2026: duplicate asks, answers that closed nothing in silence, and unrelated handoffs merged onto one ask"
+  - id: SRC-35
+    text: >-
+      Trial the fast decision model on one judgement in the commander: whether
+      a worker's reply answers an open ask. Behind a switch that is off by
+      default, with the current rule as the fallback, sending only the ask's
+      and the reply's text and never client material.
+    from: "Commander brief H-1221-37, 21 December 2026: the operator asked for a trial after the write-up in #406"

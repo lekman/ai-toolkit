@@ -944,3 +944,105 @@ nodes:
     depends_on: [S-54]
     pipeline: pull-request
     size: S
+
+  # Epic 7: plan review
+  - id: E-7
+    issue: 419
+    type: epic
+    title: The operator reviews an agent's plan before any code is written
+    outcome: A plan reaches the operator as diagrams he can answer and comment on, and the agent builds only a version he approved.
+    parent: null
+    covers: [SRC-36]
+    non_goals:
+      - The plan review inside Atlas, which comes later and reuses this plan format
+      - Reviewing code or pull requests
+    value_measure:
+      measure: Plans approved through a plan review before their first pull request
+      today: "0"
+      target: "5"
+      read_on: "31 January 2027"
+    adoption_measure:
+      measure: Sessions that showed a plan for review
+      target: "3"
+      read_on: "31 January 2027"
+
+  - id: F-20
+    issue: 420
+    type: feature
+    title: An agent shows its plan as diagrams in the conversation
+    outcome: In a session the operator is talking to, the agent writes a checked plan and shows each of its views as a diagram in the conversation, and the operator reviews it by replying in words.
+    parent: E-7
+    covers: [SRC-36]
+    non_goals:
+      - A page or a server
+      - Comments attached to a part of a diagram
+      - Editing the plan's text anywhere but in its file
+    depends_on: []
+  - id: S-56
+    issue: 423
+    type: story
+    title: A plan file is checked before anyone sees it
+    outcome: An agent writes its plan as one Markdown file with a goal, decisions, D2 views and steps, and a check names every problem with its fix.
+    parent: F-20
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: S-57
+    issue: 424
+    type: story
+    title: Each view of a plan is shown as a diagram in the conversation
+    outcome: The agent renders each view to SVG and sends it into the conversation, where the operator sees it inline and replies in words, and the agent then revises the plan or builds it.
+    parent: F-20
+    depends_on: [S-56]
+    pipeline: pull-request
+    size: S
+
+  - id: F-21
+    issue: 421
+    type: feature
+    title: The operator reviews a plan on a page over the tailnet
+    outcome: For a plan from a session he is not talking to, the operator opens a tailnet page on a computer or a phone, answers its decisions, comments on its parts and sends the review to the terminal that wrote the plan, and the next version shows what changed.
+    parent: E-7
+    covers: [SRC-36]
+    non_goals:
+      - A Herdr desktop mod or tab
+      - Any address outside the tailnet
+      - More than one reviewer on one plan
+      - Sending a review to any terminal other than the one that opened the plan
+    depends_on: [F-20]
+  - id: S-58
+    issue: 425
+    type: story
+    title: The plan opens as a page on the tailnet
+    outcome: An agent opens its plan with one command and gets a tailnet link that shows every view, decision and step on a computer or a phone.
+    parent: F-21
+    depends_on: []
+    pipeline: pull-request
+    size: M
+  - id: S-59
+    issue: 426
+    type: story
+    title: The operator answers decisions and comments on parts of the plan
+    outcome: On the page the operator picks an option for each decision and comments on a part, an arrow, a view, a step or a decision, and the draft is kept until he sends it.
+    parent: F-21
+    depends_on: [S-58]
+    pipeline: pull-request
+    size: M
+  - id: S-60
+    issue: 427
+    type: story
+    title: The review goes back to the terminal that wrote the plan
+    outcome: Sending the review or approving the plan types it into the terminal of the agent that opened the plan, and into no other.
+    parent: F-21
+    depends_on: [S-59]
+    pipeline: pull-request
+    size: M
+  - id: S-61
+    issue: 428
+    type: story
+    title: A revised plan shows what changed since the review
+    outcome: When the agent revises a reviewed plan, the page says what changed since the version that was reviewed and marks those parts.
+    parent: F-21
+    depends_on: [S-60]
+    pipeline: pull-request
+    size: S

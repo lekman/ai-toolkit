@@ -112,16 +112,25 @@ does not support routing Claude Code to non-Claude models.
 
 ### Skill Lookup
 
-Claude Code loads every skill's name and description into context at the
-start, and Claude decides which skill to use as part of its turn
-([skills docs](https://code.claude.com/docs/en/skills)). A description is cut at
-1,536 characters in the listing. There is no separate lookup step that a faster
-model could replace. Each description costs context on every turn, so with
-very many skills the saving to look for is context, not seconds. A fast model
-could pick the few skills that matter for a task before the session starts,
-but Claude Code has no documented setting to load only those for one session.
-The 5 s against 30 s figure cannot be checked against anything in Claude Code's
-docs.
+Claude Code loads a listing of skill names and descriptions into context, and
+Claude decides which skill to use as part of its turn
+([skills docs](https://code.claude.com/docs/en/skills)). There is no separate
+lookup step that a faster model could replace.
+
+The listing has a budget of 1% of the model's context window, and each entry is
+cut at 1,536 characters. With many skills, Claude Code keeps every name but drops
+descriptions, starting with the skills used least, so a skill can lose the words
+Claude needs to match it. A skill with `disable-model-invocation: true` has no
+description in the listing at all. With a large set of skills, the cost to look
+at is matching, not seconds or context.
+
+A fast model could pick the skills that matter for a task before the session
+starts. A wrapper could then pass a settings file with `--settings` whose
+`skillOverrides` sets the others to `"name-only"` or `"off"` for that session.
+This works for personal and project skills; a plugin's skills are turned off by
+disabling the plugin. That makes the idea testable, but nothing shows it would
+pick better than Claude does with the full listing. The 5 s against 30 s figure
+cannot be checked against anything in Claude Code's docs.
 
 ### High-Volume Classification
 

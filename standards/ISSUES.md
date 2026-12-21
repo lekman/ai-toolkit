@@ -25,7 +25,13 @@ nothing else checks its fields.
    a card to Done or Released, because the
    [project board](../practices/factory/issue-templates/board.md) computes
    them.
-6. **Leave the ready check unticked** while anything is open, and list it
+6. **Add an estimate to a feature when one is known**, under the headings
+   `### Estimate Size` (XS, S, M, L or XL), `### Estimate Risk`,
+   `### Estimate Complexity` (Low, Medium or High) and
+   `### Estimate Confidence` (10 to 100 in steps of 10). Write no hours or
+   rates. With no estimate, write "None" under each, as for any empty
+   optional field.
+7. **Leave the ready check unticked** while anything is open, and list it
    under Open Questions with who decides.
 
 A repository's own `.github/ISSUE_TEMPLATE/` forms win.

@@ -175,3 +175,9 @@ sources:
       what Claude Code already does for each, and whether a trial is worth it.
       Every fact is checked against the vendor's own pages.
     from: "Commander brief H-1221-31, 21 December 2026: the operator asked for a page after a video summary on a fast classifier model paired with Claude Code"
+  - id: SRC-33
+    text: >-
+      A feature issue can carry its delivery estimate as T-shirt size, risk,
+      complexity and confidence, in optional fields with fixed values that a
+      reader can parse. Hours and rates are never written on the issue.
+    from: "Commander brief H-1221-35, 21 December 2026: the operator asked for an estimate on the feature form in T-shirt sizes"

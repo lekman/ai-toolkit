@@ -168,3 +168,10 @@ sources:
       folders that exist, also when images are kept. A second run shows each
       point of the first as fixed, partly fixed or still open.
     from: "Commander brief H-1220-55, 20 December 2026: a real run saved a mostly blank image with no warning, named a folder that did not exist, and merged two runs by hand"
+  - id: SRC-32
+    text: >-
+      A page explains what a fast decision model is, how it could pair with
+      Claude Code for model routing, skill lookup and bulk classification,
+      what Claude Code already does for each, and whether a trial is worth it.
+      Every fact is checked against the vendor's own pages.
+    from: "Commander brief H-1221-31, 21 December 2026: the operator asked for a page after a video summary on a fast classifier model paired with Claude Code"

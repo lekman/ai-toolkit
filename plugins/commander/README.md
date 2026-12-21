@@ -423,7 +423,25 @@ task whose `blockedOn.waitingFor` is the operator's name.
      worker that raised it. When that worker's list holds the item again,
      the task is added again.
   3. A session that sees the evidence closes it with `tasks done <id>`.
-  4. The wrap closes the answered ones that are left.
+  4. The brief and the wrap check each open ask's evidence before they
+     render (`settleAsks` in
+     [scripts/day/close-asks.ts](scripts/day/close-asks.ts)), and write a
+     note on each ask they change that names the evidence:
+     - a linked pull request merged or an issue closed since the ask
+       began, or a `Decision:` note since then: the ask is closed;
+     - a copy with the same text as an older open ask: the copy is
+       dropped;
+     - every handoff the to-do carries is `cancelled` in the ledger: the
+       to-do is dropped. A `done` row does not close it, because a worker
+       that reports DONE can still leave an ask for the operator, and an
+       ask that took in a copy stays, as the copy's handoff may be open;
+     - its latest `Decision:` note, written since the ask began, says it
+       waits on somebody else, such as
+       `Decision: waits on Robin until the 5th`: it moves to that person
+       with `tasks wait <id> --on <name>`, and leaves the operator's list.
+       The wrap also closes the asks that only ask for the wrap. The brief
+       lists what it settled as `asksClosed` in the day's file. With
+       `--dry-run`, both list what they would settle and change no task.
 - `TODO_TASKS=off` turns the recording off for a session. What it did, and
   why it skipped a reply, is in `~/.claude/commander/todo-tasks.log`.
 

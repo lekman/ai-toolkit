@@ -1,6 +1,6 @@
 # plan-review
 
-[Plugins](../README.md)
+[ai-toolkit](../../README.md) / [Plugins](../README.md)
 
 Review an agent's plan as diagrams before any code is written. The agent
 writes its plan as one Markdown file with decisions, [D2](https://d2lang.com)

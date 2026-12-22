@@ -19,16 +19,16 @@ each one must achieve, in the order that matters.
 
 ## Inputs
 
-| Input              | Effect                                                                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| none               | Commit what is staged. With nothing staged, stop and say to stage files with `git add <file>` or pass `--all`.                                          |
-| `files...`         | Stage and commit these paths. Each must exist or be a tracked file deleted in the working tree; otherwise stop and name it.                             |
-| `--all`            | Commit every modified, deleted and untracked file, staged by name from `git status --short`.                                                            |
-| `--amend`          | Amend the previous commit. Only when the user passes it.                                                                                                |
-| `--message="text"` | One commit with this message and no grouping. The message rules still apply.                                                                            |
-| `--dry-run`        | Run stages 1 to 5 without the tests, print the plan, and create no commit. Skips TODO sync and the pre-push run.                                        |
-| `--compare`        | After planning, compare the plan with the newest `commit-report-*.md` in the temporary directory, and show the files, groups and messages that changed. |
-| `--quick`          | Quick mode, below.                                                                                                                                      |
+| Input              | Effect                                                                                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none               | Commit what is staged. With nothing staged, stop and say to stage files with `git add <file>` or pass `--all`.                                                             |
+| `files...`         | Stage and commit these paths. Each must exist or be a tracked file deleted in the working tree; otherwise stop and name it.                                                |
+| `--all`            | Commit every modified, deleted and untracked file. List them with `git status --porcelain=v1 -z -uall`, which gives each file with its exact path, and stage them by name. |
+| `--amend`          | Amend the previous commit. Only when the user passes it.                                                                                                                   |
+| `--message="text"` | One commit with this message and no grouping. The message rules still apply.                                                                                               |
+| `--dry-run`        | Run stages 1 to 5 without the tests, print the plan, and create no commit. Skips TODO sync and the pre-push run.                                                           |
+| `--compare`        | After planning, compare the plan with the newest report for this repository and branch in the temporary directory, and show the files, groups and messages that changed.   |
+| `--quick`          | Quick mode, below.                                                                                                                                                         |
 
 `--no-verify` is not accepted. If it is passed, say so once and run with the
 hooks.
@@ -37,17 +37,19 @@ hooks.
 
 - **Never bypass a hook.** No `--no-verify`, no short form of it, no hooks path
   override, no `HUSKY=0`, no other way round. Hooks check code quality and the
-  message format. When one refuses, fix the cause.
+  message format. When one refuses, follow Failure Handling.
 - **Never amend after a hook refusal.** A refused commit did not land, so
-  `--amend` would rewrite the commit before it. Fix the cause and run a new
-  `git commit`.
+  `--amend` would rewrite the commit before it. A retry is always a new
+  `git commit`, within the limit in Failure Handling.
 - **Prove each commit landed.** Read `git rev-parse HEAD` before and after
   `git commit`. An unchanged `HEAD` is a refusal, whatever the output said.
   Report only SHAs read after the commit.
 - **Stage files by name.** Never `git add -A`, `git add .` or `git commit -a`.
-- **Stop on an unintended deletion.** Read `git status --short` before each
-  commit. A `D` that the change did not intend stops the run. Name the path and
-  commit nothing.
+- **Stop on an unintended deletion.** Before each commit, read the deletions
+  staged for that commit. A deletion of a path the inputs did not choose stops
+  the run. Name the path and commit nothing. A deletion chosen by `files...` or
+  `--all` is intended. A deletion that belongs to a later group is not staged
+  yet and does not count.
 - **Never commit a secret.** Scan the files to be committed for API keys, AWS
   access keys (`AKIA` and 16 more characters), private key blocks, JWTs and
   other secret values assigned in code. One hit blocks the whole run. List each
@@ -150,7 +152,11 @@ Commit 1 of <M>: <first line>
 ```
 
 Otherwise commit one group at a time, with only that group's files staged, and
-apply the staging, deletion and `HEAD` rules from Hard Rules to each. Stop at
+apply the staging, deletion and `HEAD` rules from Hard Rules to each. Before the
+first commit, save the staged part of each partly staged file with
+`git diff --cached -- <file>`. For each group, stage its whole files by name and
+restore the saved part of its partly staged files with `git apply --cached`, so
+their unstaged changes stay out of the commit. Stop at
 the first refusal. Report how many commits were created, which group failed and
 why. Offer to fix the cause and run `/git:commit` again, or to undo the
 commits created with `git reset HEAD~<N>`.
@@ -213,7 +219,8 @@ a `test:` commit.
 ### 9. Write the Report
 
 Write the report to
-`${TMPDIR:-${TEMP:-/tmp}}/commit-report-<YYYYmmdd-HHMMSS>.md`, never in the
+`${TMPDIR:-${TEMP:-/tmp}}/commit-report-<repository>-<branch>-<YYYYmmdd-HHMMSS>.md`,
+with `/` in the branch name written as `-`, never in the
 project, and open it with `code` when VS Code is installed. It holds:
 
 - the time in UTC, the branch, and the operator's Git name and email;
@@ -255,8 +262,11 @@ Ahead by <N> commit(s)
 
 ## Failure Handling
 
-- When a QA check in stage 5 or a hook at commit time refuses, stop. Report
-  what refused and the fix, and commit nothing further.
+- When a QA check in stage 5 refuses, stop. Report what refused and the fix,
+  and commit nothing further.
+- When a hook refuses a commit, fix the cause and commit again. When the same
+  refusal comes back after two attempts, stop, report what refused and what
+  you tried, and commit nothing further.
 - When the pre-push hook fails in stage 8, fix it. When the same failure is
   still there after two attempts to fix it, stop trying. Explain what failed and what
   you tried, suggest specific next steps for the user, and still present the

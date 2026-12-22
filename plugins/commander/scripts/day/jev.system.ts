@@ -31,7 +31,7 @@ import {
   termPatterns,
   withRoles,
 } from "./jev.ts";
-import { askOf, sameText } from "./waiting.ts";
+import { askOf, sameSubject } from "./waiting.ts";
 
 const ENDPOINT = "https://api.typesafe.ai/v1/systemone";
 
@@ -208,7 +208,7 @@ export function heldJudge(
   const budget: Budget = { left: settings.maxCalls, failed: false };
   return (ask, items) => {
     const text = askOf(ask);
-    const rule = items.some((item) => sameText(text, item));
+    const rule = items.some((item) => sameSubject(text, item));
     const p = stillAsked(
       settings,
       blocked,

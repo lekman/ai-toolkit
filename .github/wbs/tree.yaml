@@ -149,6 +149,7 @@ nodes:
         SRC-24,
         SRC-25,
         SRC-34,
+        SRC-39,
         SRC-26,
         SRC-27,
         SRC-35,
@@ -257,7 +258,7 @@ nodes:
     title: Asks that close when they are answered
     outcome: An ask to the operator is always visible to him and is closed by his answer wherever he gives it.
     parent: E-2
-    covers: [SRC-8, SRC-9, SRC-25, SRC-34, SRC-35]
+    covers: [SRC-8, SRC-9, SRC-25, SRC-34, SRC-35, SRC-39]
     non_goals:
       - Answering an ask on the operator's behalf
     depends_on: []
@@ -288,6 +289,15 @@ nodes:
     depends_on: []
     pipeline: pull-request
     size: S
+  - id: S-62
+    issue: 442
+    type: story
+    title: A to-do in other words is one task, and answered questions are not done work
+    outcome: A to-do about the same pull request, ticket or address, or with the same words but a leading name or reason, updates the open task instead of adding one; the commander's later list closes an answered ask it raised; and the day wrap counts answered questions apart from done work.
+    parent: F-6
+    depends_on: []
+    pipeline: pull-request
+    size: M
   - id: S-55
     issue: 409
     type: story

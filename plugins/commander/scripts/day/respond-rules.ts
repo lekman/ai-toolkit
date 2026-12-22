@@ -142,6 +142,14 @@ function withOwner(ref: string, repos: readonly string[]): string {
 
 /** The newest decision on a task, when it was made since the ask began and does not put it off. */
 function decided(task: Full, since: string): string | null {
+  return decisionSince(task, since);
+}
+
+/**
+ * The newest "Decision:" note logged on a task since a day, when it answers
+ * the ask and does not only put it off, or null.
+ */
+export function decisionSince(task: Full, since: string): string | null {
   const last = (task.log ?? []).findLast((e) => isDecision(e.note ?? ""));
   if (!last?.note || PUT_OFF.test(last.note)) return null;
   return (last.at ?? "").slice(0, 10) >= since ? last.note : null;
@@ -254,7 +262,10 @@ export function answered(
       clientId: entry.task.clientId,
       action: "dropped",
       note: decisionNote(`same ask as ${first.task.id}, which stays open.`),
-      keep: { id: first.task.id, notes: added.map(alsoRaisedBy) },
+      keep: {
+        id: first.task.id,
+        notes: added.map((name) => alsoRaisedBy(name)),
+      },
     });
   }
   return out;

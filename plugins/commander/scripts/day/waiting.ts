@@ -206,6 +206,31 @@ export function conflicts(a: string, b: string): boolean {
   );
 }
 
+/** A leading client or product name, such as "Acme: ", which a session that passes an ask on puts in front. */
+const NAMED = /^[\p{L}][\p{L}\p{N} .&-]{0,30}:\s+/u;
+/** The reason in brackets at the end of a to-do, such as "(identity: ...)". */
+const REASON = /\s*\((?:identity|money|judgement|judgment)\b[^()]*\)$/;
+
+/** A to-do's text without a leading name and without the reason at the end. */
+const core = (text: string) =>
+  normalAsk(normalAsk(text).replace(NAMED, "").replace(REASON, ""));
+
+/**
+ * Whether two to-dos are about the same thing, as recording and the sweep
+ * match them. They are when they have the same text, when only a leading
+ * name or the reason in brackets differs, or when they name the same pull
+ * request with its repository, the same ticket key or the same address and
+ * nothing that tells them apart (see `conflicts`). Words that only look
+ * alike never make them the same: that is `sameAsk`, which only the pages
+ * use.
+ */
+export function sameSubject(a: string, b: string): boolean {
+  if (sameText(a, b)) return true;
+  if (conflicts(a, b)) return false;
+  const ca = core(a);
+  return (!!ca && ca === core(b)) || sameRef(a, b);
+}
+
 /** The text of a waiting item that matching reads. */
 export const askOf = (item: { title: string; ask?: string }) =>
   item.ask ?? item.title;
@@ -409,7 +434,9 @@ export const isDecision = (note: string) => DECISION.test(note.trim());
 export function commentOf(log: readonly { note?: string | null }[]): string {
   const notes = log
     .map((entry) => (entry.note ?? "").trim())
-    .filter((note) => note && !/^Also raised by /.test(note));
+    .filter(
+      (note) => note && !/^(?:Also raised by|Asked again by) /.test(note),
+    );
   const decision = notes.findLast((note) => DECISION.test(note));
   return (decision ?? notes.at(-1) ?? "").replace(DECISION, "");
 }

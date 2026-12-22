@@ -110,7 +110,10 @@ export interface WrapData {
   waitingDone?: { title: string; clientId: string }[];
   /** Asks the wrap closed by itself, with the note it wrote on each. */
   asksClosed?: { id: string; title: string; clientId: string; note: string }[];
+  /** Work done today. A question to the operator that was answered is counted in `answered`, never here. */
   done: WrapItem[];
+  /** Questions to the operator answered today, one for each ask. They give no value points or XP. */
+  answered?: number;
   moved: (WrapItem & { from: string | null; to: string })[];
   /** Open items another session holds, which the wrap left alone. */
   held: (WrapItem & { claimedBy: string })[];

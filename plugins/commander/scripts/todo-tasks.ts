@@ -16,7 +16,8 @@
  *
  * Each task it adds carries the handoff ids the reply names. After the
  * list is recorded, the session's own open to-dos that the list no longer
- * holds are closed: see `sweepToDos` in day/waiting-io.ts. The list is
+ * holds are closed: see `sweepToDos` in day/waiting-io.ts. The commander's
+ * list closes only asks that also have an answer recorded. The list is
  * kept in todo-last.json, and `sweep` runs the same check again for every
  * session there and prints what it closed as JSON, for /commander:nudge.
  * It exits 1 when the task database could not be read, and 3 when the
@@ -29,8 +30,9 @@
  * a roster agent it names, then the session's own client. The commander's
  * own client is `homeClientId`, else obsidian.json's `default_client`, and
  * never the client of the folder it runs in. An item with no client is not
- * recorded. It never adds the same ask twice, and it does not raise an ask
- * again on the day it was closed: see day/waiting.ts.
+ * recorded. It never adds the same ask twice, an ask in other words about
+ * the same pull request, ticket or address included, and it does not raise
+ * an ask again on the day it was closed: see day/waiting-io.ts.
  *
  * Exit code: always 0, because nothing waits for it. What it did, or why it
  * did nothing, including a machine whose day.json names no operator, goes
@@ -52,8 +54,10 @@ import { heldJudge } from "./day/jev.system.ts";
 import { today } from "./day/model.ts";
 import { ghEventsConfig } from "./day/prs-io.ts";
 import { repoClients } from "./day/prs.ts";
+import { decisionSince } from "./day/respond-rules.ts";
 import {
   database,
+  type Full,
   operatorOf,
   recordToDos,
   sweepToDos,
@@ -139,9 +143,10 @@ function readRoster(): null | Roster {
 }
 
 /**
- * Close a worker's to-dos that its list no longer holds. The commander's
- * own list closes nothing: it passes on asks from every worker, and one
- * reply does not hold them all.
+ * Close a session's to-dos that its list no longer holds. The commander
+ * passes on asks from every worker, and one reply does not hold them all,
+ * so its list closes only an ask it raised that also has an answer
+ * recorded (see `decisionSince` in day/respond-rules.ts).
  */
 function sweep(
   roster: null | Roster,
@@ -158,15 +163,24 @@ function sweep(
     );
     return [];
   }
-  if (isCommander(roster, session)) return [];
+  const relay = isCommander(roster, session);
   return sweepToDos(
     {
       session,
+      ...(relay
+        ? {
+            answered: (task: Full) =>
+              !!decisionSince(
+                task,
+                task.blockedOn?.since ?? task.createdAt?.slice(0, 10) ?? "",
+              ),
+          }
+        : {}),
       items: list.items,
       operator,
       clientIds: clients,
       listedAt: list.at,
-      relays: roster.commander ? [roster.commander] : [],
+      relays: roster.commander && !relay ? [roster.commander] : [],
       stillHeld: judge,
     },
     database,

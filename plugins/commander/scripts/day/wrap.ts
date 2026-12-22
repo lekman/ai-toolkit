@@ -78,6 +78,7 @@ import { renderEvening } from "./render.ts";
 import {
   backOn,
   database,
+  isToDo,
   named,
   operatorOf,
   waitingOn,
@@ -87,6 +88,7 @@ import {
   type Cluster,
   type Held,
   refreshWaiting,
+  sameSubject,
 } from "./waiting.ts";
 import { travel } from "./weather.ts";
 
@@ -153,30 +155,44 @@ export function wrapDay(
     );
 
   const waitingDone: { title: string; clientId: string }[] = [];
+  /** The to-dos for the operator that were closed today: answered questions, which are not work. */
+  const answers: { clientId: string; ask: string }[] = [];
   const done: WrapItem[] = doneIn(found)
     .filter((d) => d.on === date)
-    .map((d) => {
+    .flatMap((d) => {
       let detail: ReturnType<typeof show> | Record<string, never> = {};
       try {
         detail = show(d.id);
       } catch {
         warnings.push(`Value and effort of "${d.title}" could not be read.`);
       }
+      const toDo =
+        !!operator && isToDo({ summary: detail.summary ?? "" }, operator);
       if (
         operator &&
         (detail.blockedOn?.waitingFor?.toLowerCase() ===
           operator.toLowerCase() ||
-          detail.summary?.startsWith(`A to-do for ${operator},`))
+          toDo)
       )
         waitingDone.push({ title: d.title, clientId: d.clientId });
-      return {
-        id: d.id,
-        title: d.title,
-        clientId: d.clientId,
-        clientName: d.clientName,
-        value: valuePoints(detail),
-        effortSize: effortPoints(detail),
-      };
+      if (toDo) {
+        answers.push({
+          clientId: d.clientId,
+          ask:
+            / In full: ([\s\S]+)$/.exec(detail.summary ?? "")?.[1] ?? d.title,
+        });
+        return [];
+      }
+      return [
+        {
+          id: d.id,
+          title: d.title,
+          clientId: d.clientId,
+          clientName: d.clientName,
+          value: valuePoints(detail),
+          effortSize: effortPoints(detail),
+        },
+      ];
     });
 
   const moved: WrapData["moved"] = [];
@@ -274,6 +290,7 @@ export function wrapDay(
         )
       : null,
     travel: options.catchUp ? [] : travel(config.trips, date),
+    ...(operator ? { answered: answeredCount(answers) } : {}),
     ...(operator && !options.catchUp
       ? {
           ...waitingFields(operator, date, config, warnings).fields,
@@ -291,6 +308,23 @@ export function wrapDay(
   if (!options.dryRun && !isDayOff(date)) appendCapacity(row);
   writeDay({ ...day, date, wrap }, options.root);
   return wrap;
+}
+
+/**
+ * How many questions to the operator were answered: one for each ask of a
+ * client, so the same ask closed twice counts once (see `sameSubject` in
+ * waiting.ts). A dropped copy is not done, so it is not here at all.
+ */
+export function answeredCount(
+  answers: readonly { clientId: string; ask: string }[],
+): number {
+  const kept: { clientId: string; ask: string }[] = [];
+  for (const a of answers)
+    if (
+      !kept.some((k) => k.clientId === a.clientId && sameSubject(k.ask, a.ask))
+    )
+      kept.push(a);
+  return kept.length;
 }
 
 /** The days from `from` to the day before `until` that have no row in the log, days off left out. */
@@ -382,7 +416,7 @@ export function publish(
     summary:
       wrap?.summary ||
       (wrap
-        ? `${wrap.done.length} tasks done, worth ${wrap.row.valuePoints} value points.`
+        ? `${wrap.done.length} tasks done, worth ${wrap.row.valuePoints} value points.${wrap.answered ? ` ${wrap.answered} ${wrap.answered === 1 ? "question" : "questions"} answered.` : ""}`
         : ""),
     config,
     root: options.root,
@@ -468,6 +502,7 @@ if (import.meta.main) {
             dryRun,
             catchUp,
             done: wrap.done.length,
+            ...(wrap.answered === undefined ? {} : { answered: wrap.answered }),
             moved: wrap.moved.map((m) => ({
               id: m.id,
               title: m.title,

@@ -50,14 +50,15 @@ export function worktreesAdded(command: string, cwd: string): string[] {
   return out;
 }
 
-/** The command, as words, that installs a worktree's hooks, or null when the hook manager is not known. */
+/**
+ * The command, as words, that installs a worktree's hooks, or null when the
+ * hook manager is not known or not installed. Husky runs only from the
+ * worktree's own node_modules, so nothing is fetched from a registry.
+ */
 export function installArgs(top: string): null | string[] {
   if (existsSync(join(top, ".husky"))) {
-    if (existsSync(join(top, "bun.lock")) || existsSync(join(top, "bun.lockb")))
-      return ["bunx", "husky"];
-    if (existsSync(join(top, "pnpm-lock.yaml")))
-      return ["pnpm", "exec", "husky"];
-    return ["npx", "--yes", "husky"];
+    const husky = join(top, "node_modules", ".bin", "husky");
+    return existsSync(husky) ? [husky] : null;
   }
   if (
     existsSync(join(top, "lefthook.yml")) ||
@@ -72,12 +73,19 @@ export function installArgs(top: string): null | string[] {
 /** Install the hooks in each new worktree that lacks them, and say what happened to each. */
 export function installIn(folders: readonly string[]): string[] {
   const notes: string[] = [];
-  for (const folder of folders) {
-    if (!existsSync(folder) || !hooksProblem(folder)) continue;
-    const args = installArgs(folder);
+  for (const given of folders) {
+    if (!existsSync(given) || !hooksProblem(given)) continue;
+    const top =
+      Bun.spawnSync(["git", "-C", given, "rev-parse", "--show-toplevel"], {
+        stderr: "ignore",
+      })
+        .stdout.toString()
+        .trim() || given;
+    const folder = top;
+    const args = installArgs(top);
     if (!args) {
       notes.push(
-        `The worktree ${folder} has no hooks installed, and the hook manager is not known. Install them with the repository's own step before the first commit; the hook-skip guard refuses a commit or push there until then.`,
+        `The worktree ${folder} has no hooks installed, and they could not be installed here: ${hooksProblem(folder)}. The hook-skip guard refuses a commit or push there until they are in.`,
       );
       continue;
     }

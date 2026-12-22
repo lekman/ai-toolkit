@@ -20,6 +20,10 @@ export interface Parsed {
   commands: string[][];
   /** The text of each `$(...)`, `` `...` `` and `<(...)`, to be read the same way. */
   nested: string[];
+  /** What each command reads on stdin from a here-document or a here-string, by its index. */
+  inputs: Map<number, string>;
+  /** The indexes of the commands that read the output of the command before them through a pipe. */
+  piped: Set<number>;
 }
 
 /** The index after the `"` that closes a double-quoted string, with its text and the substitutions in it. */
@@ -39,7 +43,7 @@ function readDouble(
       continue;
     }
     if (c === "$" && src[i + 1] === "(") {
-      const end = readParen(src, i + 2);
+      const end = scan(src, i + 2, true).end;
       nested.push(src.slice(i + 2, end - 1));
       text += "$()";
       i = end;
@@ -58,52 +62,52 @@ function readDouble(
   return { text, end: i + 1 };
 }
 
-/** The index after the `)` that closes a `(` just before `start`. */
-function readParen(src: string, start: number): number {
-  let depth = 1;
-  let i = start;
-  while (i < src.length && depth) {
-    const c = src[i]!;
-    if (c === "\\") {
-      i += 2;
-      continue;
-    }
-    if (c === "'") {
-      const close = src.indexOf("'", i + 1);
-      i = close < 0 ? src.length : close + 1;
-      continue;
-    }
-    if (c === '"') {
-      i = readDouble(src, i + 1, []).end;
-      continue;
-    }
-    if (c === "(") depth++;
-    else if (c === ")") depth--;
-    i++;
-  }
-  return i;
-}
-
 /**
  * Read a command line into simple commands, as a POSIX shell splits it:
  * quotes, escapes, separators, redirections, comments and here-documents.
  * A here-document's body and a redirection's target are not words of the
- * command.
+ * command. The body, and a here-string, are kept as what the command reads.
  */
 export function parse(src: string): Parsed {
+  const { commands, inputs, nested, piped } = scan(src, 0, false);
+  return { commands, inputs, nested, piped };
+}
+
+/**
+ * Read from `start`. With `inner`, the text is the inside of a `$(` or
+ * `<(`, and reading stops after the `)` that closes it; `end` is the index
+ * after that `)`.
+ */
+function scan(
+  src: string,
+  start: number,
+  inner: boolean,
+): Parsed & { end: number } {
   const commands: string[][] = [];
   const nested: string[] = [];
+  const inputs = new Map<number, string>();
+  const piped = new Set<number>();
   let words: string[] = [];
   let word = "";
   let inWord = false;
   let skipTarget = false;
+  let hereString = false;
+  let pipeNext = false;
+  let depth = 0;
   let heredocNext: boolean | null = null;
-  const heredocs: { delimiter: string; tabs: boolean }[] = [];
+  const heredocs: { delimiter: string; tabs: boolean; owner: number }[] = [];
   const endWord = () => {
     if (!inWord) return;
     if (heredocNext !== null) {
-      heredocs.push({ delimiter: word, tabs: heredocNext });
+      heredocs.push({
+        delimiter: word,
+        tabs: heredocNext,
+        owner: commands.length,
+      });
       heredocNext = null;
+    } else if (hereString) {
+      inputs.set(commands.length, word);
+      hereString = false;
     } else if (skipTarget) skipTarget = false;
     else words.push(word);
     word = "";
@@ -111,10 +115,14 @@ export function parse(src: string): Parsed {
   };
   const endCommand = () => {
     endWord();
-    if (words.length) commands.push(words);
+    if (words.length) {
+      if (pipeNext) piped.add(commands.length);
+      commands.push(words);
+    }
+    pipeNext = false;
     words = [];
   };
-  let i = 0;
+  let i = start;
   while (i < src.length) {
     const c = src[i]!;
     if (c === "\\") {
@@ -142,7 +150,7 @@ export function parse(src: string): Parsed {
       continue;
     }
     if (c === "$" && src[i + 1] === "(") {
-      const end = readParen(src, i + 2);
+      const end = scan(src, i + 2, true).end;
       nested.push(src.slice(i + 2, end - 1));
       word += "$()";
       inWord = true;
@@ -167,13 +175,16 @@ export function parse(src: string): Parsed {
       endCommand();
       i++;
       for (const doc of heredocs.splice(0)) {
+        const body: string[] = [];
         while (i < src.length) {
           const close = src.indexOf("\n", i);
           const line = src.slice(i, close < 0 ? src.length : close);
           i = close < 0 ? src.length : close + 1;
           if ((doc.tabs ? line.replace(/^\t+/, "") : line) === doc.delimiter)
             break;
+          body.push(line);
         }
+        inputs.set(doc.owner, body.join("\n"));
       }
       continue;
     }
@@ -184,7 +195,7 @@ export function parse(src: string): Parsed {
     }
     if ((c === "<" || c === ">") && src[i + 1] === "(") {
       endWord();
-      const end = readParen(src, i + 2);
+      const end = scan(src, i + 2, true).end;
       nested.push(src.slice(i + 2, end - 1));
       i = end;
       continue;
@@ -203,7 +214,7 @@ export function parse(src: string): Parsed {
       } else endWord();
       if (src.startsWith("<<<", i)) {
         i += 3;
-        skipTarget = true;
+        hereString = true;
       } else if (src.startsWith("<<", i)) {
         i += 2;
         const tabs = src[i] === "-";
@@ -217,9 +228,21 @@ export function parse(src: string): Parsed {
       }
       continue;
     }
-    if (";&|()".includes(c)) {
+    if (c === ")" && inner && depth === 0) {
       endCommand();
+      return { commands, nested, inputs, piped, end: i + 1 };
+    }
+    if (c === "|" && src[i + 1] !== "|") {
+      endCommand();
+      pipeNext = true;
       i++;
+      continue;
+    }
+    if (";&|()".includes(c)) {
+      if (c === "(") depth++;
+      if (c === ")") depth--;
+      endCommand();
+      i += c === "|" || (c === "&" && src[i + 1] === "&") ? 2 : 1;
       continue;
     }
     word += c;
@@ -227,7 +250,7 @@ export function parse(src: string): Parsed {
     i++;
   }
   endCommand();
-  return { commands, nested };
+  return { commands, nested, inputs, piped, end: src.length };
 }
 
 /** Words that start a compound command and are not the command itself. */
@@ -263,9 +286,11 @@ const DECLARE = new Set(["declare", "export", "local", "readonly", "typeset"]);
 /** Shells that run their `-c` text. */
 const SHELLS = new Set(["bash", "dash", "ksh", "sh", "zsh"]);
 
-/** A variable that turns a hook manager's hooks off, with why. */
+/** A variable that turns a hook manager's hooks off, or holds the flag that skips them, with why. */
 function envReason(name: string, value: string): null | string {
   const upper = name.toUpperCase();
+  if (value.split(/\s+/).some(isNoVerify))
+    return `\`${name}\` holds --no-verify, to pass it to git`;
   if (upper === "HUSKY" && value !== "1" && value !== "")
     return `\`${name}=${value}\` turns Husky's hooks off`;
   if (upper === "HUSKY_SKIP_HOOKS" && value)
@@ -313,9 +338,10 @@ const VALUE_OPTIONS = new Set([
 
 /** The short options of each subcommand that hold a value, and whether -n skips hooks there. */
 const SHORT: Record<string, { values: string; n: boolean }> = {
-  am: { values: "CpS", n: true },
+  // -C, -p and -S of am, and -u and -S of commit, take a value only when it is attached.
+  am: { values: "", n: true },
   "cherry-pick": { values: "mX", n: false },
-  commit: { values: "mFCctuS", n: true },
+  commit: { values: "mFCct", n: true },
   merge: { values: "mFsX", n: false },
   push: { values: "o", n: false },
   rebase: { values: "sXx", n: false },
@@ -426,7 +452,8 @@ export function gitCall(args: readonly string[]): GitCall {
           : option.startsWith("--config-env=")
             ? option.slice("--config-env=".length)
             : null;
-    if (value !== null && /^core\.hookspath\s*=/i.test(value))
+    // git reads `-c name` with no value as `name=true`.
+    if (value !== null && /^core\.hookspath(\s*=|$)/i.test(value))
       return call("", "`-c core.hooksPath=...` moves the hooks away");
     if (option === "-C") dirs.push(args[i + 1] ?? "");
     if (["-C", "--git-dir", "--work-tree", "--namespace"].includes(option)) i++;
@@ -474,13 +501,18 @@ const holdsFiles = (path: string) => {
 export function installCommand(top: string): string {
   const at = `cd ${JSON.stringify(top)} && `;
   if (existsSync(join(top, ".husky"))) {
-    const runner =
+    const manager =
       existsSync(join(top, "bun.lock")) || existsSync(join(top, "bun.lockb"))
-        ? "bunx"
+        ? "bun"
         : existsSync(join(top, "pnpm-lock.yaml"))
-          ? "pnpm exec"
-          : "npx";
-    return `${at}${runner} husky`;
+          ? "pnpm"
+          : existsSync(join(top, "yarn.lock"))
+            ? "yarn"
+            : "npm";
+    // Installing the dependencies runs the prepare script, which installs Husky's hooks.
+    return existsSync(join(top, "node_modules", ".bin", "husky"))
+      ? `${at}node_modules/.bin/husky`
+      : `${at}${manager} install`;
   }
   if (
     existsSync(join(top, "lefthook.yml")) ||
@@ -527,11 +559,12 @@ export interface Context {
   hooks?: (dir: string) => null | string;
 }
 
-/** Why one simple command skips hooks, or null. */
+/** Why one simple command skips hooks, or null. `stdin` is the text it reads, when the command line gives it. */
 function commandReason(
   words: readonly string[],
   depth: number,
   context: Context,
+  stdin?: string,
 ): null | string {
   let k = 0;
   while (k < words.length) {
@@ -572,9 +605,13 @@ function commandReason(
   const args = words.slice(k + 1);
   if (SHELLS.has(name)) {
     const flag = args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
-    return flag < 0
-      ? null
-      : reasonIn(args[flag + 1] ?? "", { ...context }, depth + 1);
+    if (flag >= 0)
+      return reasonIn(args[flag + 1] ?? "", { ...context }, depth + 1);
+    // A shell with no script file reads its commands on stdin.
+    const script = args.find((a) => !a.startsWith("-"));
+    return !script && stdin !== undefined
+      ? reasonIn(stdin, { ...context }, depth + 1)
+      : null;
   }
   if (name === "eval") return reasonIn(args.join(" "), context, depth + 1);
   if (name === "cd" || name === "pushd") {
@@ -613,13 +650,19 @@ export function reasonIn(
   depth = 0,
 ): null | string {
   if (depth > 5) return null;
-  const { commands, nested } = parse(command);
+  const { commands, inputs, nested, piped } = parse(command);
   for (const inner of nested) {
     const reason = reasonIn(inner, { ...context }, depth + 1);
     if (reason) return reason;
   }
-  for (const words of commands) {
-    const reason = commandReason(words, depth, context);
+  for (const [at, words] of commands.entries()) {
+    // What a pipe feeds: the text an echo or printf before it writes.
+    const before = commands[at - 1] ?? [];
+    const fed =
+      piped.has(at) && /^(echo|printf)$/.test(before[0] ?? "")
+        ? before.slice(1).join("\n")
+        : undefined;
+    const reason = commandReason(words, depth, context, inputs.get(at) ?? fed);
     if (reason) return reason;
   }
   return null;

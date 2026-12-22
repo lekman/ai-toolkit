@@ -46,6 +46,14 @@ describe("commands that skip or turn off the hooks", () => {
     `eval "git push ${flag}"`,
     `sudo -u build git push ${flag}`,
     `true\ngit push ${flag}`,
+    `git commit -S ${flag} -m x`,
+    "git commit -u -n -m x",
+    "git -c core.hooksPath push origin x",
+    `git commit -m "$(cat <<'EOF'\ndon't\nEOF\n)" && git push ${flag}`,
+    `bash <<EOF\ngit push ${flag}\nEOF`,
+    `echo 'git push ${flag}' | sh`,
+    `bash <<< "git push ${flag}"`,
+    `F=${flag}; git push $F`,
   ])("refuses %p", (command) => {
     expect(reasonIn(command)).toBeTruthy();
   });
@@ -75,6 +83,9 @@ describe("commands that only name the words", () => {
     "# git push --no-verify\ngit status",
     "SKIP= git commit -m x",
     "HUSKY=1 git commit -m x",
+    `git commit -m "$(cat <<'EOF'\nIt doesn't skip ${flag}\nEOF\n)" && git push`,
+    `cat <<EOF | grep x\ngit push ${flag}\nEOF`,
+    "git commit -S -m x",
   ])("allows %p", (command) => {
     expect(reasonIn(command)).toBeNull();
   });
@@ -159,10 +170,29 @@ describe("a worktree with no hooks installed", () => {
     expect(worktreesAdded('echo "git worktree add x"', "/r")).toEqual([]);
   });
 
-  it("says so after git worktree add when it cannot install them", () => {
+  it("says so after git worktree add when it cannot install them, and fetches nothing", () => {
     const { tree } = repository();
     const notes = installIn([tree]);
     expect(notes).toHaveLength(1);
     expect(notes[0]).toContain(tree);
+    expect(notes[0]).toContain("npm install");
+  });
+
+  it("installs from the worktree's top when the session starts in a subfolder", () => {
+    const { tree } = repository();
+    const sub = join(tree, "packages", "x");
+    mkdirSync(sub, { recursive: true });
+    const bin = join(tree, "node_modules", ".bin");
+    mkdirSync(bin, { recursive: true });
+    // A stand-in for Husky: it writes the hooks folder, as `husky` does.
+    writeFileSync(
+      join(bin, "husky"),
+      '#!/bin/sh\nmkdir -p .husky/_ && echo "exit 0" > .husky/_/pre-commit\n',
+      { mode: 0o755 },
+    );
+    expect(installIn([sub])).toEqual([
+      `Installed the git hooks in the new worktree ${tree} with \`${join(bin, "husky")}\`.`,
+    ]);
+    expect(hooksProblem(tree)).toBeNull();
   });
 });

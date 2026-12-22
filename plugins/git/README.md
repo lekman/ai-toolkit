@@ -285,8 +285,9 @@ It refuses a command that would:
 It reads the command as the shell would run it: quotes, escapes, separators,
 redirections, comments and here-documents. A commit message, a search, a pull
 request body or a here-document that names a flag is text, and passes. It
-follows `cd`, `git -C`, `bash -c`, `sh -c`, `eval`, `env`, `sudo` and command
-substitutions.
+follows `cd`, `git -C`, `bash -c`, `sh -c`, `eval`, `env`, `sudo`, command
+substitutions, a shell fed by a here-document, a here-string or an `echo` or
+`printf` through a pipe, and a variable set to `--no-verify`.
 
 The refusal says what to do instead: run the command without it, find why
 the hook fails and fix that, or stop and tell the operator what fails.
@@ -300,11 +301,13 @@ and says nothing. Before a commit, push, merge or `am`, the guard reads
 `core.hooksPath` in the worktree the command runs in. When it names a folder
 that is missing or empty, or when the worktree keeps Husky hooks in `.husky`
 and none are installed, it refuses and gives the command that installs them,
-such as `cd <worktree> && bunx husky`.
+such as `cd <worktree> && bun install`, whose prepare script installs Husky.
 
 [hooks/worktree-hooks.ts](hooks/worktree-hooks.ts) installs them before it
-comes to that, with the repository's hook manager (Husky, Lefthook or
-pre-commit):
+comes to that, from the worktree's top folder, with the repository's hook
+manager: Husky from the worktree's own `node_modules`, Lefthook or
+pre-commit. It fetches nothing from a registry, so a worktree without its
+dependencies gets the install command instead. It runs:
 
 - after a `git worktree add`, in the new worktree;
 - after the `EnterWorktree` tool, in the worktree the session moved to;
@@ -316,7 +319,9 @@ the guard keeps refusing until the hooks are in.
 ### What the Hook-Skip Guard Does Not Cover
 
 It sees the commands a session runs through `Bash` and `Monitor`. A script
-file that runs `git push --no-verify` inside it, a person's own terminal, and
-a git alias defined to skip hooks get past it. It needs `bun` on the path.
+file that runs `git push --no-verify` inside it, text piped into a shell from
+anything but `echo` or `printf`, a flag built at run time such as
+`$(printf -- ...)`, a person's own terminal, and a git alias defined to skip
+hooks get past it. It needs `bun` on the path.
 Without it the hook fails and lets the command through. Running sessions load
 it at their next restart.

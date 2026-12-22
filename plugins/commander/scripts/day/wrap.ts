@@ -156,7 +156,7 @@ export function wrapDay(
 
   const waitingDone: { title: string; clientId: string }[] = [];
   /** The to-dos for the operator that were closed today: answered questions, which are not work. */
-  const answers: { clientId: string; ask: string }[] = [];
+  const answers: { id: string; clientId: string; ask: string }[] = [];
   const done: WrapItem[] = doneIn(found)
     .filter((d) => d.on === date)
     .flatMap((d) => {
@@ -177,6 +177,7 @@ export function wrapDay(
         waitingDone.push({ title: d.title, clientId: d.clientId });
       if (toDo) {
         answers.push({
+          id: d.id,
           clientId: d.clientId,
           ask:
             / In full: ([\s\S]+)$/.exec(detail.summary ?? "")?.[1] ?? d.title,
@@ -285,7 +286,7 @@ export function wrapDay(
     promiseKept: day.standup
       ? promiseKept(
           day.standup.promises,
-          new Set(done.map((d) => d.id)),
+          new Set([...done.map((d) => d.id), ...answers.map((a) => a.id)]),
           day.standup.confirmed,
         )
       : null,

@@ -372,10 +372,12 @@ task whose `blockedOn.waitingFor` is the operator's name.
   same thing (`sameSubject` in
   [scripts/day/waiting.ts](scripts/day/waiting.ts)). That is so when the two
   have the same text (lower case, one space between words, no emphasis
-  marks, no "please" in front and no full stop at the end), when only a
-  leading name such as `Acme:` or the reason in brackets differs, or when
-  they name the same pull request with its repository, the same ticket key
-  or the same address, and no pull request or ticket that tells them apart.
+  marks, no "please" in front and no full stop at the end), when only the
+  reason in brackets differs or a leading name such as `Acme:` that one of
+  them lacks, or when they name the same pull request with its repository,
+  the same ticket key or the same address, start with the same word (such
+  as "approve") and name no pull request or ticket that tells them apart.
+  A standard's name such as `UTF-8` is not a ticket key.
   A worker's ask and the commander's relay of it are so one task. The
   to-do updates the task instead. When another session raised it, it adds
   `Also raised by <session>.` to its log, once per session, and new words
@@ -430,8 +432,8 @@ task whose `blockedOn.waitingFor` is the operator's name.
      closes nothing. A list holds an item when one of its items is about
      the same thing, as recording matches. The commander passes on asks
      from every worker, and one of its replies does not hold them all. So
-     its own list closes an ask it raised only when an answer is also
-     recorded on it, a `Decision:` note since the ask began that does not
+     its own list closes an ask that it alone raised, and only when an
+     answer is also recorded on it, a `Decision:` note since the ask began that does not
      only put it off. The note then reads
      `Closed: answered, and no longer on <session>'s To do list.` An ask it
      passed on still closes by the list of the worker that raised it. When

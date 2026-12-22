@@ -19,6 +19,7 @@ import {
   isDecision,
   sameSubject,
   sameText,
+  sameWords,
   statusOf,
   titleOf,
   toDoItems,
@@ -355,8 +356,8 @@ export const addedTwiceNote = (kept: string) =>
  * task. With `day`, a to-do with the same text as one of its client that
  * was closed on that day is not raised again, so an ask the operator has
  * answered is not raised again the same day. The closed task stays closed.
- * Only the same text counts there, as a new ask about the same pull request
- * can follow an answer.
+ * Only the same words count there (see `sameWords`), as a new ask about the
+ * same pull request can follow an answer.
  *
  * The handoffs of the reply go on a new task. On a task that is already
  * there, only the handoffs the to-do names in its own text are noted, as a
@@ -458,7 +459,7 @@ export function recordToDos(
       match.raisedBy.push(input.session);
       return { item, action: "also raised", clientId, id: match.id };
     }
-    const closed = closedOf(clientId).find((w) => sameText(askOf(w), item));
+    const closed = closedOf(clientId).find((w) => sameWords(askOf(w), item));
     if (closed) {
       if (!closed.raisedBy.some((by) => sameSession(by, input.session))) {
         db.log(closed.id, alsoRaisedBy(input.session, named), input.session);
@@ -591,8 +592,9 @@ export interface Swept {
  *
  * With `answered`, the session is one that passes asks on, such as the
  * commander. Its list holds asks from every worker, so leaving one out is
- * not enough. A to-do it raised, alone or with others, is closed only when
- * the list leaves it out and `answered` finds an answer recorded on it.
+ * not enough. A to-do that it alone raised is closed only when the list
+ * leaves it out and `answered` finds an answer recorded on it. A to-do a
+ * worker raised too is left to that worker's list.
  */
 export function sweepToDos(
   input: {
@@ -619,9 +621,12 @@ export function sweepToDos(
     const waiting = asWaiting(task, input.operator);
     if (!waiting || !isToDo(task, input.operator)) return null;
     if (input.answered) {
-      if (!waiting.raisedBy.some((name) => sameSession(name, input.session)))
+      if (
+        !waiting.raisedBy.length ||
+        !waiting.raisedBy.every((name) => sameSession(name, input.session)) ||
+        !input.answered(task)
+      )
         return null;
-      if (!input.answered(task)) return null;
     } else {
       const by = waiting.raisedBy.filter(
         (name) => !(input.relays ?? []).some((r) => sameSession(r, name)),

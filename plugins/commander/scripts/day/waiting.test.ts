@@ -1507,6 +1507,50 @@ describe("one ask in other words", () => {
       ),
     ).toBe(false);
     expect(sameSubject(noteByWorker, "Send the note to Kim")).toBe(false);
+    // Two leading names that differ are two asks.
+    expect(
+      sameSubject(
+        "Production: run the migration",
+        "Staging: run the migration",
+      ),
+    ).toBe(false);
+    // One pull request, two different things to do with it.
+    expect(
+      sameSubject(
+        "Approve acme/app#923 (identity: you are the code owner)",
+        "Decide whether to revert acme/app#923 (judgement: it is in production)",
+      ),
+    ).toBe(false);
+    // A standard's name is not a ticket key.
+    expect(
+      sameSubject(
+        "Approve switching the export to UTF-8",
+        "Decide whether the importer rejects non-UTF-8 files",
+      ),
+    ).toBe(false);
+  });
+
+  it("does not raise again an ask answered today when the commander relays it in other words", () => {
+    const closed = full("t1", noteByWorker, {
+      state: "done",
+      blocked: false,
+      blockedOn: null,
+    });
+    const stored = [closed];
+    const { db } = memory(stored);
+    db.active = () => [{ id: "t1", state: "done", notes: [] }];
+    const done = recordToDos(
+      {
+        reply: reply(noteByRelay),
+        session: "Commander",
+        clientFor: () => "acme",
+        operator: "Sam",
+        day: "2026-12-02",
+      },
+      db,
+    );
+    expect(done[0]).toMatchObject({ action: "closed today", id: "t1" });
+    expect(stored).toHaveLength(1);
   });
 
   const full = (id: string, title: string, more: Partial<Full> = {}): Full => ({
@@ -1669,7 +1713,7 @@ describe("one ask in other words", () => {
       ).toEqual([["t1", answeredNote("Commander")]]);
     });
 
-    it("closes one a worker raised too, as it is one task", () => {
+    it("leaves one a worker raised too to that worker's list", () => {
       expect(
         sweep(
           [
@@ -1679,7 +1723,7 @@ describe("one ask in other words", () => {
           ],
           ["Something else."],
         ),
-      ).toEqual([["t1", answeredNote("Commander")]]);
+      ).toEqual([]);
     });
 
     it("leaves open an ask with no answer, one it did not raise, and one the list still holds in other words", () => {

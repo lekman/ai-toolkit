@@ -62,6 +62,20 @@ export interface Refs {
 
 const NOT_A_REPO = new Set(["pr", "prs", "issue", "pull", "ticket"]);
 
+/** Names of standards that look like ticket keys, such as UTF-8 and SHA-256. */
+const NOT_A_KEY = new Set([
+  "AES",
+  "GPT",
+  "HTTP",
+  "ISO",
+  "MD",
+  "SHA",
+  "SSL",
+  "TLS",
+  "UTC",
+  "UTF",
+]);
+
 /** The pull requests, ticket keys and addresses a text names. */
 export function refs(text: string): Refs {
   const prs = new Set<string>();
@@ -81,7 +95,9 @@ export function refs(text: string): Refs {
   for (const m of rest.matchAll(/\b(?:PR|pull request)\s+(\d+)\b/gi))
     prs.add(`#${m[1]}`);
   const keys = new Set(
-    [...rest.matchAll(/\b[A-Z][A-Z0-9]+-\d+\b/g)].map((m) => m[0]),
+    [...rest.matchAll(/\b([A-Z][A-Z0-9]+)-\d+\b/g)]
+      .filter((m) => !NOT_A_KEY.has(m[1]!))
+      .map((m) => m[0]),
   );
   return { prs, keys, urls };
 }
@@ -204,6 +220,53 @@ export function conflicts(a: string, b: string): boolean {
       !qa.some((x) => qb.some((y) => samePr(x, y)))) ||
     (ra.keys.size > 0 && rb.keys.size > 0 && !overlap(ra.keys, rb.keys))
   );
+}
+
+/** A leading client or product name, such as "Acme: ", which a session that passes an ask on puts in front. */
+const NAMED = /^([\p{L}][\p{L}\p{N} .&-]{0,30}):\s+/u;
+/** The reason in brackets at the end of a to-do, such as "(identity: ...)". */
+const REASON = /\s*\((?:identity|money|judgement|judgment)\b[^()]*\)$/;
+
+/** A to-do's leading name, lower case, or "" when it has none. */
+const nameOf = (text: string) => NAMED.exec(normalAsk(text))?.[1] ?? "";
+
+/** A to-do's text without a leading name and without the reason at the end. */
+const core = (text: string) =>
+  normalAsk(normalAsk(text).replace(NAMED, "").replace(REASON, ""));
+
+/**
+ * Whether two to-dos have the same words, but for a leading name that only
+ * one of them has, or that both share, and the reason in brackets. A relay
+ * that puts "Acme:" in front of a worker's ask has the same words, and
+ * "Staging: run it" and "Production: run it" do not.
+ */
+export function sameWords(a: string, b: string): boolean {
+  if (sameText(a, b)) return true;
+  const na = nameOf(a);
+  const nb = nameOf(b);
+  if (na && nb && na !== nb) return false;
+  const ca = core(a);
+  return !!ca && ca === core(b);
+}
+
+/** The first word of what a to-do asks for, such as "approve" or "merge". */
+const verbOf = (text: string) => [...words(core(text))][0] ?? "";
+
+/**
+ * Whether two to-dos are about the same thing, as recording and the sweep
+ * match them. They are when they have the same words (see `sameWords`), or
+ * when they name the same pull request with its repository, the same
+ * ticket key or the same address, nothing tells them apart (see
+ * `conflicts`), and they ask for it with the same first word, so "Approve
+ * acme/app#9" and "Decide whether to revert acme/app#9" stay apart. Words
+ * that only look alike never make them the same: that is `sameAsk`, which
+ * only the pages use.
+ */
+export function sameSubject(a: string, b: string): boolean {
+  if (sameWords(a, b)) return true;
+  if (conflicts(a, b) || !sameRef(a, b)) return false;
+  const va = verbOf(a);
+  return !!va && va === verbOf(b);
 }
 
 /** The text of a waiting item that matching reads. */
@@ -409,7 +472,9 @@ export const isDecision = (note: string) => DECISION.test(note.trim());
 export function commentOf(log: readonly { note?: string | null }[]): string {
   const notes = log
     .map((entry) => (entry.note ?? "").trim())
-    .filter((note) => note && !/^Also raised by /.test(note));
+    .filter(
+      (note) => note && !/^(?:Also raised by|Asked again by) /.test(note),
+    );
   const decision = notes.findLast((note) => DECISION.test(note));
   return (decision ?? notes.at(-1) ?? "").replace(DECISION, "");
 }

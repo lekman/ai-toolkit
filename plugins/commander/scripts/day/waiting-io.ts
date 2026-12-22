@@ -17,7 +17,9 @@ import {
   type Held,
   hold,
   isDecision,
+  sameSubject,
   sameText,
+  sameWords,
   statusOf,
   titleOf,
   toDoItems,
@@ -330,6 +332,11 @@ export const handoffsIn = (item: string, handoffs: readonly string[] = []) =>
     new RegExp(`(?<![\\w-])${escaped(h)}(?![\\w-])`, "i").test(item),
   );
 
+/** The note that gives an open ask the new words a session used for it. */
+export const askedAgain = (session: string, item: string) =>
+  `Asked again by ${session}: ${item}`;
+const ASKED_AGAIN = /^Asked again by [^:]+:\s*/;
+
 /** The note on a to-do that was added twice, on the copy that is dropped. */
 export const addedTwiceNote = (kept: string) =>
   `Decision: same ask as ${kept}, which stays open.`;
@@ -339,13 +346,18 @@ export const addedTwiceNote = (kept: string) =>
  * operator. `clientFor` gives each item's client: see `itemClient` in
  * todo-logic.ts. An item with no client is not added.
  *
- * A to-do is matched by its exact text (see `normalAsk` in waiting.ts),
- * never by words that look alike. A to-do with the same text as an open one
- * of its client is not added. When another session raised it, that
- * session's name goes on the task's log, once. With `day`, the same holds
- * for a to-do of its client that was closed on that day, so an ask the
- * operator has answered is not raised again the same day. The closed task
- * stays closed.
+ * A to-do is matched to an open one of its client by what it is about
+ * (see `sameSubject` in waiting.ts): the same text, the same text but for
+ * a leading name or the reason, or the same pull request, ticket or
+ * address. Words that only look alike never match. A matching to-do is not
+ * added. It updates the task instead: when another session raised it, that
+ * session's name goes on the task's log, once, and new words for it go on
+ * the log once. A worker's ask and the commander's relay of it are so one
+ * task. With `day`, a to-do with the same text as one of its client that
+ * was closed on that day is not raised again, so an ask the operator has
+ * answered is not raised again the same day. The closed task stays closed.
+ * Only the same words count there (see `sameWords`), as a new ask about the
+ * same pull request can follow an answer.
  *
  * The handoffs of the reply go on a new task. On a task that is already
  * there, only the handoffs the to-do names in its own text are noted, as a
@@ -410,13 +422,35 @@ export function recordToDos(
       // The task is found by its session's name without the note.
     }
   };
+  /** Write new words for an ask on its task, once for each wording. */
+  const noteNewWords = (match: Waiting, item: string) => {
+    if (!match.id || sameText(askOf(match), item)) return;
+    const note = askedAgain(input.session, item);
+    try {
+      const notes = (db.show(match.id).log ?? []).map((e) => e.note ?? "");
+      if (
+        notes.some(
+          (n) =>
+            n.startsWith("Asked again by ") &&
+            sameText(n.replace(ASKED_AGAIN, ""), item),
+        )
+      )
+        return;
+      db.log(match.id, note, input.session);
+    } catch {
+      // The words are a help to the reader; the match stands without them.
+    }
+  };
   const recorded = items.map((item): Recorded => {
     const clientId = input.clientFor(item);
     if (!clientId) return { item, action: "no client" };
     const named = handoffsIn(item, input.handoffs);
     const waiting = openOf(clientId);
-    const match = waiting.find((w) => sameText(askOf(w), item));
+    const match =
+      waiting.find((w) => sameText(askOf(w), item)) ??
+      waiting.find((w) => sameSubject(askOf(w), item));
     if (match) {
+      noteNewWords(match, item);
       if (match.raisedBy.some((by) => sameSession(by, input.session))) {
         noteNewHandoffs(match.id, named);
         return { item, action: "already there", clientId, id: match.id };
@@ -425,7 +459,7 @@ export function recordToDos(
       match.raisedBy.push(input.session);
       return { item, action: "also raised", clientId, id: match.id };
     }
-    const closed = closedOf(clientId).find((w) => sameText(askOf(w), item));
+    const closed = closedOf(clientId).find((w) => sameWords(askOf(w), item));
     if (closed) {
       if (!closed.raisedBy.some((by) => sameSession(by, input.session))) {
         db.log(closed.id, alsoRaisedBy(input.session, named), input.session);
@@ -471,7 +505,7 @@ function dropAddedTwice(
   input: { session: string; operator: string },
   db: Database,
 ): Recorded[] {
-  const added = recorded.filter((r) => r.action === "added" && r.id);
+  const added = recorded.filter((r) => r.action === "added");
   if (!added.length || !db.drop) return recorded;
   const again = new Map<string, Full[]>();
   const openOf = (clientId: string) => {
@@ -495,17 +529,31 @@ function dropAddedTwice(
   const older = (a: Full, b: Full) =>
     (a.createdAt ?? "") < (b.createdAt ?? "") ||
     ((a.createdAt ?? "") === (b.createdAt ?? "") && a.id < b.id);
+  const taken = new Set(recorded.map((r) => r.id).filter(Boolean));
   return recorded.map((r) => {
-    if (r.action !== "added" || !r.id || !r.clientId) return r;
+    if (r.action !== "added" || !r.clientId) return r;
     const tasksNow = openOf(r.clientId);
-    const own = tasksNow.find((t) => t.id === r.id);
+    // The database can add a task and give no id back; this run's newest task with the to-do's text is then its own.
+    const own = r.id
+      ? tasksNow.find((t) => t.id === r.id)
+      : (tasksNow
+          .filter(
+            (t) =>
+              !taken.has(t.id) &&
+              sameText(askOf(asItem(t)), r.item) &&
+              sameSession(t.history?.[0]?.by ?? "", input.session),
+          )
+          .reduce<Full | null>((a, t) => (!a || older(a, t) ? t : a), null) ??
+        undefined);
     if (!own) return r;
+    taken.add(own.id);
+    if (!r.id) r = { ...r, id: own.id };
     const first = tasksNow
-      .filter((t) => t.id !== r.id && sameText(askOf(asItem(t)), r.item))
+      .filter((t) => t.id !== own.id && sameText(askOf(asItem(t)), r.item))
       .reduce<Full | null>((a, t) => (!a || older(t, a) ? t : a), null);
     if (!first || !older(first, own)) return r;
     try {
-      db.drop!(r.id, addedTwiceNote(first.id), input.session);
+      db.drop!(own.id, addedTwiceNote(first.id), input.session);
       if (!raisedBy(first).some((by) => sameSession(by, input.session)))
         db.log(first.id, alsoRaisedBy(input.session), input.session);
     } catch {
@@ -518,6 +566,10 @@ function dropAddedTwice(
 /** The note on a to-do that its session's later To do list no longer holds. */
 export const droppedNote = (session: string) =>
   `Closed: no longer on ${sessionKey(session)}'s To do list.`;
+
+/** The note on an answered ask that the commander's later To do list no longer holds. */
+export const answeredNote = (session: string) =>
+  `Closed: answered, and no longer on ${sessionKey(session)}'s To do list.`;
 
 /** One to-do the sweep closed. */
 export interface Swept {
@@ -532,11 +584,17 @@ export interface Swept {
  * holds. `items` is that list, and the list is the evidence, so the note
  * names it. A to-do is left open when another session raised it too, when
  * it was added after the list was written (`listedAt`), or when an item of
- * the list has the same text (see `normalAsk` in waiting.ts), as recording
- * matches. A session in `relays`, such as the commander,
+ * the list is about the same thing (see `sameSubject` in waiting.ts), as
+ * recording matches. A session in `relays`, such as the commander,
  * only passes asks on, so it does not count as another session that raised
  * one. An empty list closes nothing, because a reply with no To do list is
  * not read as one.
+ *
+ * With `answered`, the session is one that passes asks on, such as the
+ * commander. Its list holds asks from every worker, so leaving one out is
+ * not enough. A to-do that it alone raised is closed only when the list
+ * leaves it out and `answered` finds an answer recorded on it. A to-do a
+ * worker raised too is left to that worker's list.
  */
 export function sweepToDos(
   input: {
@@ -548,8 +606,10 @@ export function sweepToDos(
     listedAt?: string;
     /** Sessions that pass other sessions' asks on. */
     relays?: readonly string[];
-    /** Whether the list still holds an ask. Default: an item has the same text by `sameText`. */
+    /** Whether the list still holds an ask. Default: an item is about the same thing by `sameSubject`. */
     stillHeld?: (ask: Waiting, items: readonly string[]) => boolean;
+    /** For a session that passes asks on: whether an answer is recorded on a task. */
+    answered?: (task: Full) => boolean;
   },
   db: Database = database,
   warnings: string[] = [],
@@ -560,11 +620,20 @@ export function sweepToDos(
     if (["done", "dropped"].includes(task.state)) return null;
     const waiting = asWaiting(task, input.operator);
     if (!waiting || !isToDo(task, input.operator)) return null;
-    const by = waiting.raisedBy.filter(
-      (name) => !(input.relays ?? []).some((r) => sameSession(r, name)),
-    );
-    if (!by.length || !by.every((name) => sameSession(name, input.session)))
-      return null;
+    if (input.answered) {
+      if (
+        !waiting.raisedBy.length ||
+        !waiting.raisedBy.every((name) => sameSession(name, input.session)) ||
+        !input.answered(task)
+      )
+        return null;
+    } else {
+      const by = waiting.raisedBy.filter(
+        (name) => !(input.relays ?? []).some((r) => sameSession(r, name)),
+      );
+      if (!by.length || !by.every((name) => sameSession(name, input.session)))
+        return null;
+    }
     // A to-do with no time of its own is not known to be older than the list.
     if (
       input.listedAt &&
@@ -574,7 +643,7 @@ export function sweepToDos(
     const held =
       input.stillHeld ??
       ((ask: Waiting, items: readonly string[]) =>
-        items.some((listed) => sameText(askOf(ask), listed)));
+        items.some((listed) => sameSubject(askOf(ask), listed)));
     return held(waiting, input.items) ? null : waiting;
   };
   const closed: Swept[] = [];
@@ -592,7 +661,13 @@ export function sweepToDos(
       // Read once more just before the write, so a session that raised it in between keeps it open.
       const task = db.show(item.id);
       if (!dropped(task)) continue;
-      db.done(task.id, droppedNote(input.session), input.session);
+      db.done(
+        task.id,
+        input.answered
+          ? answeredNote(input.session)
+          : droppedNote(input.session),
+        input.session,
+      );
       closed.push({
         id: task.id,
         title: task.title,

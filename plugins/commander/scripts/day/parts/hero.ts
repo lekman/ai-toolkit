@@ -135,13 +135,13 @@ export function eveningHeader(day: DayFile): Header {
     heading: longDate(day.date),
     lede:
       wrap.summary ||
-      `${wrap.done.length} tasks done over ${new Set(wrap.done.map((d) => d.clientId)).size} clients, worth ${wrap.row.valuePoints} value points.`,
+      `${wrap.done.length} tasks done over ${new Set(wrap.done.map((d) => d.clientId)).size} clients, worth ${wrap.row.valuePoints} value points.${wrap.answered ? ` ${wrap.answered} ${wrap.answered === 1 ? "question" : "questions"} answered.` : ""}`,
     tiles: [
       [
         {
           k: "Tasks done",
           v: String(wrap.done.length),
-          s: `effort ${wrap.row.effortSum}`,
+          s: `effort ${wrap.row.effortSum}${wrap.answered ? `, ${wrap.answered} answered` : ""}`,
         },
         {
           k: movedTo.length

@@ -3,6 +3,8 @@ import { describe, expect, it } from "bun:test";
 import { clientIdFor, clientNameFor } from "../todo-logic.ts";
 import { renderBrief } from "./render.ts";
 import {
+  answeredNote,
+  askedAgain,
   asWaiting,
   type Database,
   droppedNote,
@@ -34,6 +36,7 @@ import {
   SAME_ABOVE,
   sameAsk,
   sameRef,
+  sameSubject,
   statusOf,
   titleOf,
   toDoItems,
@@ -1468,5 +1471,275 @@ describe("the waiting list at a second render", () => {
     const twice = refreshWaiting(once, [ask("c", "Name the host")], () => true);
     expect(twice.waiting.map((c) => c.ids[0])).toEqual(["c"]);
     expect(twice.waitingDone).toHaveLength(3);
+  });
+});
+
+describe("one ask in other words", () => {
+  // Wordings seen on one day, with the names made up.
+  const worker =
+    "Approve web-catalog#146, or tell me to admin merge it, if you want the staging steps done tonight. (identity: main needs one approval)";
+  const relay =
+    "Acme: approve or admin merge https://github.com/acme/web-catalog/pull/146 (identity: you wrote it, so you can't approve it)";
+  const both =
+    "Acme: admin merge https://github.com/acme/app/pull/925 and https://github.com/acme/app/pull/923, or allow it in this session (identity: you wrote them)";
+  const one =
+    "Acme: admin merge https://github.com/acme/app/pull/923 (identity: you wrote it, so you can't approve it)";
+  const noteByWorker =
+    "Send the note and both PDFs to Robin and Kim (identity: it goes out in your name)";
+  const noteByRelay =
+    "Acme: send the note and both PDFs to Robin and Kim. (identity: only you send it)";
+
+  it("is one subject: the same pull request, or the same words but a leading name and the reason", () => {
+    expect(sameSubject(worker, relay)).toBe(true);
+    expect(sameSubject(both, one)).toBe(true);
+    expect(sameSubject(noteByWorker, noteByRelay)).toBe(true);
+  });
+
+  it("stays apart on other pull requests, other tickets and words that only look alike", () => {
+    expect(sameSubject("Merge acme/app#41", "Merge acme/app#42")).toBe(false);
+    expect(sameSubject("Review ACME-12 today", "Review ACME-13 today")).toBe(
+      false,
+    );
+    expect(
+      sameSubject(
+        "Send Robin the proposal for the service window",
+        "Tell Robin the text messages wait until the service window",
+      ),
+    ).toBe(false);
+    expect(sameSubject(noteByWorker, "Send the note to Kim")).toBe(false);
+    // Two leading names that differ are two asks.
+    expect(
+      sameSubject(
+        "Production: run the migration",
+        "Staging: run the migration",
+      ),
+    ).toBe(false);
+    // One pull request, two different things to do with it.
+    expect(
+      sameSubject(
+        "Approve acme/app#923 (identity: you are the code owner)",
+        "Decide whether to revert acme/app#923 (judgement: it is in production)",
+      ),
+    ).toBe(false);
+    // A standard's name is not a ticket key.
+    expect(
+      sameSubject(
+        "Approve switching the export to UTF-8",
+        "Decide whether the importer rejects non-UTF-8 files",
+      ),
+    ).toBe(false);
+  });
+
+  it("does not raise again an ask answered today when the commander relays it in other words", () => {
+    const closed = full("t1", noteByWorker, {
+      state: "done",
+      blocked: false,
+      blockedOn: null,
+    });
+    const stored = [closed];
+    const { db } = memory(stored);
+    db.active = () => [{ id: "t1", state: "done", notes: [] }];
+    const done = recordToDos(
+      {
+        reply: reply(noteByRelay),
+        session: "Commander",
+        clientFor: () => "acme",
+        operator: "Sam",
+        day: "2026-12-02",
+      },
+      db,
+    );
+    expect(done[0]).toMatchObject({ action: "closed today", id: "t1" });
+    expect(stored).toHaveLength(1);
+  });
+
+  const full = (id: string, title: string, more: Partial<Full> = {}): Full => ({
+    id,
+    title,
+    clientId: "acme",
+    state: "todo",
+    blocked: true,
+    blockedOn: { since: "2026-12-01", waitingFor: "Sam" },
+    summary: "A to-do for Sam, raised by Builder at the end of a reply.",
+    createdAt: "2026-12-01T09:00:00Z",
+    history: [{ by: "Builder" }],
+    log: [],
+    ...more,
+  });
+  const memory = (stored: Full[]) => {
+    let next = 0;
+    const closed: [string, string][] = [];
+    const db: Database = {
+      search: (clientId) => ({
+        items: stored
+          .filter((t) => t.clientId === clientId && t.state === "todo")
+          .map((t) => ({ ...t, blocked: true })),
+        cut: false,
+      }),
+      show: (id) => stored.find((t) => t.id === id)!,
+      add: (input) => {
+        stored.push(
+          full(`n${++next}`, input.title, {
+            summary: input.summary,
+            history: [{ by: input.by }],
+            createdAt: `2026-12-02T10:00:0${next}Z`,
+          }),
+        );
+      },
+      log: (id, note) => {
+        stored.find((t) => t.id === id)!.log!.push({ note });
+      },
+      drop: (id, note) => {
+        const task = stored.find((t) => t.id === id)!;
+        task.state = "dropped";
+        task.log!.push({ note });
+      },
+      done: (id, note) => {
+        stored.find((t) => t.id === id)!.state = "done";
+        closed.push([id, note]);
+      },
+    };
+    return { db, closed };
+  };
+  const reply = (...items: string[]) =>
+    ["Done.", "", "**To do**", ...items.map((t, i) => `${i + 1}. ${t}`)].join(
+      "\n",
+    );
+  const record = (db: Database, session: string, ...items: string[]) =>
+    recordToDos(
+      {
+        reply: reply(...items),
+        session,
+        clientFor: () => "acme",
+        operator: "Sam",
+      },
+      db,
+    );
+
+  it("is one task when the commander relays a worker's ask in its own words, and the task gets the new words once", () => {
+    const stored = [full("t1", worker)];
+    const { db } = memory(stored);
+    expect(record(db, "Commander", relay)[0]).toMatchObject({
+      action: "also raised",
+      id: "t1",
+    });
+    expect(record(db, "Commander", relay)[0]!.action).toBe("already there");
+    expect(stored).toHaveLength(1);
+    expect(stored[0]!.log!.map((e) => e.note)).toEqual([
+      askedAgain("Commander", relay),
+      "Also raised by Commander.",
+    ]);
+  });
+
+  it("updates the task when a session asks again in other words, and adds nothing", () => {
+    const stored = [full("t1", one)];
+    const { db } = memory(stored);
+    expect(record(db, "Builder", both)[0]).toMatchObject({
+      action: "already there",
+      id: "t1",
+    });
+    expect(stored).toHaveLength(1);
+    expect(stored[0]!.log!.map((e) => e.note)).toEqual([
+      askedAgain("Builder", both),
+    ]);
+  });
+
+  it("keeps one task when two runs add the same to-do at once and the database gives no id back", () => {
+    const stored: Full[] = [];
+    const { db } = memory(stored);
+    const search = db.search;
+    // Each run read the open asks before the other added its task.
+    record(
+      { ...db, search: () => ({ items: [], cut: false }) },
+      "Builder",
+      one,
+    );
+    let reads = 0;
+    const second = record(
+      {
+        ...db,
+        search: (clientId) =>
+          reads++ === 0 ? { items: [], cut: false } : search(clientId),
+      },
+      "Builder",
+      one,
+    );
+    expect(second[0]).toMatchObject({ action: "added twice", id: "n1" });
+    expect(stored.map((t) => [t.id, t.state])).toEqual([
+      ["n1", "todo"],
+      ["n2", "dropped"],
+    ]);
+  });
+
+  it("keeps a worker's ask open while its later list holds it in other words", () => {
+    const { db, closed } = memory([full("t1", one)]);
+    sweepToDos(
+      {
+        session: "Builder",
+        items: [both],
+        operator: "Sam",
+        clientIds: ["acme"],
+      },
+      db,
+    );
+    expect(closed).toEqual([]);
+  });
+
+  describe("the commander's own list", () => {
+    const answered = (task: Full) =>
+      (task.log ?? []).some((e) => (e.note ?? "").startsWith("Decision:"));
+    const sweep = (stored: Full[], items: string[]) => {
+      const { db, closed } = memory(stored);
+      sweepToDos(
+        {
+          session: "Commander",
+          items,
+          operator: "Sam",
+          clientIds: ["acme"],
+          answered,
+        },
+        db,
+      );
+      return closed;
+    };
+    const decided = { log: [{ note: "Decision: merge it (Sam)" }] };
+
+    it("closes an ask it raised when the list dropped it and an answer was recorded", () => {
+      expect(
+        sweep(
+          [full("t1", one, { history: [{ by: "Commander" }], ...decided })],
+          ["Something else."],
+        ),
+      ).toEqual([["t1", answeredNote("Commander")]]);
+    });
+
+    it("leaves one a worker raised too to that worker's list", () => {
+      expect(
+        sweep(
+          [
+            full("t1", worker, {
+              log: [{ note: "Also raised by Commander." }, ...decided.log],
+            }),
+          ],
+          ["Something else."],
+        ),
+      ).toEqual([]);
+    });
+
+    it("leaves open an ask with no answer, one it did not raise, and one the list still holds in other words", () => {
+      expect(
+        sweep(
+          [
+            full("t1", one, { history: [{ by: "Commander" }] }),
+            full("t2", "Renew the certificate.", decided),
+            full("t3", worker, {
+              history: [{ by: "Commander" }],
+              ...decided,
+            }),
+          ],
+          [relay],
+        ),
+      ).toEqual([]);
+    });
   });
 });

@@ -220,3 +220,9 @@ sources:
       on fix attempts, one pre-push run, a limit on restart waits, and a
       commit skill written as its outcome and rules.
     from: "Commander brief H-1222-6, 22 December 2026: the follow-ups from the audit in #432"
+  - id: SRC-39
+    text: >-
+      A To do repeated in other words stays one task and closes everywhere
+      when it is answered, and the day wrap counts answered questions apart
+      from done work.
+    from: "Commander brief H-1222-16, 22 December 2026: duplicate asks on the operator's list"

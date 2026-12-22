@@ -368,20 +368,30 @@ task whose `blockedOn.waitingFor` is the operator's name.
   to a client the task database does not have counts as no match.
 
 - A to-do is recorded once. Before it adds one, it reads the client's open
-  tasks that wait on the operator and skips the item when one has the same
-  text: lower case, one space between words, no emphasis marks, no
-  "please" in front and no full stop at the end (`normalAsk` in
-  [scripts/day/waiting.ts](scripts/day/waiting.ts)). When another session
-  raised that task, it adds `Also raised by <session>.` to its log, once
-  per session. Words that only look alike never file a to-do on another
-  task.
+  tasks that wait on the operator and skips the item when one is about the
+  same thing (`sameSubject` in
+  [scripts/day/waiting.ts](scripts/day/waiting.ts)). That is so when the two
+  have the same text (lower case, one space between words, no emphasis
+  marks, no "please" in front and no full stop at the end), when only the
+  reason in brackets differs or a leading name such as `Acme:` that one of
+  them lacks, or when they name the same pull request with its repository,
+  the same ticket key or the same address, start with the same word (such
+  as "approve") and name no pull request or ticket that tells them apart.
+  A standard's name such as `UTF-8` is not a ticket key.
+  A worker's ask and the commander's relay of it are so one task. The
+  to-do updates the task instead. When another session raised it, it adds
+  `Also raised by <session>.` to its log, once per session, and new words
+  go on the log once as `Asked again by <session>: <words>`. Words that
+  only look alike never file a to-do on another task.
 - A new task carries every handoff id the reply names. A task that is
   already there gets only the handoff ids the to-do names in its own text,
   because the reply's other handoffs need not be about that ask.
 - Two recorders can read a reply at the same moment, and then neither sees
   the other's task. After adding, the recorder reads the open asks again
   and drops the task it added when an older open one has the same text,
-  with the note `Decision: same ask as <id>, which stays open.`
+  with the note `Decision: same ask as <id>, which stays open.` When the
+  database adds a task and gives no id back, the recorder takes its own
+  newest task with that text as the one it added.
 - Two to-dos are the same ask, for the wrap and the brief, when they name
   the same pull request, ticket key or address, when their titles share
   0.6 or more of their words after lower case, punctuation and stop words
@@ -400,7 +410,9 @@ task whose `blockedOn.waitingFor` is the operator's name.
   second session reads `Also raised by <session> (handoff H-0929-4).`
 - A task stays waiting until an answer or evidence closes it. Nothing
   closes it by a timer, and the wrap shows it as done today on the day it
-  is closed. It is closed in one of four ways.
+  is closed. The wrap counts it as a question answered, in the day file's
+  `wrap.answered`, once for each ask of a client, and never in `wrap.done`,
+  the value points or XP. A dropped copy counts nowhere. It is closed in one of four ways.
   1. Commander records an answer or a worker's DONE with
      `bun scripts/day/respond.ts answered --for <id> --answer "<text>"`.
      `--for` takes a handoff id, a session's name or a task id. The answer
@@ -417,11 +429,15 @@ task whose `blockedOn.waitingFor` is the operator's name.
      session's last list in `~/.claude/commander/todo-last.json`. The note
      reads `Closed: no longer on <session>'s To do list.` A to-do that
      another worker also raised stays open, and a reply with no To do list
-     closes nothing. The commander passes on asks from every worker, and
-     one of its replies does not hold them all. So its own list closes
-     nothing, and an ask it passed on still closes by the list of the
-     worker that raised it. When that worker's list holds the item again,
-     the task is added again.
+     closes nothing. A list holds an item when one of its items is about
+     the same thing, as recording matches. The commander passes on asks
+     from every worker, and one of its replies does not hold them all. So
+     its own list closes an ask that it alone raised, and only when an
+     answer is also recorded on it, a `Decision:` note since the ask began that does not
+     only put it off. The note then reads
+     `Closed: answered, and no longer on <session>'s To do list.` An ask it
+     passed on still closes by the list of the worker that raised it. When
+     that worker's list holds the item again, the task is added again.
   3. A session that sees the evidence closes it with `tasks done <id>`.
   4. The brief and the wrap check each open ask's evidence before they
      render (`settleAsks` in

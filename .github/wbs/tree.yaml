@@ -648,6 +648,7 @@ nodes:
         SRC-32,
         SRC-33,
         SRC-37,
+        SRC-38,
       ]
     non_goals:
       - Changing a ruleset or a paid review plan, which the operator decides
@@ -726,7 +727,7 @@ nodes:
     title: Upkeep
     outcome: The open small faults in reports, dependencies and documents are closed.
     parent: E-5
-    covers: [SRC-18, SRC-19, SRC-20, SRC-30, SRC-32, SRC-33, SRC-37]
+    covers: [SRC-18, SRC-19, SRC-20, SRC-30, SRC-32, SRC-33, SRC-37, SRC-38]
     non_goals:
       - Dependency upgrades with no alert
     depends_on: []
@@ -771,6 +772,42 @@ nodes:
     type: task
     title: The standards and skills fit Claude Opus 5.6
     outcome: A practice page says how to brief Opus 5.6 and choose its effort, and no standard or skill asks for a check that already passed on unchanged code or loops without a limit.
+    parent: F-14
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: T-12
+    issue: 433
+    type: task
+    title: Fix attempts stop after two at the same fault
+    outcome: planner:execute and the pull request standard stop after two failed attempts at the same fault and find its cause or report it.
+    parent: F-14
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: T-13
+    issue: 434
+    type: task
+    title: git:commit and git:ci run the pre-push checks once
+    outcome: Neither skill runs the pre-push checks by hand when the hook runs them on the same tree.
+    parent: F-14
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: T-14
+    issue: 435
+    type: task
+    title: commander:restart waits with a limit and runs a named subset
+    outcome: A restart reports at once a session held only by a background server, and plan.sh can limit a run to named sessions and set a model.
+    parent: F-14
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: T-15
+    issue: 436
+    type: task
+    title: git:commit states its outcome and rules
+    outcome: The commit skill is written as its outcome and hard rules, and every rule it held before is kept or its removal is explained.
     parent: F-14
     depends_on: []
     pipeline: pull-request

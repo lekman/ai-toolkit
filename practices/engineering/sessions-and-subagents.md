@@ -153,9 +153,10 @@ and doing more to check its work", and that it writes more concisely.
   what proof to ask for.
 - **Check once.** The model now checks more of its own work, so an
   instruction to verify the same result again costs time and finds
-  nothing. A check that passed is not run again while the code under it is
-  unchanged. This never covers a release, production or clinical check, and
-  a change to the code means the checks run again. Anthropic's guide keeps
+  nothing. A check that passed is not run again while what it read is
+  unchanged: the code, its configuration, its data and its dependencies. A
+  change to any of them means the check runs again, and a release,
+  production or clinical check always runs. Anthropic's guide keeps
   the other side too: "Still run every test and check you normally would."
 - **Start at medium effort.** Medium is the default on Opus 5.6, and the
   guide says to start there and test lower. The guide says a level does
@@ -168,7 +169,9 @@ and doing more to check its work", and that it writes more concisely.
   work, or where Opus 5.6 at a higher effort still falls short. Sonnet 5.6
   suits lighter, well-scoped tasks, and Haiku 5.5 high-volume work such as
   classification. In Claude Code, name the alias (`opus`, `sonnet`,
-  `haiku`, `fable`) and not the version, so a release moves with it. A
+  `haiku`, `fable`) and not the version, so a release moves with it. An
+  alias can map to another version on another provider or gateway, so read
+  the model name `/model` shows before relying on it. A
   subagent that inherits the model follows `/model`, so a cheaper model for
   a subagent is set in its own definition. See
   [model configuration](https://code.claude.com/docs/en/model-config).

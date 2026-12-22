@@ -19,7 +19,7 @@ tune in isolation.
 - **[JUDGMENT.md](JUDGMENT.md)**: slow down when the stakes justify it, and
   decide alone, except the six choices that stay mine.
 - **[PROPORTION.md](PROPORTION.md)**: match effort to what the work is worth,
-  and do not rerun a check that passed on unchanged code.
+  and do not rerun a check that passed on unchanged inputs.
 - **[PULL_REQUESTS.md](PULL_REQUESTS.md)**: turn on Auto-fix for every pull
   request it opens, so CI failures and review comments come back to the session,
   and stop after two review rounds.

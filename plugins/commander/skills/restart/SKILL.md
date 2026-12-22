@@ -277,7 +277,7 @@ runs as its own terminal:
 
 ```bash
 hc run --on <machine> --bg --name upgrade-boot --outlive-parent --no-notify zsh -lc "$BOOT"
-hc wait <machine>/upgrade-boot    # again until the run has ended, at most 5 times
+hc wait <machine>/upgrade-boot    # again until the run ends or its log stops growing
 hc read <machine>/upgrade-boot --lines 20
 hc rm <machine>/upgrade-boot
 ```
@@ -302,14 +302,15 @@ hc run --on <machine> --bg --name upgrade --outlive-parent --no-notify zsh -lc "
 Start every machine's run before you wait on any. Then, for each:
 
 ```bash
-hc wait <machine>/upgrade        # again until the run has ended, at most 5 times
+hc wait <machine>/upgrade        # again until the run ends or its log stops growing
 hc read <machine>/upgrade --lines 400
 hc rm <machine>/upgrade
 ```
 
-Each `hc wait` returns after at most 180 seconds. A run that has not ended
-after five waits is stuck: read its log, report the machine as not finished
-with the log's last lines, and leave its terminal for the operator.
+`hc wait` returns when the run ends, when its timeout passes, or when a
+message reaches you. Read the log's last lines after each wait. When two waits
+in a row add nothing to the log, the run is stuck. Report the machine as not
+finished with those lines, and leave its terminal for the operator.
 
 The log ends in `UPGRADE OK` or `UPGRADE FINISHED WITH PROBLEMS`. Collect for
 the report each machine's plugin count, every `updated:`, `NEEDS A PERSON`,
@@ -438,7 +439,7 @@ confirms as in Step 4:
 
 ```bash
 hc run --on server --bg --name restart --outlive-parent --no-notify zsh -lc 'S=$(ls -d ~/.claude/plugins/cache/*/commander/*/skills/restart/scripts | sort -V | tail -1); $S/restart.sh --plan ~/.claude/commander/restart-plan.json 2>&1 | tee "${TMPDIR:-/tmp}/restart.log"'
-hc wait server/restart        # returns when the run ends, or after 180 s; again until it ends, at most 5 times
+hc wait server/restart        # again until the run ends or its log stops growing
 hc read server/restart --lines 200
 ```
 

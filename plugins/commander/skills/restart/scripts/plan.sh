@@ -34,11 +34,11 @@
 # Without Herdr every session is "leave": there is no terminal to start it again in.
 set -euo pipefail
 
-keep="all"; only=""; model=""; idle_only=false; allow_stale=false; background=skip; fresh=""; out="${TMPDIR:-/tmp}/restart-plan.json"
+keep="all"; only=""; only_given=false; model=""; idle_only=false; allow_stale=false; background=skip; fresh=""; out="${TMPDIR:-/tmp}/restart-plan.json"
 while [ $# -gt 0 ]; do
   case "$1" in
     --keep) keep="$2"; shift 2 ;;
-    --only) only="$2"; shift 2 ;;
+    --only) only="$2"; only_given=true; shift 2 ;;
     --model) model="$2"; shift 2 ;;
     --idle-only) idle_only=true; shift ;;
     --allow-stale) allow_stale=true; shift ;;
@@ -48,6 +48,10 @@ while [ $# -gt 0 ]; do
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+if [ "$only_given" = true ]; then
+  [ -n "$(tr -d ', ' <<<"$only")" ] || { echo "--only needs at least one session name" >&2; exit 2; }
+  [ -z "$fresh" ] || { echo "--only and --fresh-prompt cannot be used together" >&2; exit 2; }
+fi
 case "$background" in skip|stop) ;; *) echo "--background-work takes skip or stop" >&2; exit 2 ;; esac
 for c in jq claude; do command -v "$c" >/dev/null || { echo "$c is required" >&2; exit 1; }; done
 # shellcheck source=lib.sh
@@ -124,6 +128,12 @@ jq -s -L "$(dirname "$0")" --arg keep "$keep" --arg only "$only" --arg model "$m
                         else null end) })
   | { keep: $keep, only: (if $only == "" then null else $only end), model: (if $model == "" then null else $model end), idleOnly: $idle, allowStale: $stale, backgroundWork: $background, herdr: $herdr, created: (now | floor), sessions: . }' <<<"$entries" >"$out"
 
+if [ "$only_given" = true ]; then
+  jq -r --arg only "$only" '($only | ascii_downcase | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))) as $want
+    | [.sessions[] | (.label // "" | ascii_downcase), (.name // "" | ascii_downcase)] as $have
+    | $want[] | . as $w | select(($have | index($w)) == null)' "$out" \
+    | while IFS= read -r n; do echo "--only: no session is named $n" >&2; done
+fi
 if [ -n "$fresh" ]; then
   n=$(jq '[.sessions[] | select(.fresh)] | length' "$out")
   [ "$n" = 1 ] || { echo "A fresh start needs exactly one Commander session in a Herdr terminal; found $n." >&2; exit 4; }

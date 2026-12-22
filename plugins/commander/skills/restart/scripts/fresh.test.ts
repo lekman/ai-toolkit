@@ -260,3 +260,37 @@ test("a plan with --model restarts with that model in place of the old one", () 
     "sonnet",
   ]);
 });
+
+test("a plan refuses an empty --only, and --only with a fresh start", () => {
+  twoSessions();
+  const out = join(root, "restart-plan.json");
+  expect(
+    run("bash", join(HERE, "plan.sh"), "--only", " , ", "--out", out).code,
+  ).toBe(2);
+  writeFileSync(join(root, "boot.md"), "Start.\n");
+  const both = run(
+    "bash",
+    join(HERE, "plan.sh"),
+    "--only",
+    "Builder",
+    "--fresh-prompt",
+    join(root, "boot.md"),
+    "--out",
+    out,
+  );
+  expect(both.code).toBe(2);
+});
+
+test("a plan warns about a name in --only that no session has", () => {
+  twoSessions();
+  const out = join(root, "restart-plan.json");
+  const r = run(
+    "bash",
+    join(HERE, "plan.sh"),
+    "--only",
+    "Buidler",
+    "--out",
+    out,
+  );
+  expect(r.all).toContain("--only: no session is named buidler");
+});

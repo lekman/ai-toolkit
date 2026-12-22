@@ -252,4 +252,12 @@ test("does not take a working turn or a plain prompt for one", () => {
     held("❯ \n  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ to manage\n"),
   ).toBe(false);
   expect(held("❯ \n  ⏵⏵ auto mode on\n")).toBe(false);
+  const spinner = `✻ Building… (12s · esc to interrupt)
+
+────────
+❯
+────────
+  ⏵⏵ auto mode on · 1 shell · ↓ to manage
+`;
+  expect(held(spinner)).toBe(false);
 });

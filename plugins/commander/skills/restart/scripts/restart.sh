@@ -86,10 +86,11 @@ shell_prompt() {
 # shellcheck disable=SC2329
 background_dialog() { hc read "$1" 2>/dev/null | background_dialog_open; }
 # shellcheck disable=SC2329
-held_by_background() { hc read "$1" 2>/dev/null | background_only; }
+# The session file must say idle too: the screen alone can hide a turn that is still running.
+held_by_background() { [ "$(file_status "$2")" = idle ] && hc read "$1" 2>/dev/null | background_only; }
 # shellcheck disable=SC2329
 # The session that started the run is left out: its own run counts as background work.
-ready_or_held() { ready "$@" || { [ "${3:-false}" != true ] && held_by_background "$1"; }; }
+ready_or_held() { ready "$@" || { [ "${3:-false}" != true ] && held_by_background "$1" "$2"; }; }
 # At the shell, or the background-work dialog is open: either ends the wait after /exit.
 # shellcheck disable=SC2329
 exited_or_asked() { at_shell "$1" "$2" || background_dialog "$1"; }
@@ -168,7 +169,7 @@ while IFS= read -r s; do
       log "[$label] not working, ready to restart"
     elif [ "$idle_only" = true ] && [ "$self" != true ]; then
       log "[$label] working now: a real run would skip it"
-    elif [ "$self" != true ] && held_by_background "$term"; then
+    elif [ "$self" != true ] && held_by_background "$term" "$pid"; then
       if [ "$session_background" = stop ]; then log "[$label] turn ended, background work still runs: a real run would stop that work and restart it"
       else log "[$label] turn ended, background work (such as a server) still runs: a real run would skip it at once; --background-work stop ends that work"; fi
     else

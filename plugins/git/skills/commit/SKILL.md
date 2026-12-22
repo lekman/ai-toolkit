@@ -1062,6 +1062,9 @@ After commits and TODO sync, proactively run pre-push hooks so issues are caught
 - Phase 5 already ran every check the hook runs, they passed, and no file
   changed since. The hook runs them again when the user pushes.
 
+When the phase is skipped, set `PRE_PUSH_STATUS` to `skipped` and
+`PRE_PUSH_SOURCE` to the reason, so the report in Phases 9 and 10 shows it.
+
 ### 8.1 Detect Pre-Push Hooks
 
 Check for pre-push hooks in order of precedence:

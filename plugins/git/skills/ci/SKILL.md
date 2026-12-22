@@ -110,9 +110,10 @@ finding comes back reworded.
 1. **Triage** every open thread. Read the code it points at, not just the
    comment. Decide: fix, decline, or defer.
 2. **Fix and commit locally. Do not push.** One commit per round, or one per
-   finding when they are unrelated. Do not run the pre-push checks by hand,
-   because the hook runs them when you push. Step 4 says what to do when it
-   rejects the push.
+   finding when they are unrelated. Read the repository's pre-push hook. Run
+   by hand only the checks it leaves out, such as the tests when it runs only
+   the quality command, and do not repeat the ones it runs at push. Step 4
+   says what to do when the hook rejects the push.
 3. **Reply on every thread, then resolve it.** Three shapes:
    - Fixed: what changed and the short commit SHA.
    - Declined: why it does not apply, with the evidence you checked.

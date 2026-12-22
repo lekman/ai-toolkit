@@ -233,3 +233,67 @@ test("a plan without the fresh option marks no session fresh", () => {
   expect(commander.launch).not.toContain("--resume");
   expect(commander.action).toBe("restart");
 });
+
+test("a plan with --only restarts the named session and leaves the rest", () => {
+  twoSessions();
+  const out = join(root, "restart-plan.json");
+  run("bash", join(HERE, "plan.sh"), "--only", "builder", "--out", out);
+  const sessions = JSON.parse(readFileSync(out, "utf8")).sessions;
+  const by = (label: string) =>
+    sessions.find((s: { label: string }) => s.label === label);
+  expect(by("Builder").action).toBe("restart");
+  expect(by("Commander").action).toBe("leave");
+  expect(by("Commander").reason).toBe("not named in --only");
+});
+
+test("a plan with --model restarts with that model in place of the old one", () => {
+  session("t1", "Builder", ["claude", "--model", "opus", "--name", "Builder"]);
+  writeFileSync(join(root, "get-t2.json"), "{}");
+  const out = join(root, "restart-plan.json");
+  run("bash", join(HERE, "plan.sh"), "--model", "sonnet", "--out", out);
+  const [builder] = JSON.parse(readFileSync(out, "utf8")).sessions;
+  expect(builder.launch).toEqual([
+    "claude",
+    "--name",
+    "Builder",
+    "--model",
+    "sonnet",
+  ]);
+});
+
+test("a plan refuses an empty --only, and --only with a fresh start", () => {
+  twoSessions();
+  const out = join(root, "restart-plan.json");
+  expect(
+    run("bash", join(HERE, "plan.sh"), "--only", " , ", "--out", out).code,
+  ).toBe(2);
+  expect(
+    run("bash", join(HERE, "plan.sh"), "--only", "\t", "--out", out).code,
+  ).toBe(2);
+  writeFileSync(join(root, "boot.md"), "Start.\n");
+  const both = run(
+    "bash",
+    join(HERE, "plan.sh"),
+    "--only",
+    "Builder",
+    "--fresh-prompt",
+    join(root, "boot.md"),
+    "--out",
+    out,
+  );
+  expect(both.code).toBe(2);
+});
+
+test("a plan warns about a name in --only that no session has", () => {
+  twoSessions();
+  const out = join(root, "restart-plan.json");
+  const r = run(
+    "bash",
+    join(HERE, "plan.sh"),
+    "--only",
+    "Buidler",
+    "--out",
+    out,
+  );
+  expect(r.all).toContain("--only: no session is named buidler");
+});

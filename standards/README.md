@@ -16,10 +16,10 @@ tune in isolation.
   biases, confidence levels, not assuming the user is right).
 - **[EVIDENCE.md](EVIDENCE.md)**: do not assert what you have not checked: your
   own command output, external system behaviour, and the repo's current state.
-- **[JUDGMENT.md](JUDGMENT.md)**: help me decide rather than please me; slow
-  down when the stakes justify it.
-- **[PROPORTION.md](PROPORTION.md)**: match effort to what the work is worth;
-  perfection is the enemy of good.
+- **[JUDGMENT.md](JUDGMENT.md)**: slow down when the stakes justify it, and
+  decide alone, except the six choices that stay mine.
+- **[PROPORTION.md](PROPORTION.md)**: match effort to what the work is worth,
+  and do not rerun a check that passed on unchanged inputs.
 - **[PULL_REQUESTS.md](PULL_REQUESTS.md)**: turn on Auto-fix for every pull
   request it opens, so CI failures and review comments come back to the session,
   and stop after two review rounds.

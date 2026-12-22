@@ -4,7 +4,8 @@
 
 Keep each session short, hand work over through the specification, let
 subagents work in separate worktrees, and deliver one change a person can
-review.
+review. [Working With Claude Opus 5.6](#working-with-claude-opus-56) says how
+to brief the current model and choose its effort.
 
 ## The Practice
 
@@ -126,6 +127,77 @@ its comments are answered.
 
 A pull request description states what changed, why, and what evidence shows
 it works. Text written by one agent for another does not belong in it.
+
+## Working With Claude Opus 5.6
+
+Checked on 22 December 2026 against Claude Opus 5.6, released on 21
+December, which needs Claude Code 2.1.354 or later. Model advice changes
+with each release, so read the sources again before you rely on it.
+
+Anthropic's own advice is short. Keep the prompts that worked on Opus 5.5,
+and change one only where you see a behaviour the
+[Opus 5.6 prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6)
+describes. Claude Code builds its own prompts, so the guide's sample
+prompts are not added to it. The
+[announcement](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6)
+says the model is "more conscientious than Opus 5.5, reading sources deeply
+and doing more to check its work", and that it writes more concisely.
+
+- **Brief for the result.** Give the outcome, the context and what proves
+  it, and let the model plan the steps. Anthropic's
+  [prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices)
+  say "Prefer general instructions over prescriptive steps". Keep a step
+  list where the order is the point, such as an install or a release. Ask
+  for the proof itself: the numbers before and after, or the command and
+  what it printed. [Goals and Specifications](goals-and-specs.md) covers
+  what proof to ask for.
+- **Check once.** The model now checks more of its own work, so an
+  instruction to verify the same result again costs time and finds
+  nothing. A check that passed is not run again while what it read is
+  unchanged: the code, its configuration, its data and its dependencies. A
+  change to any of them means the check runs again, and a release,
+  production or clinical check always runs. Anthropic's guide keeps
+  the other side too: "Still run every test and check you normally would."
+- **Start at medium effort.** Medium is the default on Opus 5.6, and the
+  guide says to start there and test lower. The guide says a level does
+  not give the same amount of thinking as it did on Opus 5.5, so a setting
+  copied from 5.5 is not a like-for-like move. Raise it when a test shows
+  that medium misses what the work needs.
+- **Choose the model by the job.** Anthropic's
+  [model overview](https://platform.claude.com/docs/en/models/overview)
+  starts most work on Opus 5.6. Fable 5.2 is for the hardest and longest
+  work, or where Opus 5.6 at a higher effort still falls short. Sonnet 5.6
+  suits lighter, well-scoped tasks, and Haiku 5.5 high-volume work such as
+  classification. In Claude Code, name the alias (`opus`, `sonnet`,
+  `haiku`, `fable`) and not the version, so a release moves with it. An
+  alias can map to another version on another provider or gateway, so read
+  the model name `/model` shows before relying on it. A
+  subagent that inherits the model follows `/model`, so a cheaper model for
+  a subagent is set in its own definition. See
+  [model configuration](https://code.claude.com/docs/en/model-config).
+- **Show what is visual.** Anthropic reports better vision on Opus 5.6,
+  including dense charts and documents. Give a screenshot, a sketch or a
+  PDF when the question is about a layout or a picture, and a line of text
+  when the text says it all. [Context](../context/README.md) covers what an
+  image costs.
+- **Let a fresh reviewer criticise important work, twice at most.** A
+  subagent that starts without the author's reasoning reads the work as a
+  reviewer would. Ask it where the work is weak and what it could not
+  check. [Agent Code Review](code-review/README.md) sets the limit of two
+  rounds, and the same limit holds here.
+- **Use computer use only where there is no API, CLI or connector.** Watch
+  the first runs, then write the flow down as a skill so the next run
+  needs no discovery.
+
+These points come from a third party's summary of Anthropic's guide and are
+not in Anthropic's pages, so treat them as one practitioner's opinion:
+
+- That Opus 5.5 is better than 5.6 for vague goals, taste and copy.
+- That a large project runs best with Fable 5.2 orchestrating Opus 5.6
+  subagents. Anthropic names no orchestrator model.
+- The fresh reviewer, the two-round limit and computer use as a last
+  resort. This repository already used them for its own reasons, given in
+  the pages they link to.
 
 ## Why
 

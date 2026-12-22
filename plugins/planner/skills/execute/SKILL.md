@@ -104,8 +104,8 @@ Only when every Test Plan row is `green`:
    ticket so the project management system links it. For a client in the
    task database, add the PR to its item's `pullRequests` with `task_update`
    (`owner/repo#number`), so dashboards show this item's own PRs.
-3. **Run the gates**: drive CI green and triage automated review comments to
-   steady state.
+3. **Run the gates**: drive CI green and triage automated review comments,
+   for at most two review rounds; what is open after that goes to the operator.
 4. **Alert the operator** (the one operator touchpoint in this skill): the PR
    is ready for human review. State the PR number, the green Definition of
    Done, and anything left for the human (for example intended-use UI testing

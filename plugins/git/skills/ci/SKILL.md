@@ -143,10 +143,12 @@ ${CLAUDE_PLUGIN_ROOT}/skills/ci/threads.sh reply <comment-id> <thread-id> "Fixed
 ${CLAUDE_PLUGIN_ROOT}/skills/ci/threads.sh reply <comment-id> <thread-id> "Not changing: nothing outside the module reads it, checked with grep before deciding."
 ```
 
-Then wait for the new round and run the green test from the top. Expect
-several rounds: a new commit means a new review. When a round repeats a
-finding you declined, the reply was not clear enough; answer once more with
-the evidence, then stop.
+Then wait for the new round and run the green test from the top. A new
+commit means a new review, so stop fixing review comments after two review
+rounds; fixes for CI and merge conflicts do not count as rounds. After round
+two, reply to what is still open and leave it to the operator. When a round
+repeats a finding you declined, the reply was not clear enough; answer once
+more with the evidence, then stop.
 
 ### Verify a Finding Before Accepting It
 
@@ -183,7 +185,8 @@ needs work is a false record.
   a runner that is not picking up jobs. Say which; do not retry blindly.
 - A thread asks for a decision that is the operator's: scope, a product
   behaviour, a governance rule.
-- The green test is not reached in six rounds. Report what is still open.
+- Review comments are still open after two review rounds, or the green test
+  is not reached in six rounds of any kind. Report what is still open.
 - CI failed on the head commit: surface the failing job first; do not triage
   reviews on a red build.
 - A push is rejected: the remote moved, most often because a post-merge job

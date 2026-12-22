@@ -172,7 +172,8 @@ moment. Claim first, work second.
 
 Re-read the item's line immediately after writing and confirm the claim is
 there. If it is not, another session wrote over it: **start again from Step 3**,
-because that session has probably taken this task.
+because that session has probably taken this task. Do this at most twice,
+then report that the dashboard keeps changing under you.
 
 Leave the claim in place while the work runs. `/obsidian:tick` and
 `/wrap:day` clear it when the item is finished; an abandoned claim is a visible

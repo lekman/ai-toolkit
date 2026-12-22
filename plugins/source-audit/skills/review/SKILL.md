@@ -252,7 +252,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/validate.mjs" "<run folder>" --commit "<full
 ```
 
 Each failure says what to change. Fix the records and run it again until it
-passes. Never edit a verdict or a severity to make it pass.
+passes. After three fixes that leave the same failure, stop and report what it
+still says. Never edit a verdict or a severity to make it pass.
 
 ## Step 6: Answer Leads You Can Read
 

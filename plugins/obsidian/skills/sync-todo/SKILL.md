@@ -84,7 +84,7 @@ as `/obsidian:add` Steps 4 and 5.
 
 ## Step 7: Apply Edits
 
-Use the `Edit` tool for ticks (one edit per `- [ ]` → `- [x]` line). Use a single multi-line `Edit` for inserts under today's heading.
+Tick each matched item (`- [ ]` → `- [x]`) and insert the new items under today's heading.
 
 ## Step 8: Update Cache
 

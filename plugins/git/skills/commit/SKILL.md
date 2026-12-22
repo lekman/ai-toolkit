@@ -134,6 +134,13 @@ Run lint, typecheck and tests with the repository's own commands. Use the
 package scripts or Makefile. Without a typecheck task, run `tsc --noEmit` in a
 TypeScript project. Skip the tests in `--dry-run`.
 
+The checks must cover what the commits will record. When a file to be
+committed is partly staged, the working tree differs from it. Then export the
+index with `git checkout-index -a --prefix=<temporary folder>/` and run the
+checks there. When they cannot run there, for example because dependencies are
+missing, run them in the working tree and record that they did not cover the
+staged content. Stage 8 is then never skipped on their strength.
+
 Record each check as passed, failed or skipped, with the command run. Stage 8
 needs that list. When a check fails, stop before any commit. Name the failing
 check and its fix (`task lint:fix` for lint, the compiler output for types, the
@@ -154,11 +161,12 @@ Commit 1 of <M>: <first line>
 Otherwise commit one group at a time, with only that group's files staged, and
 apply the staging, deletion and `HEAD` rules from Hard Rules to each. Before the
 first commit, save the staged part of each partly staged file with
-`git diff --cached -- <file>`. For each group, stage its whole files by name and
+`git diff --cached --binary --no-textconv -- <file>`, and keep it until it is
+restored. For each group, stage its whole files by name and
 restore the saved part of its partly staged files with `git apply --cached`, so
-their unstaged changes stay out of the commit. Stop at
-the first refusal. Report how many commits were created, which group failed and
-why. Offer to fix the cause and run `/git:commit` again, or to undo the
+their unstaged changes stay out of the commit. A refused commit follows
+Failure Handling. When the run stops, report how many commits were created,
+which group failed and why. Offer to fix the cause and run `/git:commit` again, or to undo the
 commits created with `git reset HEAD~<N>`.
 
 ### 7. Sync TODO and Plans
@@ -192,7 +200,8 @@ stage when:
 - `--dry-run` is active;
 - no commit was created;
 - there is no pre-push hook;
-- stage 5 already ran every check the hook runs, they passed, and no file
+- stage 5 already ran every check the hook runs on the committed content,
+  they passed, and no file
   changed since. The hook runs them again when the user pushes.
 
 Look for the hook in this order: `.husky/pre-push`, then `pre-push` in the
@@ -285,6 +294,6 @@ small changes outside the main task.
 - Stage them by name and write one conventional message from what the
   conversation changed. Grouping, QA, TODO sync, the pre-push run and the report
   are skipped.
-- Every hard rule applies. When the commit is refused, name the likely cause (a
-  hook found lint or type errors, or rejected the message format) and say to
-  fix it and run `/git:commit --quick` again.
+- Every hard rule applies, and a refused commit follows Failure Handling. When
+  it still stops, name the likely cause (a hook found lint or type errors, or
+  rejected the message format).

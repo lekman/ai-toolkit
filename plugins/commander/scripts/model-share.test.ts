@@ -67,6 +67,12 @@ describe("cost", () => {
     expect(
       costOf("claude-opus-4-1-20250805", { output_tokens: 1_000_000 }),
     ).toBeCloseTo(75);
+    expect(costOf("claude-opus-4", { output_tokens: 1_000_000 })).toBeCloseTo(
+      75,
+    );
+    expect(costOf("claude-opus-4-5", { output_tokens: 1_000_000 })).toBeCloseTo(
+      25,
+    );
     expect(
       costOf("claude-3-5-haiku-20241022", { output_tokens: 1_000_000 }),
     ).toBeCloseTo(4);

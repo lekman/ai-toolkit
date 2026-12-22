@@ -46,7 +46,7 @@ export const PRICES: [RegExp, Price][] = [
   [/fable/, price(10, 12.5, 20, 0.25, 50)],
   [/opus-5-[5-9]/, price(4, 5, 8, 0.2, 20)],
   // Opus 4 and 4.1, which the page lists as retired.
-  [/opus-4-(1|2025|0)|opus-4$/, price(15, 18.75, 30, 1.5, 75)],
+  [/opus-4(-(1|2025|0)|$)/, price(15, 18.75, 30, 1.5, 75)],
   [/opus/, price(5, 6.25, 10, 0.5, 25)],
   [/sonnet-5-[5-9]/, price(2, 2.5, 4, 0.1, 10)],
   [/sonnet-5/, price(2, 2.5, 4, 0.2, 10)],

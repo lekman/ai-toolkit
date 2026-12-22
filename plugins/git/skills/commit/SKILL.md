@@ -1059,6 +1059,8 @@ After commits and TODO sync, proactively run pre-push hooks so issues are caught
 - `--dry-run` mode is active
 - No commits were created
 - No pre-push hooks exist
+- Phase 5 already ran every check the hook runs, they passed, and no file
+  changed since. The hook runs them again when the user pushes.
 
 ### 8.1 Detect Pre-Push Hooks
 

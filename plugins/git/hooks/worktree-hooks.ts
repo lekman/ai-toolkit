@@ -9,13 +9,26 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
-import { gitCall, hooksProblem, parse } from "./hook-skip-guard.ts";
+import { gitCall, hooksProblem, parse, targetOf } from "./hook-skip-guard.ts";
 
 /** Options of `git worktree add` that take the next word as their value. */
 const VALUED = new Set(["-b", "-B", "--reason"]);
 
-/** The folders that a command line adds as worktrees, resolved from `cwd`. */
-export function worktreesAdded(command: string, cwd: string): string[] {
+/** Shells that run their `-c` text. */
+const SHELLS = new Set(["bash", "dash", "ksh", "sh", "zsh"]);
+
+/**
+ * The folders that a command line adds as worktrees, resolved from `cwd`.
+ * It follows `cd` (a group's `cd` ends with the group), `git -C`, the text a
+ * shell runs with `-c`, and command substitutions. Quoted text, such as an
+ * `echo` argument, is not a command.
+ */
+export function worktreesAdded(
+  command: string,
+  cwd: string,
+  depth = 0,
+): string[] {
+  if (depth > 5) return [];
   const out: string[] = [];
   let dir = cwd;
   const at = (base: string, to: string) =>
@@ -24,17 +37,36 @@ export function worktreesAdded(command: string, cwd: string): string[] {
       : isAbsolute(to)
         ? to
         : resolve(base, to);
-  for (const words of parse(command).commands) {
-    const name = (words[0] ?? "").split("/").at(-1);
-    if (name === "cd" && words[1]) {
-      dir = at(dir, words[1]);
+  const { commands, depths, nested, owners } = parse(command);
+  const outside: string[] = [];
+  const inner = (index: number) => {
+    for (const [n, text] of nested.entries())
+      if (owners[n] === index)
+        out.push(...worktreesAdded(text, dir, depth + 1));
+  };
+  for (const [index, words] of commands.entries()) {
+    const level = depths[index] ?? 0;
+    while (outside.length > level) dir = outside.pop()!;
+    while (outside.length < level) outside.push(dir);
+    inner(index);
+    const name = (words[0] ?? "").split("/").at(-1)!;
+    if (name === "cd") {
+      const to = targetOf(words.slice(1));
+      dir = to ? at(dir, to) : homedir();
+      continue;
+    }
+    if (SHELLS.has(name)) {
+      const flag = words.findIndex(
+        (w, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(w),
+      );
+      if (flag > 0)
+        out.push(...worktreesAdded(words[flag + 1] ?? "", dir, depth + 1));
       continue;
     }
     if (name !== "git") continue;
     const call = gitCall(words.slice(1));
     const base = call.dirs.reduce(at, dir);
-    const subAt = words.indexOf(call.sub, 1);
-    const rest = words.slice(subAt + 1);
+    const rest = words.slice(call.at + 2);
     if (call.sub !== "worktree" || rest[0] !== "add") continue;
     for (let i = 1; i < rest.length; i++) {
       const word = rest[i]!;
@@ -47,6 +79,7 @@ export function worktreesAdded(command: string, cwd: string): string[] {
       break;
     }
   }
+  inner(commands.length);
   return out;
 }
 

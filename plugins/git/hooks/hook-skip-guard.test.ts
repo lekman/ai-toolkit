@@ -54,6 +54,13 @@ describe("commands that skip or turn off the hooks", () => {
     `echo 'git push ${flag}' | sh`,
     `bash <<< "git push ${flag}"`,
     `F=${flag}; git push $F`,
+    `cat <<EOF\n$(git push ${flag})\nEOF`,
+    "git config core.hooksPath list",
+    "git config core.hooksPath get",
+    "git config set core.hooksPath /tmp/none",
+    `timeout 30 git push ${flag}`,
+    `timeout -s KILL 30 git push ${flag}`,
+    `printf '%s %s %s\\n' git push ${flag} | sh`,
   ])("refuses %p", (command) => {
     expect(reasonIn(command)).toBeTruthy();
   });
@@ -86,6 +93,10 @@ describe("commands that only name the words", () => {
     `git commit -m "$(cat <<'EOF'\nIt doesn't skip ${flag}\nEOF\n)" && git push`,
     `cat <<EOF | grep x\ngit push ${flag}\nEOF`,
     "git commit -S -m x",
+    `cat <<'EOF'\n$(git push ${flag})\nEOF`,
+    "timeout 30 git status",
+    "git config get core.hooksPath",
+    "git config --get core.hooksPath list",
   ])("allows %p", (command) => {
     expect(reasonIn(command)).toBeNull();
   });
@@ -129,7 +140,9 @@ function repository() {
   };
   mkdirSync(join(main, ".husky", "_"), { recursive: true });
   writeFileSync(join(main, ".husky", "pre-commit"), "exit 0\n");
-  writeFileSync(join(main, ".husky", "_", "pre-commit"), "exit 0\n");
+  writeFileSync(join(main, ".husky", "_", "pre-commit"), "exit 0\n", {
+    mode: 0o755,
+  });
   writeFileSync(join(main, ".gitignore"), ".husky/_\n");
   run(main, "init", "-q", "-b", "main");
   run(main, "config", "user.email", "test@example.com");
@@ -157,6 +170,60 @@ describe("a worktree with no hooks installed", () => {
     expect(reasonIn("git push", { dir: main })).toBeNull();
   });
 
+  it("reads a group's cd and a substitution where they run", () => {
+    const hooks = (dir: string) => (dir === "/bare" ? "no hooks" : null);
+    // A cd inside ( … ) ends with the group, so the push runs in /bare.
+    expect(reasonIn("(cd /ok); git push", { dir: "/bare", hooks })).toBe(
+      "no hooks",
+    );
+    expect(reasonIn("(cd /bare); git push", { dir: "/ok", hooks })).toBeNull();
+    expect(reasonIn("cd /bare; git push", { dir: "/ok", hooks })).toBe(
+      "no hooks",
+    );
+    // A substitution runs after the cd before its command.
+    expect(
+      reasonIn('cd /bare && echo "$(git commit -m x)"', { dir: "/ok", hooks }),
+    ).toBe("no hooks");
+    expect(reasonIn("cd -- /bare && git push", { dir: "/ok", hooks })).toBe(
+      "no hooks",
+    );
+  });
+
+  it("counts only executable hooks in the hooks folder", () => {
+    const { main } = repository();
+    const only = join(main, "only-notes");
+    mkdirSync(only);
+    writeFileSync(join(only, "README.md"), "notes\n");
+    Bun.spawnSync(["git", "config", "core.hooksPath", "only-notes"], {
+      cwd: main,
+    });
+    expect(hooksProblem(main)).toContain("no hooks");
+  });
+
+  it("finds a Lefthook or pre-commit setup whose hooks are not installed", () => {
+    const { main, root } = repository();
+    // The machine's own global git config may set a hooks folder; read none.
+    const global = process.env.GIT_CONFIG_GLOBAL;
+    process.env.GIT_CONFIG_GLOBAL = join(root, "no-global-config");
+    writeFileSync(process.env.GIT_CONFIG_GLOBAL, "");
+    Bun.spawnSync(["git", "config", "--unset", "core.hooksPath"], {
+      cwd: main,
+      env: process.env,
+    });
+    Bun.spawnSync(["rm", "-rf", join(main, ".husky")]);
+    expect(hooksProblem(main)).toBeNull();
+    writeFileSync(join(main, "lefthook.yml"), "pre-commit: {}\n");
+    expect(hooksProblem(main)).toContain("Lefthook");
+    const hooks = join(main, ".git", "hooks");
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(join(hooks, "pre-commit"), "#!/bin/sh\nlefthook run\n", {
+      mode: 0o755,
+    });
+    expect(hooksProblem(main)).toBeNull();
+    if (global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = global;
+  });
+
   it("finds the folder that git worktree add makes", () => {
     expect(
       worktreesAdded(
@@ -168,6 +235,21 @@ describe("a worktree with no hooks installed", () => {
       worktreesAdded("cd /r && git -C main worktree add tree", "/x"),
     ).toEqual(["/r/main/tree"]);
     expect(worktreesAdded('echo "git worktree add x"', "/r")).toEqual([]);
+    expect(
+      worktreesAdded("bash -c 'git worktree add ../new'", "/r/main"),
+    ).toEqual(["/r/new"]);
+    expect(
+      worktreesAdded("echo $(git worktree add ../new)", "/r/main"),
+    ).toEqual(["/r/new"]);
+    expect(
+      worktreesAdded("cd -- /r/main && git worktree add ../new", "/x"),
+    ).toEqual(["/r/new"]);
+    expect(
+      worktreesAdded("(cd /r/other); git worktree add child", "/r/main"),
+    ).toEqual(["/r/main/child"]);
+    expect(worktreesAdded("git -C worktree worktree add ../new", "/r")).toEqual(
+      ["/r/new"],
+    );
   });
 
   it("says so after git worktree add when it cannot install them, and fetches nothing", () => {
@@ -187,7 +269,7 @@ describe("a worktree with no hooks installed", () => {
     // A stand-in for Husky: it writes the hooks folder, as `husky` does.
     writeFileSync(
       join(bin, "husky"),
-      '#!/bin/sh\nmkdir -p .husky/_ && echo "exit 0" > .husky/_/pre-commit\n',
+      '#!/bin/sh\nmkdir -p .husky/_ && echo "exit 0" > .husky/_/pre-commit && chmod +x .husky/_/pre-commit\n',
       { mode: 0o755 },
     );
     expect(installIn([sub])).toEqual([

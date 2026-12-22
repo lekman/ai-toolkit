@@ -298,10 +298,17 @@ Husky keeps its hooks in `.husky/_`, which git ignores, and sets
 `core.hooksPath` to it in the repository's shared config. A new worktree has
 that setting but not the folder, so every commit and push there runs no hooks
 and says nothing. Before a commit, push, merge or `am`, the guard reads
-`core.hooksPath` in the worktree the command runs in. When it names a folder
-that is missing or empty, or when the worktree keeps Husky hooks in `.husky`
-and none are installed, it refuses and gives the command that installs them,
-such as `cd <worktree> && bun install`, whose prepare script installs Husky.
+`core.hooksPath` in the worktree the command runs in. It refuses, and gives
+the command that installs the hooks, in three cases:
+
+- the setting names a folder with no executable hook in it;
+- the worktree keeps Husky hooks in `.husky` and none are installed;
+- the repository has a `lefthook.yml` or `.pre-commit-config.yaml`, and no
+  hook in git's hooks folder was written by that manager.
+
+An install command is, for example, `cd <worktree> && bun install`, whose
+prepare script installs Husky. A `cd` inside `( … )` ends with the group, and
+a command substitution is read in the folder where it runs.
 
 [hooks/worktree-hooks.ts](hooks/worktree-hooks.ts) installs them before it
 comes to that, from the worktree's top folder, with the repository's hook

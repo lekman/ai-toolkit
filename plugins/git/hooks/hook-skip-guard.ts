@@ -6,7 +6,7 @@
 // push, merge or am it also checks that the worktree has its hooks installed:
 // a new worktree whose core.hooksPath points to a folder it lacks runs no
 // hooks and says nothing.
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
@@ -24,6 +24,10 @@ export interface Parsed {
   inputs: Map<number, string>;
   /** The indexes of the commands that read the output of the command before them through a pipe. */
   piped: Set<number>;
+  /** For each entry of `nested`, the index of the command it runs in, so it is read where that command runs. */
+  owners: number[];
+  /** For each command, how many `( … )` groups hold it. A group's `cd` ends with the group. */
+  depths: number[];
 }
 
 /** The index after the `"` that closes a double-quoted string, with its text and the substitutions in it. */
@@ -69,8 +73,12 @@ function readDouble(
  * command. The body, and a here-string, are kept as what the command reads.
  */
 export function parse(src: string): Parsed {
-  const { commands, inputs, nested, piped } = scan(src, 0, false);
-  return { commands, inputs, nested, piped };
+  const { commands, depths, inputs, nested, owners, piped } = scan(
+    src,
+    0,
+    false,
+  );
+  return { commands, depths, inputs, nested, owners, piped };
 }
 
 /**
@@ -87,22 +95,37 @@ function scan(
   const nested: string[] = [];
   const inputs = new Map<number, string>();
   const piped = new Set<number>();
+  const owners: number[] = [];
+  const depths: number[] = [];
+  /** Give each substitution found so far the command being read as its owner. */
+  const own = () => {
+    while (owners.length < nested.length) owners.push(commands.length);
+  };
   let words: string[] = [];
   let word = "";
   let inWord = false;
+  let quoted = false;
   let skipTarget = false;
   let hereString = false;
   let pipeNext = false;
   let depth = 0;
   let heredocNext: boolean | null = null;
-  const heredocs: { delimiter: string; tabs: boolean; owner: number }[] = [];
+  const heredocs: {
+    delimiter: string;
+    tabs: boolean;
+    owner: number;
+    expands: boolean;
+  }[] = [];
   const endWord = () => {
+    own();
     if (!inWord) return;
     if (heredocNext !== null) {
+      // A quoted delimiter keeps the body literal; an unquoted one runs its substitutions.
       heredocs.push({
         delimiter: word,
         tabs: heredocNext,
         owner: commands.length,
+        expands: !quoted,
       });
       heredocNext = null;
     } else if (hereString) {
@@ -112,12 +135,14 @@ function scan(
     else words.push(word);
     word = "";
     inWord = false;
+    quoted = false;
   };
   const endCommand = () => {
     endWord();
     if (words.length) {
       if (pipeNext) piped.add(commands.length);
       commands.push(words);
+      depths.push(depth);
     }
     pipeNext = false;
     words = [];
@@ -129,6 +154,7 @@ function scan(
       if (src[i + 1] !== "\n") {
         word += src[i + 1] ?? "";
         inWord = true;
+        quoted = true;
       }
       i += 2;
       continue;
@@ -139,6 +165,7 @@ function scan(
       const end = close < 0 ? src.length : close;
       word += src.slice(open + 1, end);
       inWord = true;
+      quoted = true;
       i = end + 1;
       continue;
     }
@@ -146,6 +173,7 @@ function scan(
       const read = readDouble(src, i + 1, nested);
       word += read.text;
       inWord = true;
+      quoted = true;
       i = read.end;
       continue;
     }
@@ -184,7 +212,13 @@ function scan(
             break;
           body.push(line);
         }
-        inputs.set(doc.owner, body.join("\n"));
+        const text = body.join("\n");
+        inputs.set(doc.owner, text);
+        if (doc.expands)
+          for (const inner of substitutions(text)) {
+            nested.push(inner);
+            owners.push(doc.owner);
+          }
       }
       continue;
     }
@@ -230,7 +264,16 @@ function scan(
     }
     if (c === ")" && inner && depth === 0) {
       endCommand();
-      return { commands, nested, inputs, piped, end: i + 1 };
+      own();
+      return {
+        commands,
+        depths,
+        inputs,
+        nested,
+        owners,
+        piped,
+        end: i + 1,
+      };
     }
     if (c === "|" && src[i + 1] !== "|") {
       endCommand();
@@ -239,9 +282,10 @@ function scan(
       continue;
     }
     if (";&|()".includes(c)) {
-      if (c === "(") depth++;
-      if (c === ")") depth--;
+      // The command before a parenthesis ends outside the group it opens or closes.
       endCommand();
+      if (c === "(") depth++;
+      if (c === ")") depth = Math.max(0, depth - 1);
       i += c === "|" || (c === "&" && src[i + 1] === "&") ? 2 : 1;
       continue;
     }
@@ -250,7 +294,66 @@ function scan(
     i++;
   }
   endCommand();
-  return { commands, nested, inputs, piped, end: src.length };
+  own();
+  return {
+    commands,
+    depths,
+    inputs,
+    nested,
+    owners,
+    piped,
+    end: src.length,
+  };
+}
+
+/** The text of each `$(...)` and `` `...` `` in an expanding here-document body. */
+function substitutions(body: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < body.length) {
+    if (body[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (body[i] === "$" && body[i + 1] === "(") {
+      const end = scan(body, i + 2, true).end;
+      out.push(body.slice(i + 2, end - 1));
+      i = end;
+      continue;
+    }
+    if (body[i] === "`") {
+      const close = body.indexOf("`", i + 1);
+      const end = close < 0 ? body.length : close;
+      out.push(body.slice(i + 1, end));
+      i = end + 1;
+      continue;
+    }
+    i++;
+  }
+  return out;
+}
+
+/**
+ * What `printf` writes for a format and its arguments, for the conversions
+ * `%s`, `%b`, `%d` and `%%` and the escapes `\n`, `\t` and `\\`. The
+ * format is used again while arguments are left, as printf does.
+ */
+export function printfText(args: readonly string[]): string {
+  const [format = "", ...rest] = args;
+  const escapes = (text: string) =>
+    text.replace(/\\([nt\\])/g, (_, e: string) =>
+      e === "n" ? "\n" : e === "t" ? "\t" : "\\",
+    );
+  let out = "";
+  let at = 0;
+  do {
+    const before = at;
+    out += escapes(format).replace(/%([%sbd])/g, (_, conversion: string) =>
+      conversion === "%" ? "%" : (rest[at++] ?? ""),
+    );
+    if (at === before) break;
+  } while (at < rest.length);
+  return out;
 }
 
 /** Words that start a compound command and are not the command itself. */
@@ -396,33 +499,63 @@ function shortNoVerify(sub: string, options: readonly string[]): boolean {
   return false;
 }
 
-/** Why `git config <args>` changes core.hooksPath, or null when it only reads it. */
+/** Options of git config that read, unset, or take the next word as their value. */
+const CONFIG_READS = new Set([
+  "--get",
+  "--get-all",
+  "--get-regexp",
+  "--get-urlmatch",
+  "--list",
+  "-l",
+]);
+const CONFIG_UNSETS = new Set(["--unset", "--unset-all"]);
+const CONFIG_VALUED = new Set([
+  "--blob",
+  "--default",
+  "--file",
+  "-f",
+  "--type",
+  "--comment",
+  "--value",
+]);
+const CONFIG_SUBCOMMANDS = new Set(["get", "list", "set", "unset"]);
+
+/**
+ * Why `git config <args>` changes core.hooksPath, or null when it only reads
+ * it. The operation is read from where git reads it: an option such as
+ * `--get`, or the first word in the newer form `git config get <key>`. In
+ * the older form `git config <key> <value>`, a word after the key is the
+ * value, even when it reads "get" or "list".
+ */
 function configReason(args: readonly string[]): null | string {
-  const at = args.findIndex((a) => /^core\.hookspath$/i.test(a));
-  if (at < 0) return null;
-  const read = args.some((a) =>
-    [
-      "--get",
-      "--get-all",
-      "--get-regexp",
-      "--list",
-      "-l",
-      "get",
-      "list",
-    ].includes(a),
-  );
-  const unset = args.some((a) =>
-    ["--unset", "--unset-all", "unset"].includes(a),
-  );
-  const value = args.slice(at + 1).some((a) => !a.startsWith("-"));
-  if (unset || (!read && value))
-    return "changing `core.hooksPath` moves the hooks away";
-  return null;
+  const words: string[] = [];
+  let reads = false;
+  let unsets = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (CONFIG_READS.has(arg)) reads = true;
+    else if (CONFIG_UNSETS.has(arg)) unsets = true;
+    else if (CONFIG_VALUED.has(arg)) i++;
+    else if (!arg.startsWith("-")) words.push(arg);
+  }
+  const operation = CONFIG_SUBCOMMANDS.has(words[0] ?? "")
+    ? words.shift()!
+    : "";
+  const key = words.findIndex((w) => /^core\.hookspath$/i.test(w));
+  if (key < 0) return null;
+  const changes =
+    unsets ||
+    operation === "unset" ||
+    operation === "set" ||
+    (!operation && !reads && words.length > key + 1);
+  return changes ? "changing `core.hooksPath` moves the hooks away" : null;
 }
 
 /** What a git command line asks for: its subcommand, the folders of -C, and why it skips hooks. */
 export interface GitCall {
   sub: string;
+  /** Where the subcommand is in the words given, or -1. */
+  at: number;
   /** The folders of each -C, in order. */
   dirs: string[];
   reason: null | string;
@@ -436,12 +569,13 @@ export function gitReason(args: readonly string[]): null | string {
 /** Read a git command's global options and subcommand. */
 export function gitCall(args: readonly string[]): GitCall {
   const dirs: string[] = [];
+  let i = 0;
   const call = (sub: string, reason: null | string): GitCall => ({
     sub,
+    at: sub ? i : -1,
     dirs,
     reason,
   });
-  let i = 0;
   while (i < args.length && args[i]!.startsWith("-")) {
     const option = args[i]!;
     const value =
@@ -480,6 +614,7 @@ const HOOKED = new Set(["am", "commit", "merge", "push"]);
 function git(dir: string, ...args: string[]): null | string {
   try {
     const run = Bun.spawnSync(["git", "-C", dir, ...args], {
+      env: process.env,
       stderr: "ignore",
     });
     return run.exitCode === 0 ? run.stdout.toString().trim() : null;
@@ -496,6 +631,31 @@ const holdsFiles = (path: string) => {
     return false;
   }
 };
+
+/** The hooks git would run from a folder: executable files, not the `.sample` templates. */
+function hooksIn(path: string): string[] {
+  try {
+    return readdirSync(path)
+      .filter((name) => !name.endsWith(".sample"))
+      .map((name) => join(path, name))
+      .filter((file) => {
+        const info = statSync(file);
+        return info.isFile() && (info.mode & 0o111) !== 0;
+      });
+  } catch {
+    return [];
+  }
+}
+
+/** Whether one of the hooks in a folder was written by a hook manager, by its name in the file. */
+const managedBy = (path: string, manager: RegExp) =>
+  hooksIn(path).some((file) => {
+    try {
+      return manager.test(readFileSync(file, "utf8"));
+    } catch {
+      return false;
+    }
+  });
 
 /** The command that installs the hooks of a worktree, from what the repository uses. */
 export function installCommand(top: string): string {
@@ -535,11 +695,26 @@ export function hooksProblem(dir: string): null | string {
   if (!top) return null;
   const path = git(dir, "config", "--get", "core.hooksPath");
   if (path === null || path === "") {
+    const missing = `so a commit or push here runs no hooks. Install them with \`${installCommand(top)}\`, then run the command again`;
     if (
       holdsFiles(join(top, ".husky")) &&
-      !holdsFiles(join(top, ".husky", "_"))
+      !hooksIn(join(top, ".husky", "_")).length
     )
-      return `this worktree keeps Husky hooks in .husky and none are installed, so a commit or push here runs no hooks. Install them with \`${installCommand(top)}\`, then run the command again`;
+      return `this worktree keeps Husky hooks in .husky and none are installed, ${missing}`;
+    // Linked worktrees share the default hooks folder with the main checkout.
+    const shared = git(dir, "rev-parse", "--git-path", "hooks");
+    const hooks = shared ? resolve(dir, shared) : join(top, ".git", "hooks");
+    if (
+      (existsSync(join(top, "lefthook.yml")) ||
+        existsSync(join(top, ".lefthook.yml"))) &&
+      !managedBy(hooks, /lefthook/i)
+    )
+      return `this repository uses Lefthook and its hooks are not installed, ${missing}`;
+    if (
+      existsSync(join(top, ".pre-commit-config.yaml")) &&
+      !managedBy(hooks, /pre-commit/i)
+    )
+      return `this repository uses pre-commit and its hooks are not installed, ${missing}`;
     return null;
   }
   const where = path.startsWith("~")
@@ -547,8 +722,16 @@ export function hooksProblem(dir: string): null | string {
     : isAbsolute(path)
       ? path
       : join(top, path);
-  if (holdsFiles(where)) return null;
+  if (hooksIn(where).length) return null;
   return `core.hooksPath is \`${path}\` and this worktree has no hooks there, so a commit or push here runs no hooks. Install them with \`${installCommand(top)}\`, then run the command again`;
+}
+
+/** The folder a `cd` goes to: its first word after the options -L, -P, -e, -@ and `--`. */
+export function targetOf(args: readonly string[]): string | undefined {
+  let i = 0;
+  while (i < args.length && /^-[LPe@]+$/.test(args[i]!)) i++;
+  if (args[i] === "--") i++;
+  return args[i];
 }
 
 /** Where the commands run, and how to check a worktree's hooks. */
@@ -597,6 +780,8 @@ function commandReason(
           return reasonIn(words[k + 1] ?? "", context, depth + 1);
         k += takes.includes(words[k]!) ? 2 : 1;
       }
+      // timeout takes a duration before the command it runs.
+      if (name === "timeout") k++;
       continue;
     }
     break;
@@ -615,7 +800,7 @@ function commandReason(
   }
   if (name === "eval") return reasonIn(args.join(" "), context, depth + 1);
   if (name === "cd" || name === "pushd") {
-    const to = args.find((a) => !a.startsWith("-"));
+    const to = targetOf(args);
     if (!to) context.dir = homedir();
     else if (to.startsWith("~")) context.dir = join(homedir(), to.slice(1));
     else if (context.dir || isAbsolute(to))
@@ -650,22 +835,38 @@ export function reasonIn(
   depth = 0,
 ): null | string {
   if (depth > 5) return null;
-  const { commands, inputs, nested, piped } = parse(command);
-  for (const inner of nested) {
-    const reason = reasonIn(inner, { ...context }, depth + 1);
-    if (reason) return reason;
-  }
+  const { commands, depths, inputs, nested, owners, piped } = parse(command);
+  /** The folder outside each open group, restored when the group ends. */
+  const outside: string[] = [];
+  const substitutionsOf = (at: number) => {
+    for (const [index, inner] of nested.entries())
+      if (owners[index] === at) {
+        const reason = reasonIn(inner, { ...context }, depth + 1);
+        if (reason) return reason;
+      }
+    return null;
+  };
   for (const [at, words] of commands.entries()) {
+    const level = depths[at] ?? 0;
+    while (outside.length > level) context.dir = outside.pop()!;
+    while (outside.length < level) outside.push(context.dir);
+    // A substitution runs where its command runs, after the cd before it.
+    const inner = substitutionsOf(at);
+    if (inner) return inner;
     // What a pipe feeds: the text an echo or printf before it writes.
     const before = commands[at - 1] ?? [];
-    const fed =
-      piped.has(at) && /^(echo|printf)$/.test(before[0] ?? "")
-        ? before.slice(1).join("\n")
-        : undefined;
+    const fed = !piped.has(at)
+      ? undefined
+      : before[0] === "echo"
+        ? before.slice(1).join(" ")
+        : before[0] === "printf"
+          ? printfText(before.slice(1))
+          : undefined;
     const reason = commandReason(words, depth, context, inputs.get(at) ?? fed);
     if (reason) return reason;
   }
-  return null;
+  while (outside.length) context.dir = outside.pop()!;
+  return substitutionsOf(commands.length);
 }
 
 /** The text shown when a command is refused: what was wrong and what to do instead. */

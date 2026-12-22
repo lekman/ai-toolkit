@@ -87,6 +87,9 @@ After round two:
 - List what is still open for me, and stop.
 - Keep fixing CI failures and merge conflicts. They do not count as rounds.
 
+In any round, after two failed fixes for the same CI failure, find its cause
+or report it.
+
 If a reviewer reviews each push by itself, pause it on that pull request
 where it has a command for that, such as `@coderabbitai pause`. Then tell me
 which setting turns it off for the repository.

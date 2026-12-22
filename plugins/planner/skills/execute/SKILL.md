@@ -39,7 +39,9 @@ The skill runs **autonomously and iteratively**, stopping only when:
 2. **Blocked**: the agent cannot progress without an operator decision or an
    external change (a missing permission, an unavailable credential, an
    ambiguous requirement, a third-party outage). A failing test is **not** a
-   blocker; it is the next thing to fix.
+   blocker; it is the next thing to fix. After two failed attempts at the
+   same fault, stop changing code and find its cause. If the cause is outside
+   your reach, it is a blocker.
 
 When blocked, stop, record the blocker in the Test Plan, and surface it. Do
 not loop forever; do not silently give up.

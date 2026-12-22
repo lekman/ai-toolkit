@@ -232,3 +232,9 @@ sources:
       refuses the flags and settings that skip them, reads the real command,
       and refuses a commit or push in a worktree with no hooks installed.
     from: "Commander brief H-1222-27, 22 December 2026: about 48 pushes past the hooks in four days, and six silent ones from a worktree with no hooks"
+  - id: SRC-41
+    text: >-
+      Sessions choose a subagent's model by its job, give each report a
+      limit, check one figure of it, and hand work to the strong model after
+      two failures, as an experiment measured against the week before.
+    from: "Commander brief H-1222-36, 22 December 2026: subagent model rules as an experiment, which the operator agreed to"

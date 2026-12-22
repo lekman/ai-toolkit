@@ -163,13 +163,14 @@ and doing more to check its work", and that it writes more concisely.
   not give the same amount of thinking as it did on Opus 5.5, so a setting
   copied from 5.5 is not a like-for-like move. Raise it when a test shows
   that medium misses what the work needs.
-- **Choose the model by the job.** Anthropic's
+- **Choose the model by the job.** For a subagent, follow
+  [Choose a Subagent's Model by Its Job](../../standards/SESSIONS.md#choose-a-subagents-model-by-its-job),
+  an experiment until 30 December 2026. For the session itself, Anthropic's
   [model overview](https://platform.claude.com/docs/en/models/overview)
-  starts most work on Opus 5.6. Fable 5.2 is for the hardest and longest
-  work, or where Opus 5.6 at a higher effort still falls short. Sonnet 5.6
-  suits lighter, well-scoped tasks, and Haiku 5.5 high-volume work such as
-  classification. In Claude Code, name the alias (`opus`, `sonnet`,
-  `haiku`, `fable`) and not the version, so a release moves with it. An
+  starts most work on Opus 5.6, and Fable 5.2 is for the hardest and longest
+  work, or where Opus 5.6 at a higher effort still falls short. In Claude
+  Code, name the alias (`opus`, `sonnet`, `haiku`, `fable`) and not the
+  version, so a release moves with it. An
   alias can map to another version on another provider or gateway, so read
   the model name `/model` shows before relying on it. A
   subagent that inherits the model follows `/model`, so a cheaper model for

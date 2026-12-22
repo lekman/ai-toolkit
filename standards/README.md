@@ -29,7 +29,8 @@ tune in isolation.
 - **[SESSIONS.md](SESSIONS.md)**: follow up every session or subagent it
   starts, with a scheduled check-in that nudges one that has gone idle with
   its work unfinished. A turn that an event started reports only a result, a
-  decision or a blocker.
+  decision or a blocker. It also chooses a subagent's model by its job, as an
+  experiment until 30 December 2026.
 
 [CLAUDE.md](CLAUDE.md) is the entry point. It `@`-imports the files above and
 the [sharing rule](../rules/sharing.md) (share documents, sites and files with

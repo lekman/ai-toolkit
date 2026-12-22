@@ -660,6 +660,7 @@ nodes:
         SRC-37,
         SRC-38,
         SRC-40,
+        SRC-41,
       ]
     non_goals:
       - Changing a ruleset or a paid review plan, which the operator decides
@@ -793,7 +794,7 @@ nodes:
     title: Skills that check once and retry with a limit
     outcome: No skill reruns a check that passed on the same tree, and every retry or wait has a limit.
     parent: E-5
-    covers: [SRC-38, SRC-40]
+    covers: [SRC-38, SRC-40, SRC-41]
     non_goals:
       - Removing a hook, a gate or a required check
     depends_on: []
@@ -842,6 +843,15 @@ nodes:
     depends_on: []
     pipeline: pull-request
     size: M
+  - id: S-64
+    issue: 446
+    type: story
+    title: A subagent runs on the model its job needs, and its share of use is measured
+    outcome: The sessions standard says which model a subagent's job needs, with a limit on each report, one figure checked and a hand-over after two failures, and a script reports the share of use per model for main sessions, reading and writing subagents over a period.
+    parent: F-22
+    depends_on: []
+    pipeline: pull-request
+    size: S
 
   # Epic 6: design review
   - id: E-6

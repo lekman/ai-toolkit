@@ -46,6 +46,16 @@ background_dialog_open() {
   grep -q 'Exit and stop tasks' <<<"$tail8" && tail -1 <<<"$tail8" | grep -qi 'esc to cancel'
 }
 
+# True when the screen on stdin shows a session whose turn has ended while background work,
+# such as a server started with a background command, still runs. Claude Code's footer then
+# counts the work ("1 shell", "2 background tasks") and no longer offers "esc to interrupt".
+background_only() {
+  local tail4
+  tail4=$(grep -v '^[[:space:]]*$' | tail -4)
+  grep -Eq '(^|[^0-9])[0-9]+ (shells?|background tasks?)([^a-z]|$)' <<<"$tail4" \
+    && ! grep -qi 'esc to interrupt' <<<"$tail4"
+}
+
 # True when the last line of the screen on stdin is the footer of a dialog that Esc closes
 # with nothing chosen.
 esc_dialog_open() {

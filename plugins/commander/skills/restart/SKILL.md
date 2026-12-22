@@ -181,7 +181,15 @@ With `idle` (`/commander:restart idle`), add `--idle-only` to `plan.sh`. A
 session that is working (Herdr `working` or `blocked`, or a session file that
 is not `idle`) is then marked `skip`. It is neither stopped nor restarted, and
 the run does not wait for it. Without `idle`, the run waits up to 600 seconds
-for each kept session to finish its turn.
+for each kept session to finish its turn. A session whose turn has ended but
+whose background work, such as a server, still runs is not waited for. The
+run skips it at once and says so. Offer the operator to stop that work in the
+session, or to plan again with `--background-work stop`, which ends it.
+
+To restart only some sessions, add `--only A,B` to `plan.sh`. Those sessions
+restart and every other session is left as it is; unlike `--keep A,B`, it
+stops nothing. Add `--model <model>` to restart each session on that model,
+in place of the one it had.
 
 The dry run changes nothing. It prints each terminal's Herdr state and when
 its transcript was last written, checks
@@ -269,7 +277,7 @@ runs as its own terminal:
 
 ```bash
 hc run --on <machine> --bg --name upgrade-boot --outlive-parent --no-notify zsh -lc "$BOOT"
-hc wait <machine>/upgrade-boot    # run it again until the run has ended
+hc wait <machine>/upgrade-boot    # again until the run has ended, at most 5 times
 hc read <machine>/upgrade-boot --lines 20
 hc rm <machine>/upgrade-boot
 ```
@@ -294,10 +302,14 @@ hc run --on <machine> --bg --name upgrade --outlive-parent --no-notify zsh -lc "
 Start every machine's run before you wait on any. Then, for each:
 
 ```bash
-hc wait <machine>/upgrade        # run it again until the run has ended
+hc wait <machine>/upgrade        # again until the run has ended, at most 5 times
 hc read <machine>/upgrade --lines 400
 hc rm <machine>/upgrade
 ```
+
+Each `hc wait` returns after at most 180 seconds. A run that has not ended
+after five waits is stuck: read its log, report the machine as not finished
+with the log's last lines, and leave its terminal for the operator.
 
 The log ends in `UPGRADE OK` or `UPGRADE FINISHED WITH PROBLEMS`. Collect for
 the report each machine's plugin count, every `updated:`, `NEEDS A PERSON`,
@@ -426,7 +438,7 @@ confirms as in Step 4:
 
 ```bash
 hc run --on server --bg --name restart --outlive-parent --no-notify zsh -lc 'S=$(ls -d ~/.claude/plugins/cache/*/commander/*/skills/restart/scripts | sort -V | tail -1); $S/restart.sh --plan ~/.claude/commander/restart-plan.json 2>&1 | tee "${TMPDIR:-/tmp}/restart.log"'
-hc wait server/restart        # returns when the run ends, or checks in after its timeout; run it again until it ends
+hc wait server/restart        # returns when the run ends, or after 180 s; again until it ends, at most 5 times
 hc read server/restart --lines 200
 ```
 

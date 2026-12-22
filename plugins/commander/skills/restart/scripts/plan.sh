@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Builds the restart plan and writes it as JSON.
-# Usage: plan.sh [--keep all|config|Name,Name] [--idle-only] [--allow-stale]
-#                [--background-work skip|stop] [--fresh-prompt FILE] [--out FILE]
+# Usage: plan.sh [--keep all|config|Name,Name] [--only Name,Name] [--model MODEL]
+#                [--idle-only] [--allow-stale] [--background-work skip|stop]
+#                [--fresh-prompt FILE] [--out FILE]
 #   --keep all        restart every session that runs in a Herdr terminal; leave the rest alone (default)
 #   --keep config     the names in ~/.claude/commander/restart.json (see keep.sh)
 #   --keep A,B        restart only the sessions A and B; stop every other CLI session that
 #                     runs in a Herdr terminal. Claude Desktop, editor and other sessions
 #                     outside Herdr are never stopped: they are "leave".
+#   --only A,B        restart only the sessions A and B and leave every other session as it
+#                     is. Unlike --keep A,B, it stops nothing.
+#   --model MODEL     restart each session with --model MODEL, in place of the model it had
 #   --idle-only       leave out sessions that are working: they are marked "skip", not
 #                     restarted and not stopped
 #   --allow-stale     restart a session whose transcript was last written more than 24 hours
@@ -30,10 +34,12 @@
 # Without Herdr every session is "leave": there is no terminal to start it again in.
 set -euo pipefail
 
-keep="all"; idle_only=false; allow_stale=false; background=skip; fresh=""; out="${TMPDIR:-/tmp}/restart-plan.json"
+keep="all"; only=""; model=""; idle_only=false; allow_stale=false; background=skip; fresh=""; out="${TMPDIR:-/tmp}/restart-plan.json"
 while [ $# -gt 0 ]; do
   case "$1" in
     --keep) keep="$2"; shift 2 ;;
+    --only) only="$2"; shift 2 ;;
+    --model) model="$2"; shift 2 ;;
     --idle-only) idle_only=true; shift ;;
     --allow-stale) allow_stale=true; shift ;;
     --background-work) background="$2"; shift 2 ;;
@@ -67,10 +73,21 @@ mkdir -p "$(dirname "$out")"
 entries=$(collect_sessions)
 [ -n "$entries" ] || entries=""
 
-jq -s -L "$(dirname "$0")" --arg keep "$keep" --argjson herdr "$herdr" --argjson idle "$idle_only" --argjson stale "$allow_stale" --arg background "$background" --arg prompt "$prompt" --arg commander "$commander_name" '
+jq -s -L "$(dirname "$0")" --arg keep "$keep" --arg only "$only" --arg model "$model" --argjson herdr "$herdr" --argjson idle "$idle_only" --argjson stale "$allow_stale" --arg background "$background" --arg prompt "$prompt" --arg commander "$commander_name" '
   # launch($s): the relaunch argv, from launch.jq.
   include "launch";
-  ($keep | ascii_downcase | split(",") | map(gsub("^\\s+|\\s+$"; ""))) as $want
+  def names: ascii_downcase | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""));
+  def named($list): ((.label // "") | ascii_downcase) as $l | ((.name // "") | ascii_downcase) as $n
+    | ($list | index($l) != null or index($n) != null);
+  # The argv with any --model and its value replaced by --model $model.
+  def with_model: if $model == "" then . else
+      . as $a
+      | [range(0; $a | length) as $i
+         | select(($a[$i] != "--model") and (($i > 0 and $a[$i - 1] == "--model") | not)
+                  and ($a[$i] | startswith("--model=") | not))
+         | $a[$i]] + ["--model", $model] end;
+  ($keep | names) as $want
+  | ($only | names) as $onlyList
   | ($prompt != "") as $fresh
   | map(. as $s
       | ($fresh and ($s.commander or ((($s.label // "") | ascii_downcase) == ($commander | ascii_downcase)))) as $target
@@ -78,6 +95,7 @@ jq -s -L "$(dirname "$0")" --arg keep "$keep" --argjson herdr "$herdr" --argjson
           | ($want | index($l) != null or index($n) != null))) as $kept
       | ($s.terminal != null and $s.argv != null and ($s.argv[0] | test("claude$"))) as $relaunchable
       | (if ($herdr | not) then "leave"
+         elif ($onlyList | length) > 0 then (if ($s | named($onlyList)) and $relaunchable then "restart" else "leave" end)
          elif $fresh then (if $target and $relaunchable then "restart" else "leave" end)
          elif $kept and $relaunchable then "restart"
          elif $kept then "leave"
@@ -93,6 +111,7 @@ jq -s -L "$(dirname "$0")" --arg keep "$keep" --argjson herdr "$herdr" --argjson
          elif $fresh then [$action, (if $target then null else "a fresh start restarts only Commander" end)]
          elif $action == "restart" and $old and ($stale | not)
            then ["skip", "transcript last written \($s.transcriptAt | strflocaltime("%d %b %H:%M")), over 24 h ago; --allow-stale restarts it"]
+         elif ($onlyList | length) > 0 and $action == "leave" and (($s | named($onlyList)) | not) then ["leave", "not named in --only"]
          elif $action == "leave" and $s.commander and ($kept | not) then ["leave", "Commander is never stopped"]
          else [$action, null] end) as [$act, $why]
       | $s + { action: $act, reason: $why,
@@ -101,8 +120,9 @@ jq -s -L "$(dirname "$0")" --arg keep "$keep" --argjson herdr "$herdr" --argjson
                launch: (if $relaunchable then launch($s)
                           | if $target and (index("--agent") == null) and (any(.[]; startswith("--agent=")) | not)
                             then . + ["--agent", "commander:commander"] else . end
+                          | with_model
                         else null end) })
-  | { keep: $keep, idleOnly: $idle, allowStale: $stale, backgroundWork: $background, herdr: $herdr, created: (now | floor), sessions: . }' <<<"$entries" >"$out"
+  | { keep: $keep, only: (if $only == "" then null else $only end), model: (if $model == "" then null else $model end), idleOnly: $idle, allowStale: $stale, backgroundWork: $background, herdr: $herdr, created: (now | floor), sessions: . }' <<<"$entries" >"$out"
 
 if [ -n "$fresh" ]; then
   n=$(jq '[.sessions[] | select(.fresh)] | length' "$out")

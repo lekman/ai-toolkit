@@ -233,3 +233,30 @@ test("a plan without the fresh option marks no session fresh", () => {
   expect(commander.launch).not.toContain("--resume");
   expect(commander.action).toBe("restart");
 });
+
+test("a plan with --only restarts the named session and leaves the rest", () => {
+  twoSessions();
+  const out = join(root, "restart-plan.json");
+  run("bash", join(HERE, "plan.sh"), "--only", "builder", "--out", out);
+  const sessions = JSON.parse(readFileSync(out, "utf8")).sessions;
+  const by = (label: string) =>
+    sessions.find((s: { label: string }) => s.label === label);
+  expect(by("Builder").action).toBe("restart");
+  expect(by("Commander").action).toBe("leave");
+  expect(by("Commander").reason).toBe("not named in --only");
+});
+
+test("a plan with --model restarts with that model in place of the old one", () => {
+  session("t1", "Builder", ["claude", "--model", "opus", "--name", "Builder"]);
+  writeFileSync(join(root, "get-t2.json"), "{}");
+  const out = join(root, "restart-plan.json");
+  run("bash", join(HERE, "plan.sh"), "--model", "sonnet", "--out", out);
+  const [builder] = JSON.parse(readFileSync(out, "utf8")).sessions;
+  expect(builder.launch).toEqual([
+    "claude",
+    "--name",
+    "Builder",
+    "--model",
+    "sonnet",
+  ]);
+});

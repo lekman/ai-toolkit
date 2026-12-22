@@ -85,6 +85,11 @@ shell_prompt() {
 }
 # shellcheck disable=SC2329
 background_dialog() { hc read "$1" 2>/dev/null | background_dialog_open; }
+# shellcheck disable=SC2329
+held_by_background() { hc read "$1" 2>/dev/null | background_only; }
+# shellcheck disable=SC2329
+# The session that started the run is left out: its own run counts as background work.
+ready_or_held() { ready "$@" || { [ "${3:-false}" != true ] && held_by_background "$1"; }; }
 # At the shell, or the background-work dialog is open: either ends the wait after /exit.
 # shellcheck disable=SC2329
 exited_or_asked() { at_shell "$1" "$2" || background_dialog "$1"; }
@@ -163,6 +168,9 @@ while IFS= read -r s; do
       log "[$label] not working, ready to restart"
     elif [ "$idle_only" = true ] && [ "$self" != true ]; then
       log "[$label] working now: a real run would skip it"
+    elif [ "$self" != true ] && held_by_background "$term"; then
+      if [ "$session_background" = stop ]; then log "[$label] turn ended, background work still runs: a real run would stop that work and restart it"
+      else log "[$label] turn ended, background work (such as a server) still runs: a real run would skip it at once; --background-work stop ends that work"; fi
     else
       log "[$label] working now: a real run would wait up to 600 s for it to finish"
     fi
@@ -187,7 +195,12 @@ while IFS= read -r s; do
     # The session that started the run is busy until its turn ends, so wait for it.
     if [ "$idle_only" = true ] && [ "$self" != true ]; then log "[$label] skipped: started working since the plan"; continue; fi
     log "[$label] waiting for $term to finish its turn"
-    wait_for 600 "$term to be idle or done" ready "$term" "$pid" "$self" || continue
+    wait_for 600 "$term to be idle or done" ready_or_held "$term" "$pid" "$self" || continue
+    # Its turn has ended, but background work keeps it busy, and waiting longer will not end it.
+    if [ "$self" != true ] && ! ready "$term" "$pid" "$self" && [ "$session_background" != stop ]; then
+      log "skipped: $label has finished its turn, but background work (such as a server) keeps it busy. Stop that work in the session, or plan with --background-work stop to end it and restart."
+      continue
+    fi
   fi
   # The wait and the plan both take time, and the keys reach whatever the terminal holds now.
   if ! holds_session "$(term_pid "$term")" "$pid" \

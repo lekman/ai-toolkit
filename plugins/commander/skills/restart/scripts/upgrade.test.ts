@@ -234,3 +234,22 @@ test("ignores a conversation that quotes the dialog", () => {
 test("ignores an ordinary prompt", () => {
   expect(open("❯ \n  ⏵⏵ auto mode on · 1 shell · ↓ to manage\n")).toBe(false);
 });
+
+// ---- a session held only by background work --------------------------------
+
+const held = (screen: string) =>
+  Bun.spawnSync(["bash", "-c", `. "${HERE}/lib.sh" && background_only`], {
+    stdin: new TextEncoder().encode(screen),
+  }).exitCode === 0;
+
+test("sees a finished turn that a background shell keeps busy", () => {
+  expect(held("❯ \n  ⏵⏵ auto mode on · 1 shell · ↓ to manage\n")).toBe(true);
+  expect(held("❯ \n  ⏵⏵ auto mode on · 2 background tasks\n")).toBe(true);
+});
+
+test("does not take a working turn or a plain prompt for one", () => {
+  expect(
+    held("❯ \n  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ to manage\n"),
+  ).toBe(false);
+  expect(held("❯ \n  ⏵⏵ auto mode on\n")).toBe(false);
+});

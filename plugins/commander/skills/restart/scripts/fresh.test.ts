@@ -267,6 +267,9 @@ test("a plan refuses an empty --only, and --only with a fresh start", () => {
   expect(
     run("bash", join(HERE, "plan.sh"), "--only", " , ", "--out", out).code,
   ).toBe(2);
+  expect(
+    run("bash", join(HERE, "plan.sh"), "--only", "\t", "--out", out).code,
+  ).toBe(2);
   writeFileSync(join(root, "boot.md"), "Start.\n");
   const both = run(
     "bash",

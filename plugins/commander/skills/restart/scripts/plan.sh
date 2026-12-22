@@ -49,7 +49,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 if [ "$only_given" = true ]; then
-  [ -n "$(tr -d ', ' <<<"$only")" ] || { echo "--only needs at least one session name" >&2; exit 2; }
+  [ -n "$(tr -d ',[:space:]' <<<"$only")" ] || { echo "--only needs at least one session name" >&2; exit 2; }
   [ -z "$fresh" ] || { echo "--only and --fresh-prompt cannot be used together" >&2; exit 2; }
 fi
 case "$background" in skip|stop) ;; *) echo "--background-work takes skip or stop" >&2; exit 2 ;; esac

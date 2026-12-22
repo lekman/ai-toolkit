@@ -279,7 +279,7 @@ runs as its own terminal:
 hc run --on <machine> --bg --name upgrade-boot --outlive-parent --no-notify zsh -lc "$BOOT"
 hc wait <machine>/upgrade-boot    # again until the run ends or its log stops growing
 hc read <machine>/upgrade-boot --lines 20
-hc rm <machine>/upgrade-boot
+hc rm <machine>/upgrade-boot      # only once the run has ended; a stuck run keeps its terminal
 ```
 
 A last line without `"outcome":"ok"` means the commander plugin is not
@@ -304,7 +304,7 @@ Start every machine's run before you wait on any. Then, for each:
 ```bash
 hc wait <machine>/upgrade        # again until the run ends or its log stops growing
 hc read <machine>/upgrade --lines 400
-hc rm <machine>/upgrade
+hc rm <machine>/upgrade           # only once the run has ended; a stuck run keeps its terminal
 ```
 
 `hc wait` returns when the run ends, when its timeout passes, or when a

@@ -226,3 +226,9 @@ sources:
       when it is answered, and the day wrap counts answered questions apart
       from done work.
     from: "Commander brief H-1222-16, 22 December 2026: duplicate asks on the operator's list"
+  - id: SRC-40
+    text: >-
+      No agent session can commit or push past a repository's hooks: a hook
+      refuses the flags and settings that skip them, reads the real command,
+      and refuses a commit or push in a worktree with no hooks installed.
+    from: "Commander brief H-1222-27, 22 December 2026: about 48 pushes past the hooks in four days, and six silent ones from a worktree with no hooks"

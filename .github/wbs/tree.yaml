@@ -659,6 +659,7 @@ nodes:
         SRC-33,
         SRC-37,
         SRC-38,
+        SRC-40,
       ]
     non_goals:
       - Changing a ruleset or a paid review plan, which the operator decides
@@ -792,7 +793,7 @@ nodes:
     title: Skills that check once and retry with a limit
     outcome: No skill reruns a check that passed on the same tree, and every retry or wait has a limit.
     parent: E-5
-    covers: [SRC-38]
+    covers: [SRC-38, SRC-40]
     non_goals:
       - Removing a hook, a gate or a required check
     depends_on: []
@@ -832,6 +833,15 @@ nodes:
     depends_on: []
     pipeline: pull-request
     size: S
+  - id: S-63
+    issue: 444
+    type: story
+    title: A session cannot commit or push past a repository's hooks
+    outcome: A hook in the git plugin refuses a command that skips or turns off git hooks, reads the command as the shell runs it so text that names a flag passes, refuses a commit or push in a worktree with no hooks installed, and installs the hooks in a new worktree.
+    parent: F-22
+    depends_on: []
+    pipeline: pull-request
+    size: M
 
   # Epic 6: design review
   - id: E-6

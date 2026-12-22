@@ -62,8 +62,10 @@ reports.
 
 - When the hook itself is wrong, propose the change in a pull request. A
   person approves it.
-- The guard refuses any command that names `core.hooksPath`, including one
-  that only reads the setting. Ask the operator to run that command.
+- The guard reads the command as the shell runs it, with the hook-skip guard of the
+  [Git](../plugins/git/README.md) plugin, so a commit message, a search
+  or a here-document that names a flag passes. Reading `core.hooksPath` with
+  `git config --get` passes; setting or unsetting it is refused.
 
 **Why.** The commit hooks are the first gate, and an agent that is trying to
 finish a task has a reason to step around them. An agent may propose a change

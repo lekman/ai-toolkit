@@ -637,6 +637,34 @@ how long the work waited on the operator.
   the machine. Never copy it into a repository or onto a shared page.
 - Every failure is silent, and the question goes ahead.
 
+## Share of Use per Model
+
+[scripts/model-share.ts](scripts/model-share.ts) measures the experiment in
+[Choose a Subagent's Model by Its Job](../../standards/SESSIONS.md#choose-a-subagents-model-by-its-job).
+It reads the local transcripts of every `~/.claude*` account folder, or the
+`--root` folders given, and prints the share of use per model family for
+main sessions, reading subagents and writing subagents, weighted by the
+list price of each kind of token.
+
+```sh
+bun scripts/model-share.ts --from 2026-12-15 --to 2026-12-22
+```
+
+- A subagent counts as writing when it calls `Edit`, `Write` or
+  `NotebookEdit`, or runs a git or `gh` command that changes a repository.
+  This is a heuristic, and it misses a change made inside a script.
+- Each reply counts once, by its message id, on the day of its timestamp,
+  across all transcripts. Account folders that link to one projects folder
+  are read once. A forked subagent's copy of its parent's last reply stays
+  with the parent.
+- A workflow agent's transcript, under `subagents/workflows/`, counts as a
+  subagent's.
+- Prices come from Anthropic's pricing page and are written in the script
+  with the date they were read. A model with no known price counts as zero.
+- It prints counts and shares only, never transcript text, and says how many
+  transcripts it could not read. `--json` gives each share as a percentage
+  with its reply count.
+
 ## Events for Commander
 
 A worker that asks a question or ends a turn that waits on the operator

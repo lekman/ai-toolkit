@@ -72,3 +72,28 @@ not report the same wait a third time without one of the two.
 
 I read these messages across many sessions. In a sample of 50 of them, 12
 gave me nothing to act on.
+
+## Choose a Subagent's Model by Its Job
+
+**WHEN** you start a subagent, choose its model by the job, and set it in
+the call. This is an experiment until 30 December 2026, when its use is
+measured against the week before with the commander plugin's
+`scripts/model-share.ts`.
+
+1. **Haiku finds and lists.** Searches, inventories and reading many files
+   for a short answer go to `haiku`. **Sonnet builds** from a clear
+   specification. **Opus designs, reviews and decides** where the answer is
+   hard. Name the alias (`haiku`, `sonnet`, `opus`), never a version. A
+   fork runs on the session's own model, so a job for another model goes to
+   a new agent.
+2. **Give every report a limit**, such as 15 lines, and say it in the brief.
+3. **Check one figure yourself** from a report before you trust the rest of
+   it.
+4. **After two failures, the strong model takes over.** A cheap model gets
+   no third try at the same work.
+
+Security, clinical code and anything that keeps customers' data apart stay
+on `opus`, for building and for review. This wins over rule 1.
+
+The rules take the idea of
+[head-chef](https://github.com/Serion89/head-chef) (MIT) in our own words.

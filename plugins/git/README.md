@@ -25,6 +25,10 @@ remember them or not.
 - **The config guard**: [hooks/config-guard.ts](hooks/config-guard.ts). Stops
   an agent from editing an existing lint, format or check configuration, and
   tells it to fix the code instead.
+- **The hook-skip guard**: [hooks/hook-skip-guard.ts](hooks/hook-skip-guard.ts).
+  Stops a command that skips or turns off a repository's git hooks, or that
+  commits or pushes in a worktree with no hooks installed, and installs the
+  hooks in a new worktree.
 
 ## Why Purge Does Not Trust `git branch --merged`
 
@@ -256,3 +260,75 @@ This is a [hard control](../../docs/controls.md) with narrow coverage. It sees t
 tools and nothing else, so a config written through `Bash` (`sed -i`, a
 heredoc) gets past it, as does any editor a person uses. It needs `bun` on the
 path. Without it the hook fails and lets the edit through.
+
+## The Hook-Skip Guard
+
+[hooks/hook-skip-guard.ts](hooks/hook-skip-guard.ts) runs before each `Bash`
+or `Monitor` command. A session never commits, pushes, merges or rebases past
+a repository's git hooks, and never turns them off. A written rule alone did
+not hold: two sessions pushed about 48 times past the hooks in four days.
+
+It refuses a command that would:
+
+- pass `--no-verify`, or an abbreviation git accepts, to any git subcommand,
+  because an alias can stand for any of them;
+- pass `-n` to `git commit` or `git am`, where it means `--no-verify`, also
+  in a group such as `-nm`. `git push -n`, `git merge -n` and `git rebase -n`
+  mean something else and pass;
+- set a variable that turns a hook manager off, such as `HUSKY=0`,
+  `HUSKY_SKIP_HOOKS`, `SKIP=...` (pre-commit), `LEFTHOOK=0` or
+  `LEFTHOOK_EXCLUDE`, in front of a command or with `export`;
+- set `core.hooksPath` with `git -c`, `git config`, `git config --unset` or
+  `GIT_CONFIG_PARAMETERS`. Reading it with `git config --get` passes;
+- commit, push, merge or `am` in a worktree that has no hooks installed.
+
+It reads the command as the shell would run it: quotes, escapes, separators,
+redirections, comments and here-documents. A commit message, a search, a pull
+request body or a here-document that names a flag is text, and passes. It
+follows `cd`, `git -C`, `bash -c`, `sh -c`, `eval`, `env`, `sudo`, command
+substitutions, a shell fed by a here-document, a here-string or an `echo` or
+`printf` through a pipe, and a variable set to `--no-verify`.
+
+The refusal says what to do instead: run the command without it, find why
+the hook fails and fix that, or stop and tell the operator what fails.
+
+### A Worktree With No Hooks
+
+Husky keeps its hooks in `.husky/_`, which git ignores, and sets
+`core.hooksPath` to it in the repository's shared config. A new worktree has
+that setting but not the folder, so every commit and push there runs no hooks
+and says nothing. Before a commit, push, merge or `am`, the guard reads
+`core.hooksPath` in the worktree the command runs in. It refuses, and gives
+the command that installs the hooks, in three cases:
+
+- the setting names a folder with no executable hook in it;
+- the worktree keeps Husky hooks in `.husky` and none are installed;
+- the repository has a `lefthook.yml` or `.pre-commit-config.yaml`, and no
+  hook in git's hooks folder was written by that manager.
+
+An install command is, for example, `cd <worktree> && bun install`, whose
+prepare script installs Husky. A `cd` inside `( … )` ends with the group, and
+a command substitution is read in the folder where it runs.
+
+[hooks/worktree-hooks.ts](hooks/worktree-hooks.ts) installs them before it
+comes to that, from the worktree's top folder, with the repository's hook
+manager: Husky from the worktree's own `node_modules`, Lefthook or
+pre-commit. It fetches nothing from a registry, so a worktree without its
+dependencies gets the install command instead. It runs:
+
+- after a `git worktree add`, in the new worktree;
+- after the `EnterWorktree` tool, in the worktree the session moved to;
+- when a session starts, in its folder, which covers `claude --worktree`.
+
+It says in the session what it installed, or that it could not, in which case
+the guard keeps refusing until the hooks are in.
+
+### What the Hook-Skip Guard Does Not Cover
+
+It sees the commands a session runs through `Bash` and `Monitor`. A script
+file that runs `git push --no-verify` inside it, text piped into a shell from
+anything but `echo` or `printf`, a flag built at run time such as
+`$(printf -- ...)`, a person's own terminal, and a git alias defined to skip
+hooks get past it. It needs `bun` on the path.
+Without it the hook fails and lets the command through. Running sessions load
+it at their next restart.

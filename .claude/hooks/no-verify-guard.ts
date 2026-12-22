@@ -1,29 +1,16 @@
 #!/usr/bin/env bun
 // PreToolUse(Bash) guard: an agent must not circumvent the commit hooks.
 // It may propose changing them, but a human approves the change (see
-// security/isolated). Keep this small — one file, a few patterns, no framework.
+// security/isolated). The reading of the command lives in the git plugin.
+import { reasonIn } from "../../plugins/git/hooks/hook-skip-guard.ts";
 
-/** Returns a reason if the shell command tries to bypass git hooks, else null. */
+/**
+ * Returns a reason if the shell command tries to bypass git hooks, else null.
+ * It reads the command as the shell would, with the git plugin's guard, so a
+ * commit message, a search or quoted text that names a flag is not refused.
+ */
 export function findBypass(command: string): string | null {
-  // Inspect each sub-command separately so a dry-run push (`-n`) in one segment
-  // does not get blamed on a `commit` in another. Quoted text is stripped so a
-  // `-n` or `--no-verify` inside a commit message is ignored.
-  for (const raw of command.split(/&&|\|\||[;|\n]/)) {
-    const seg = raw.replace(/'[^']*'/g, " ").replace(/"[^"]*"/g, " ");
-    if (/(^|\s)--no-verify(\s|=|$)/.test(seg))
-      return "`--no-verify` skips git hooks";
-    if (/\bcommit\b/.test(seg) && /(^|\s)-n(\s|$)/.test(seg))
-      return "`git commit -n` skips git hooks";
-    if (/core\.hooksPath/.test(seg))
-      return "overriding `core.hooksPath` bypasses git hooks";
-    if (
-      /(^|\s)(HUSKY|HUSKY_SKIP_HOOKS|PRE_COMMIT_ALLOW_NO_CONFIG|LEFTHOOK)=/.test(
-        seg,
-      )
-    )
-      return "a hook-skip env var disables git hooks";
-  }
-  return null;
+  return reasonIn(command);
 }
 
 /** The text shown when a command is refused: what was wrong, what to do, and the rule. */

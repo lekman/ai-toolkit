@@ -1151,7 +1151,7 @@ fi
 
 **Do NOT treat failures as "pre-existing" or "unrelated"**: if the hook fails, the user cannot push. Fix it regardless of when the issue was introduced.
 
-**If you cannot fix a failure after a reasonable attempt:**
+**If the same failure is still there after two attempts to fix it:**
 
 - Explain what failed and what you tried
 - Suggest specific next steps the user can take

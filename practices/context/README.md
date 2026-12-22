@@ -101,10 +101,11 @@ compaction. To steer one summary, run `/compact` with a focus, for example
   frontmatter loads only when a matching file is read or edited. Rules without
   `paths:` load at launch, every session. Path-scoped rules are not re-injected
   after compaction; they load again on demand.
-- **Describe screenshots instead of pasting them,** or crop them to the part
-  that matters. A full-screen image costs far more than a line of text saying
-  what is on it, and it can carry data that should not be in a transcript at
-  all.
+- **Paste a screenshot only when the question is visual,** and crop it to
+  the part that matters. A layout or a chart is clearer as an image. Where a
+  line of text says what is on the screen, write the line: a full-screen
+  image costs far more, and it can carry data that should not be in a
+  transcript at all.
 - **End a topic with `/clear` or `/wrap:session`.** One session per topic keeps
   the window to what that topic needs.
 

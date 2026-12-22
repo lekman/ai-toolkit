@@ -11,3 +11,8 @@ getting it right:
 
 Do not gold-plate low-stakes work, and do not ship high-stakes work at
 low-stakes quality. When you cannot tell which a task is, choose and say which.
+
+## Check Once
+
+A check that passed is not run again while the code under it is unchanged.
+Release, production and clinical checks run every time.

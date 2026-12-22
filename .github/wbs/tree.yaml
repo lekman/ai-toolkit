@@ -637,7 +637,18 @@ nodes:
     outcome: A guard or a report in this repository says a change is safe only when it is.
     parent: null
     covers:
-      [SRC-15, SRC-16, SRC-17, SRC-18, SRC-19, SRC-20, SRC-30, SRC-32, SRC-33]
+      [
+        SRC-15,
+        SRC-16,
+        SRC-17,
+        SRC-18,
+        SRC-19,
+        SRC-20,
+        SRC-30,
+        SRC-32,
+        SRC-33,
+        SRC-37,
+      ]
     non_goals:
       - Changing a ruleset or a paid review plan, which the operator decides
       - New guards
@@ -715,7 +726,7 @@ nodes:
     title: Upkeep
     outcome: The open small faults in reports, dependencies and documents are closed.
     parent: E-5
-    covers: [SRC-18, SRC-19, SRC-20, SRC-30, SRC-32, SRC-33]
+    covers: [SRC-18, SRC-19, SRC-20, SRC-30, SRC-32, SRC-33, SRC-37]
     non_goals:
       - Dependency upgrades with no alert
     depends_on: []
@@ -751,6 +762,15 @@ nodes:
     type: story
     title: A site shared on the tailnet is served over HTTPS
     outcome: A shared site has an https address that a browser opens, and sites shared over plain HTTP before move to HTTPS on the same port.
+    parent: F-14
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: T-11
+    issue: 431
+    type: task
+    title: The standards and skills fit Claude Opus 5.6
+    outcome: A practice page says how to brief Opus 5.6 and choose its effort, and no standard or skill asks for a check that already passed on unchanged code or loops without a limit.
     parent: F-14
     depends_on: []
     pipeline: pull-request

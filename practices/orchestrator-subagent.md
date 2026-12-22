@@ -68,7 +68,10 @@ where the capabilities the planning work needs currently live, and they are not
 on the Bedrock path:
 
 - **The stronger model for hard work.** Complicated orchestration can run on
-  Fable; the subscription exposes it, the Bedrock path does not.
+  the strongest model the subscription offers, Fable at the time of writing
+  (December 2026); the Bedrock path does not expose it. How to choose a model
+  and effort for a job is in
+  [Sessions and Subagents](engineering/sessions-and-subagents.md#working-with-claude-opus-56).
 - **Remote control.** Driving and steering a session from elsewhere (a phone, for
   example) is a subscription feature.
 - **Auto mode.** Running unattended is available on the subscription session.

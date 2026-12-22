@@ -207,3 +207,10 @@ sources:
       to the terminal that wrote the plan, and to no other. The next version
       marks what changed. Tailnet only.
     from: "Commander brief H-1221-61, 21 December 2026, and its addition the same day: take the idea of a plan-review desktop mod, start with diagrams in the conversation, then a page over the tailnet"
+  - id: SRC-37
+    text: >-
+      ai-toolkit says how to work with Claude Opus 5.6, from Anthropic's own
+      guide, and its standards and skills no longer make the model verify
+      the same thing twice or loop without a limit. No safety, review, test
+      or evidence rule is weakened.
+    from: "Commander brief H-1222-1, 22 December 2026: the operator asked to update the toolkit with the Opus 5.6 recommendations and adjust what works against them"

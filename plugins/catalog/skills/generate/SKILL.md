@@ -90,7 +90,8 @@ Otherwise `check` fetches the URL and fails.
 It fails when the file breaks its schema, which it fetches from the URL on
 the file's first line, or when a component was added or removed in code
 without a matching entry. Fix what it reports, and run it again until it
-passes.
+passes. After three fixes that leave the same failure, stop and report what
+it still says.
 
 ## Rules
 

@@ -27,7 +27,7 @@ while that session sits idle, so schedule the wake-up yourself.
 | The session is                                                     | You                                                  |
 | ------------------------------------------------------------------ | ---------------------------------------------------- |
 | Working                                                            | Leave it alone                                       |
-| Done                                                               | Check the result yourself, then tell me in one line  |
+| Done                                                               | Check its evidence, then tell me in one line         |
 | Waiting on me                                                      | Tell me once what it needs                           |
 | Parked, because I said to leave it                                 | Leave it alone                                       |
 | Idle for 20 minutes or more, with work unfinished and nothing owed | Send it a message to finish, or to say what stops it |

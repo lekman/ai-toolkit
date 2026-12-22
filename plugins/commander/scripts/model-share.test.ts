@@ -7,6 +7,7 @@ import {
   costOf,
   familyOf,
   measure,
+  percentages,
   readTranscript,
   report,
 } from "./model-share.ts";
@@ -62,6 +63,15 @@ describe("cost", () => {
     );
   });
 
+  it("prices retired models at their own rates", () => {
+    expect(
+      costOf("claude-opus-4-1-20250805", { output_tokens: 1_000_000 }),
+    ).toBeCloseTo(75);
+    expect(
+      costOf("claude-3-5-haiku-20241022", { output_tokens: 1_000_000 }),
+    ).toBeCloseTo(4);
+  });
+
   it("names the family", () => {
     expect(familyOf("claude-fable-5-2")).toBe("fable");
     expect(familyOf("us.anthropic.claude-sonnet-5-6-v1")).toBe("sonnet");
@@ -105,6 +115,9 @@ describe("reading a transcript", () => {
     expect(run("gh pr create --fill")).toBe(true);
     expect(run("echo hi > /tmp/notes.md")).toBe(false);
     expect(run("git merge-base main HEAD")).toBe(false);
+    expect(run("git merge topic")).toBe(true);
+    expect(run("git -c user.name=A commit -m x")).toBe(true);
+    expect(run("cd repo\ngit commit -m x")).toBe(true);
     expect(run("mkdir -p /tmp/x && git diff > /tmp/x/pr.diff")).toBe(false);
     expect(run("sed -i '' s/a/b/ f.ts")).toBe(true);
     expect(run("git log --oneline -3 2>&1 | head")).toBe(false);
@@ -146,15 +159,36 @@ describe("the report", () => {
         ["Write"],
       ),
     );
-    const shares = measure([root], "2026-12-15", "2026-12-22");
+    // A fork copies its parent's last reply as its own first one.
+    writeFileSync(
+      join(session, "subagents", "agent-f.jsonl"),
+      reply("m", "claude-opus-5-6", "2026-12-16", {
+        output_tokens: 1_000_000,
+      }),
+    );
+    // A workflow agent sits one level deeper.
+    mkdirSync(join(session, "subagents", "workflows", "run1"), {
+      recursive: true,
+    });
+    writeFileSync(
+      join(session, "subagents", "workflows", "run1", "agent-x.jsonl"),
+      reply("x", "claude-haiku-5-5", "2026-12-16", {
+        output_tokens: 1_000_000,
+      }),
+    );
+    const { shares, skipped } = measure([root], "2026-12-15", "2026-12-22");
+    expect(skipped).toBe(0);
     const roles = Object.fromEntries(
       shares.map((s) => [`${s.role}/${s.family}`, s.cost]),
     );
     expect(roles["main/opus"]).toBeCloseTo(20);
-    expect(roles["reading subagent/haiku"]).toBeCloseTo(0.5);
+    expect(roles["reading subagent/haiku"]).toBeCloseTo(1);
+    expect(roles["reading subagent/opus"]).toBeUndefined();
     expect(roles["writing subagent/sonnet"]).toBeCloseTo(10);
     const text = report(shares, "2026-12-15", "2026-12-22");
     expect(text).toContain("writing subagent");
     expect(text).not.toContain("never printed");
+    const percent = percentages(shares);
+    expect(percent.reduce((n, s) => n + s.percent, 0)).toBeCloseTo(100, 0);
   });
 });

@@ -653,11 +653,17 @@ bun scripts/model-share.ts --from 2026-12-15 --to 2026-12-22
 - A subagent counts as writing when it calls `Edit`, `Write` or
   `NotebookEdit`, or runs a git or `gh` command that changes a repository.
   This is a heuristic, and it misses a change made inside a script.
-- Each reply counts once, by its message id, on the day of its timestamp.
+- Each reply counts once, by its message id, on the day of its timestamp,
+  across all transcripts. Account folders that link to one projects folder
+  are read once. A forked subagent's copy of its parent's last reply stays
+  with the parent.
+- A workflow agent's transcript, under `subagents/workflows/`, counts as a
+  subagent's.
 - Prices come from Anthropic's pricing page and are written in the script
   with the date they were read. A model with no known price counts as zero.
-- It prints counts and shares only, never transcript text. `--json` gives
-  the same figures as JSON.
+- It prints counts and shares only, never transcript text, and says how many
+  transcripts it could not read. `--json` gives each share as a percentage
+  with its reply count.
 
 ## Events for Commander
 

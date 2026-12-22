@@ -7,9 +7,17 @@
 //   bun model-share.ts --from 2026-12-15 --to 2026-12-22 [--root <projects folder>]... [--json]
 //
 // With no --root it reads every ~/.claude*/projects folder.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  closeSync,
+  fstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { join, relative, sep } from "node:path";
 
 /** USD per million tokens. */
 export interface Price {
@@ -37,11 +45,15 @@ export const PRICES: [RegExp, Price][] = [
   [/fable-5-2/, price(8, 10, 16, 0.2, 40)],
   [/fable/, price(10, 12.5, 20, 0.25, 50)],
   [/opus-5-[5-9]/, price(4, 5, 8, 0.2, 20)],
+  // Opus 4 and 4.1, which the page lists as retired.
+  [/opus-4-(1|2025|0)|opus-4$/, price(15, 18.75, 30, 1.5, 75)],
   [/opus/, price(5, 6.25, 10, 0.5, 25)],
   [/sonnet-5-[5-9]/, price(2, 2.5, 4, 0.1, 10)],
   [/sonnet-5/, price(2, 2.5, 4, 0.2, 10)],
   [/sonnet/, price(3, 3.75, 6, 0.3, 15)],
   [/haiku-5/, price(0.1, 0.125, 0.2, 0.01, 0.5)],
+  [/3-5-haiku|haiku-3-5/, price(0.8, 1, 1.6, 0.08, 4)],
+  [/3-haiku|haiku-3/, price(0.25, 0.3, 0.5, 0.03, 1.25)],
   [/haiku/, price(1, 1.25, 2, 0.1, 5)],
 ];
 const HAIKU_LONG = price(0.5, 0.625, 1, 0.05, 2.5);
@@ -103,11 +115,15 @@ const WRITES = new Set(["Edit", "MultiEdit", "NotebookEdit", "Write"]);
  * heuristic, and it misses a change made inside a script.
  */
 const WRITING_COMMAND =
-  /(^|[;&|(]\s*)(git\s+(-C\s+\S+\s+)?(am|apply|cherry-pick|commit|push|rebase|revert|worktree\s+add)(\s|$)|(sed|perl)\s+-i\b|gh\s+(pr\s+(create|merge)|issue\s+create)\b)/;
+  /(^|[;&|(\n]\s*)(git(\s+(-[Cc]\s+\S+|--[a-z-]+(=\S+)?))*\s+(am|apply|cherry-pick|commit|merge|pull|push|rebase|reset|revert|worktree\s+add)(\s|$)|(sed|perl)\s+-i\b|gh\s+(pr\s+(create|merge)|issue\s+create)\b)/;
 
 export interface Reply {
+  /** The message id, which a forked transcript copies from its parent. */
+  id: string;
   model: string;
   cost: number;
+  /** Whether it is the transcript's first reply, where a fork's copy sits. */
+  first: boolean;
 }
 
 /**
@@ -123,6 +139,7 @@ export function readTranscript(
   const seen = new Set<string>();
   const replies: Reply[] = [];
   let writes = false;
+  let replyCount = 0;
   for (const line of text.split("\n")) {
     if (!line.includes('"assistant"')) continue;
     let record: {
@@ -146,6 +163,7 @@ export function readTranscript(
     }
     const message = record.message;
     if (record.type !== "assistant" || !message) continue;
+    const first = replyCount++ === 0;
     for (const block of message.content ?? [])
       if (
         block.type === "tool_use" &&
@@ -163,8 +181,10 @@ export function readTranscript(
     if (seen.has(key)) continue;
     seen.add(key);
     replies.push({
+      id: key,
       model: message.model,
       cost: costOf(message.model, message.usage),
+      first,
     });
   }
   return { replies, writes };
@@ -191,8 +211,10 @@ function* transcripts(root: string): Generator<[string, boolean]> {
       else if (name.endsWith(".jsonl")) yield path;
     }
   };
+  // A subagent's transcript sits under a `subagents` folder, a workflow
+  // agent's one level deeper, under `subagents/workflows/<run>/`.
   for (const path of walk(root))
-    yield [path, basename(dirname(path)) === "subagents"];
+    yield [path, relative(root, path).split(sep).includes("subagents")];
 }
 
 export interface Share {
@@ -202,38 +224,105 @@ export interface Share {
   replies: number;
 }
 
-/** Add up cost per role and model family. */
-export function measure(roots: string[], from: string, to: string): Share[] {
-  const totals = new Map<string, Share>();
+/** Read a file last written on or after a time, or null when it is older or gone. */
+function readSince(path: string, since: number): null | string {
+  let fd: number;
+  try {
+    fd = openSync(path, "r");
+  } catch {
+    return null;
+  }
+  try {
+    if (fstatSync(fd).mtimeMs < since) return null;
+    return readFileSync(fd, "utf8");
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export interface Measured {
+  shares: Share[];
+  /** Transcripts that could not be read, so the shares leave them out. */
+  skipped: number;
+}
+
+/**
+ * Add up cost per role and model family. A reply is counted once across all
+ * transcripts. A forked subagent's transcript starts with a copy of its
+ * parent's last reply, so the copy, as a transcript's first reply, gives way
+ * to any other transcript that holds the same message id.
+ */
+export function measure(roots: string[], from: string, to: string): Measured {
   const fromTime = Date.parse(from);
+  const owners = new Map<string, { reply: Reply; role: Role; path: string }>();
+  let skipped = 0;
+  // Account folders often link to one shared projects folder; read it once.
+  const real = new Set<string>();
   for (const root of roots)
+    try {
+      real.add(realpathSync(root));
+    } catch {
+      // A folder that does not exist holds no transcripts.
+    }
+  for (const root of real)
     for (const [path, subagent] of transcripts(root)) {
-      // A file last written before the period holds nothing in it.
-      try {
-        if (statSync(path).mtimeMs < fromTime) continue;
-      } catch {
+      const text = readSince(path, fromTime);
+      if (text === null) {
+        try {
+          if (statSync(path).mtimeMs >= fromTime) skipped++;
+        } catch {
+          skipped++;
+        }
         continue;
       }
-      const { replies, writes } = readTranscript(
-        readFileSync(path, "utf8"),
-        from,
-        to,
-      );
+      const { replies, writes } = readTranscript(text, from, to);
       const role: Role = !subagent
         ? "main"
         : writes
           ? "writing subagent"
           : "reading subagent";
       for (const reply of replies) {
-        const family = familyOf(reply.model);
-        const key = `${role}|${family}`;
-        const share = totals.get(key) ?? { role, family, cost: 0, replies: 0 };
-        share.cost += reply.cost;
-        share.replies++;
-        totals.set(key, share);
+        const held = owners.get(reply.id);
+        // Prefer the reply that is not a fork's copy, then a main session,
+        // then the path that sorts first, so the order of reading is no matter.
+        const rank = (r: Reply, ro: Role, p: string) =>
+          [r.first ? 1 : 0, ro === "main" ? 0 : 1, p] as const;
+        const a = rank(reply, role, path);
+        const b = held && rank(held.reply, held.role, held.path);
+        if (
+          !b ||
+          a[0] < b[0] ||
+          (a[0] === b[0] && (a[1] < b[1] || (a[1] === b[1] && a[2] < b[2])))
+        )
+          owners.set(reply.id, { reply, role, path });
       }
     }
-  return [...totals.values()].sort((a, b) => b.cost - a.cost);
+  const totals = new Map<string, Share>();
+  for (const { reply, role } of owners.values()) {
+    const family = familyOf(reply.model);
+    const key = `${role}|${family}`;
+    const share = totals.get(key) ?? { role, family, cost: 0, replies: 0 };
+    share.cost += reply.cost;
+    share.replies++;
+    totals.set(key, share);
+  }
+  return {
+    shares: [...totals.values()].sort((a, b) => b.cost - a.cost),
+    skipped,
+  };
+}
+
+/** Each share as a percentage of the weighted total, with its reply count. */
+export function percentages(shares: Share[]) {
+  const total = shares.reduce((sum, s) => sum + s.cost, 0);
+  return shares.map(({ role, family, cost, replies }) => ({
+    role,
+    family,
+    percent: total ? Math.round((1000 * cost) / total) / 10 : 0,
+    replies,
+  }));
 }
 
 /** The report: each role and family as a percentage of the weighted total. */
@@ -291,10 +380,17 @@ if (import.meta.main) {
     for (const name of readdirSync(homedir()))
       if (name.startsWith(".claude"))
         roots.push(join(homedir(), name, "projects"));
-  const shares = measure(roots, from, to);
+  const { shares, skipped } = measure(roots, from, to);
   console.log(
     args.includes("--json")
-      ? JSON.stringify({ from, to, shares }, null, 2)
-      : report(shares, from, to),
+      ? JSON.stringify(
+          { from, to, skipped, shares: percentages(shares) },
+          null,
+          2,
+        )
+      : report(shares, from, to) +
+          (skipped
+            ? `\n${skipped} transcript(s) could not be read and are left out.`
+            : ""),
   );
 }

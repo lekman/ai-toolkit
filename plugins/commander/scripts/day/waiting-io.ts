@@ -3,7 +3,16 @@
  * database. A task waits on someone when it is blocked and its blockedOn
  * names them, which is what `tasks add --waiting-on` writes.
  */
-import { type Config, report, tasks } from "./io.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  asWaitingItem,
+  emptyList,
+  isQuestionId,
+  type QuestionList,
+} from "../questions-logic.ts";
+import { type Config, home, report, tasks } from "./io.ts";
 import { isWorkingDay, type Item, nextWorkingDay } from "./model.ts";
 import {
   type Ask,
@@ -702,6 +711,79 @@ export const named = (held: readonly Held[], config: Config): Held[] =>
 /** The operator's name from the config, or null when the waiting list is off. */
 export const operatorOf = (config: Config) => config.operator?.trim() || null;
 
+/** The commander's question list, or an empty one when there is none. A file that cannot be read throws. */
+export function questionList(
+  path = join(home(), "questions.json"),
+): QuestionList {
+  if (!existsSync(path)) return emptyList();
+  return { ...emptyList(), ...JSON.parse(readFileSync(path, "utf8")) };
+}
+
+/** A client id for a list entry's client: an id or a name, matched without case, else the name itself. */
+function clientIdOf(clients: readonly { id: string; name?: string }[]) {
+  return (client: string) => {
+    const c = client.trim().toLowerCase();
+    return (
+      clients.find(
+        (x) => x.id.toLowerCase() === c || x.name?.toLowerCase() === c,
+      )?.id ?? client
+    );
+  };
+}
+
+/**
+ * The Decide rows of the question list on a refresh: each row the brief
+ * started with or added since, open while its entry is on the list and done
+ * once it closed, and a new row for each entry that arrived since. When the
+ * list cannot be read, the earlier rows stay as they were.
+ */
+function questionRows(
+  atBrief: readonly Cluster[],
+  earlier: readonly Ask[],
+  clients: readonly string[],
+  warnings: string[],
+): Ask[] {
+  const fromList = (row: Cluster) => row.ids.some(isQuestionId);
+  const before: Ask[] = [
+    ...atBrief.filter(fromList).map((row) => ({
+      ...(earlier.find((e) => e.ids.join() === row.ids.join()) ?? row),
+      status: "open" as const,
+    })),
+    ...earlier.filter((row) => row.added && fromList(row)),
+  ];
+  let list: QuestionList;
+  try {
+    list = questionList();
+  } catch (error) {
+    warnings.push(
+      `The question list could not be read again, so its rows are as they were: ${(error as Error).message}`,
+    );
+    return before;
+  }
+  const open = new Set(list.open.map((e) => e.id));
+  const rows: Ask[] = before.map((row) => ({
+    ...row,
+    status: row.ids.some((id) => open.has(id)) ? "open" : "done",
+  }));
+  const shown = new Set(rows.flatMap((row) => row.ids));
+  const known = clients.map((id) => ({ id }));
+  for (const entry of list.open) {
+    if (shown.has(entry.id)) continue;
+    const item = asWaitingItem(entry, clientIdOf(known));
+    rows.push({
+      title: item.title,
+      clientIds: [item.clientId],
+      since: item.since,
+      raisedBy: item.raisedBy,
+      blocking: item.blocking,
+      ids: [item.id],
+      status: "open",
+      added: true,
+    });
+  }
+  return rows;
+}
+
 /**
  * The asks a page shows and the ones it holds back, read now. `day` is the
  * day the answers are needed for, and `backOn` the day a client that is off
@@ -716,14 +798,36 @@ export function waitingOn(
   clientIds?: readonly string[],
 ): { waiting: Cluster[]; held: Held[]; failed: boolean } {
   try {
-    const clients =
-      clientIds ?? tasks<{ id: string }[]>(["clients"]).map((c) => c.id);
+    const known = clientIds
+      ? clientIds.map((id) => ({ id }))
+      : tasks<{ id: string; name?: string }[]>(["clients"]);
+    const clients = known.map((c) => c.id);
+    // The commander's question list, and the to-do tasks earlier versions
+    // saved. They are grouped apart, so no row mixes a task and an entry.
+    let listed: Waiting[] = [];
+    try {
+      listed = questionList().open.map((entry) =>
+        asWaitingItem(entry, clientIdOf(known)),
+      );
+    } catch (error) {
+      warnings.push(
+        `The question list could not be read: ${(error as Error).message}`,
+      );
+    }
     const { shown, held } = hold(
-      readWaiting(operator, clients, db, warnings),
+      [...readWaiting(operator, clients, db, warnings), ...listed],
       day,
       backOn,
     );
-    return { waiting: cluster(shown), held, failed: false };
+    const fromList = (item: Waiting) => isQuestionId(item.id);
+    return {
+      waiting: [
+        ...cluster(shown.filter((item) => !fromList(item))),
+        ...cluster(shown.filter(fromList)),
+      ],
+      held,
+      failed: false,
+    };
   } catch (error) {
     warnings.push(
       `What waits on ${operator} could not be read: ${(error as Error).message}`,
@@ -753,8 +857,15 @@ export function trackedAsks(
   try {
     const clients =
       clientIds ?? tasks<{ id: string }[]>(["clients"]).map((c) => c.id);
-    const groups = atBrief.map((row) => row.ids);
-    const added = earlier.filter((row) => row.added).map((row) => row.ids);
+    const listRows = questionRows(atBrief, earlier, clients, warnings);
+    // Rows from the question list are read from the list, not as tasks.
+    const fromList = (row: Cluster) => row.ids.some(isQuestionId);
+    const groups = atBrief
+      .filter((row) => !fromList(row))
+      .map((row) => row.ids);
+    const added = earlier
+      .filter((row) => row.added && !fromList(row))
+      .map((row) => row.ids);
     const unread: string[] = [];
     let rows = asks(
       readTracked(
@@ -784,6 +895,7 @@ export function trackedAsks(
         kept,
       ];
     }
+    rows = [...rows, ...listRows];
     return [
       ...rows.filter((row) => row.status === "open"),
       ...rows.filter((row) => row.status !== "open"),

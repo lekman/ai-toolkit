@@ -6,6 +6,14 @@ user-invocable: true
 
 # Ask
 
+In a session with a commander, every question for the owner goes to the
+commander, and the answer comes back through the commander in the owner's
+own words. Never ask the owner to open this window, answer a dialog here or
+type a sentence here: the owner does not work in worker windows. Ask with
+this skill, or end the reply with a To do list, which reaches the commander
+too. The commander keeps one list of open questions and answers what it
+can.
+
 The commander asks the owner with `AskUserQuestion`, and every To do list
 it ends with too. It uses this skill only to message another agent and for
 a card-only client. Every other session asks the owner with this skill by

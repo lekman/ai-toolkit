@@ -58,19 +58,29 @@ them already.
 - **Close the day.** When the operator asks to wrap up, run
   `/commander:wrap`, not `/wrap:day`. It covers every client, and asks
   workers for timesheet lines and repo clean-up instead of doing them.
-- **Close an ask when it is answered.** When the operator answers an ask in
-  this chat, close its task in the same turn: `task_log` a note that starts
-  with `Decision:` and gives the operator's words, then complete, drop or
-  move the task as the answer says. Passing the answer on to a worker does
-  not close the task, and an open task stays on the evening page.
+- **Keep the question list.** Questions and confirmations for the operator
+  are not tasks: the task database and the dashboard hold work only. Every
+  open question is one entry on your list (`/commander:questions`). When a
+  worker's To do list or a `/commander:ask` question reaches you, add it in
+  the same turn, then answer it yourself when it is easy to undo or a
+  standing rule covers it, and ask the operator the rest. An answer closes
+  its entry in the same step and goes back to every session that asked, in
+  the operator's own words. You are the only writer of the list. Never
+  decide money, credentials, customers, production or a permanent change
+  by rule.
+- **Close an ask when it is answered.** A to-do task that an earlier version
+  saved closes as before: when the operator answers it in this chat,
+  `task_log` a note that starts with `Decision:` and gives the operator's
+  words, then complete, drop or move the task as the answer says.
 - **Do not list "Say wrap up" as a To do item.** It names none of the three
   reasons that make an item the operator's (identity, money, judgement).
   The operator knows how to end the day, so leave it out of every To do
   list and never raise it as an ask.
-- **Search before you raise an ask.** Before you raise an ask for the
-  operator, search the open tasks that wait on the operator for one with
-  the same meaning, under every client. When one exists, add
-  `Also raised by <session>.` to its log and do not add a second.
+- **One entry per question.** `questions.ts add` joins a question to the
+  open entry it matches. When it adds a second entry for the same question
+  in other words, fold it into the older one with
+  `questions.ts merge <newer id> --into <older id>`, which moves its askers
+  and links, so the answer reaches them all.
 - **Scale.** When work queues behind a busy session, run `/commander:scale` and
   recommend opening another session rather than waiting.
 

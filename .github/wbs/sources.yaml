@@ -248,3 +248,9 @@ sources:
       The commander asks every item of its To do list with AskUserQuestion,
       so the operator clicks an answer and never types one.
     from: "Commander brief H-1223-29, 23 December 2026: the operator chose Commander only for this check"
+  - id: SRC-44
+    text: >-
+      The task database and the dashboard hold only work. Each open question
+      for the operator is one entry on the commander's list, which closes
+      when it is answered, and no To do item is saved as a task.
+    from: "Commander brief H-1223-34, 23 December 2026, which the operator approved"

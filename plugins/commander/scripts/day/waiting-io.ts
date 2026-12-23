@@ -366,6 +366,10 @@ export const addedTwiceNote = (kept: string) =>
  * Two runs can record the same reply at once, and then neither sees the
  * other's task. So after adding, the open asks are read again, and a task
  * this run added is dropped when an older open one has the same text.
+ *
+ * @deprecated No script calls it: a To do item is not saved as a task any
+ * more. Tests use it to build the to-do tasks that earlier versions saved,
+ * which sweepToDos still closes.
  */
 export function recordToDos(
   input: {

@@ -21,8 +21,9 @@
  *         `hc events --json`, a stream, and for each new event of a kind
  *         that wakes Commander it sends one tasks-server message to
  *         Commander's address. Commander's inbox waiter wakes it. A waiting
- *         event with its To do text is also handed to todo-tasks.ts, so the
- *         items are recorded on the hub, which names the operator. When the
+ *         event with its To do text is also handed to todo-tasks.ts on the
+ *         hub, which closes the session's earlier to-do tasks that the
+ *         list no longer holds. It adds no task. When the
  *         stream ends, it starts again after a pause.
  * alert   For a script such as a watchdog. It sends the alert the first
  *         time, then again only when the first number in the message moves

@@ -152,6 +152,7 @@ nodes:
         SRC-39,
         SRC-42,
         SRC-43,
+        SRC-44,
         SRC-26,
         SRC-27,
         SRC-35,
@@ -329,6 +330,35 @@ nodes:
     depends_on: []
     pipeline: pull-request
     size: S
+  - id: F-24
+    issue: 454
+    type: feature
+    title: Questions live on the commander's list, not in the task database
+    outcome: The task database and the dashboard hold only work, and each open question for the operator is one entry on the commander's list that leaves it when it is answered.
+    parent: E-2
+    covers: [SRC-44]
+    non_goals:
+      - A new table in the task database
+      - Deciding money, credentials, customers, production or permanent changes by rule
+    depends_on: []
+  - id: S-67
+    issue: 455
+    type: story
+    title: A To do item is not saved as a task
+    outcome: A reply that ends with a To do list adds no task, and to-do tasks that earlier versions saved still close when the session's later list no longer holds them.
+    parent: F-24
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-68
+    issue: 456
+    type: story
+    title: Questions reach the commander as one list entry and close with the answer
+    outcome: A worker's To do list and a question sent with /commander:ask reach the commander as one entry on its list, which closes with the answer and tells every session that asked.
+    parent: F-24
+    depends_on: [S-67]
+    pipeline: pull-request
+    size: M
   - id: S-55
     issue: 409
     type: story

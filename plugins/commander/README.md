@@ -332,22 +332,22 @@ The worker replies to the terminal the brief names, with a first line of
 it replies with `message_send` to `Commander`. No transcripts, because every
 reply lands in the commander's context.
 
-### To-dos Become Tasks That Wait on the Operator
+### To-dos Are Not Tasks
 
-A to-do at the end of a reply shows only in the session that wrote it, so
-the evening wrap and the morning brief would miss it. When a reply passes
-the hook and ends with a To do list, the hook starts
-[scripts/todo-tasks.ts](scripts/todo-tasks.ts) in the background. It adds
-each item to the task database as a task that waits on the operator, which
-is what `tasks add --waiting-on <operator> --day today` writes: a blocked
-task whose `blockedOn.waitingFor` is the operator's name.
+The task database holds work only. A To do item is a question or an act
+for the operator, so it is not saved as a task. Earlier versions saved each
+item as a task that waits on the operator, and those tasks still close by
+the ways below.
+
+When a reply passes the hook and ends with a To do list, the hook starts
+[scripts/todo-tasks.ts](scripts/todo-tasks.ts) in the background. It keeps
+the list as the session's last one and closes the session's earlier to-do
+tasks that the list no longer holds. It adds no task.
 
 - It is off until `~/.claude/commander/day.json` names an `operator`, and
-  says so in its log. On a machine without one, the hub records the items
-  instead: the [event listener](#events-for-commander) hands it each
-  waiting event's To do list, when the event carries its text.
-- Each item gets its own client, by the first rule that gives one. The
-  rules are in [scripts/todo-logic.ts](scripts/todo-logic.ts).
+  says so in its log. On a machine without one, the hub does it instead:
+  the [event listener](#events-for-commander) hands it each waiting event's
+  To do list, when the event carries its text.
   1. A client the item names. First a GitHub repository, as `owner/repo`
      or a github.com address. The repository's client comes from
      `repoClients` in `day.json` and the gh-events config, the same map the
@@ -423,8 +423,8 @@ task whose `blockedOn.waitingFor` is the operator's name.
      closes nothing, because no open ask matches or none could be closed,
      it prints the open asks with their ids, handoffs and sessions, and
      exits 4.
-  2. The session's later To do list no longer holds the item. The recorder
-     checks this each time it records a list, and `/commander:nudge` runs
+  2. The session's later To do list no longer holds the item. The hook
+     checks this each time a list is written, and `/commander:nudge` runs
      the same check with `bun scripts/todo-tasks.ts sweep`, from each
      session's last list in `~/.claude/commander/todo-last.json`. The note
      reads `Closed: no longer on <session>'s To do list.` A to-do that
@@ -436,8 +436,7 @@ task whose `blockedOn.waitingFor` is the operator's name.
      answer is also recorded on it, a `Decision:` note since the ask began that does not
      only put it off. The note then reads
      `Closed: answered, and no longer on <session>'s To do list.` An ask it
-     passed on still closes by the list of the worker that raised it. When
-     that worker's list holds the item again, the task is added again.
+     passed on still closes by the list of the worker that raised it.
   3. A session that sees the evidence closes it with `tasks done <id>`.
   4. The brief and the wrap check each open ask's evidence before they
      render (`settleAsks` in
@@ -458,7 +457,7 @@ task whose `blockedOn.waitingFor` is the operator's name.
        The wrap also closes the asks that only ask for the wrap. The brief
        lists what it settled as `asksClosed` in the day's file. With
        `--dry-run`, both list what they would settle and change no task.
-- `TODO_TASKS=off` turns the recording off for a session. What it did, and
+- `TODO_TASKS=off` turns the check off for a session. What it closed, and
   why it skipped a reply, is in `~/.claude/commander/todo-tasks.log`.
 - A switch adds TypeSafe's Jev as a second judge for ways 1 and 2.
   `"jev": { "on": true }` in `day.json` turns it on for the sweep (way 1)
@@ -561,7 +560,7 @@ fails when the committed schema is out of date.
 
 - `~/.claude/commander/decisions/questions.jsonl`: every question an agent
   asked and its answer, from the [question log](#the-question-log).
-- `~/.claude/commander/todo-tasks.log`: what the to-do recorder added,
+- `~/.claude/commander/todo-tasks.log`: what the to-do check closed,
   skipped or failed on.
 - `~/.claude/commander.json`: the roster. Who exists, where they run, what
   they own, and which work is serial.
@@ -721,9 +720,8 @@ server still reaches the hub. On the hub, `bun events.ts listen` follows
 Commander sends one message to Commander's address through the tasks
 server. Commander's inbox waiter wakes it. The listener also hands a
 waiting event's To do list to `todo-tasks.ts` on the hub, whose `day.json`
-names the operator. Two to-dos that quote the same phrase or command are
-one ask, and a to-do that matches an ask closed the same day is noted on
-that ask and not raised again. An event older than an hour, seen when the stream
+names the operator, to close the earlier to-do tasks the list no longer
+holds. An event older than an hour, seen when the stream
 starts, is recorded and not sent. A send that fails stays pending,
 and the listener tries it again at most once a minute, after the next line
 from the stream. A session outside Herdr sends a waking
@@ -771,7 +769,7 @@ shape: `id`, `at`, `project`, `session`, `event` (`question`, `prompt`,
 was not sent). A worker records what it wrote, and the hub records what it
 sent. The hub sends nothing for the commander's own turns: a session whose
 name is the roster's `commander`, or whose address is the one in `to`. Its
-To do list is still recorded as tasks. Records hold no
+To do list still closes its earlier to-do tasks. Records hold no
 question or reply text.
 
 - `COMMANDER_EVENTS=off` turns it off for a session or a script.

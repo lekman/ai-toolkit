@@ -9,6 +9,7 @@ import {
   dueForCheck,
   emptyList,
   isOwnerOnly,
+  mergeEntries,
   refusal,
   render,
 } from "./questions-logic.ts";
@@ -59,7 +60,7 @@ describe("the question list", () => {
       session: "B",
       at,
     });
-    expect(list.open.map((e) => e.id)).toEqual(["q1", "q2", "q3"]);
+    expect(list.open.map((e) => e.id)).toEqual(["Q1", "Q2", "Q3"]);
   });
 
   it("does not add the same session's same words twice", () => {
@@ -84,6 +85,15 @@ describe("the question list", () => {
     expect(isOwnerOnly("Renew the licence for the editor")).toBe(true);
     expect(isOwnerOnly("Rotate the API key")).toBe(true);
     expect(isOwnerOnly("Should the plan review page come next?")).toBe(false);
+    for (const text of [
+      "Rotate the credentials",
+      "Email the customers",
+      "Rotate the API keys",
+      "Deleting the old backups",
+      "Should we issue a refund?",
+      "Deploy to prod",
+    ])
+      expect(isOwnerOnly(text)).toBe(true);
     const list = emptyList();
     const { entry } = addQuestion(list, {
       client: "Acme",
@@ -109,11 +119,32 @@ describe("the question list", () => {
       session: "B",
       at,
     });
-    const closed = closeEntry(list, "q1", "operator", "The second one", at);
+    const closed = closeEntry(list, "Q1", "operator", "The second one", at);
     expect(closed.askers).toEqual(["A", "B"]);
     expect(list.open).toHaveLength(0);
     expect(render(list)).toContain("The second one");
-    expect(() => closeEntry(list, "q1", "operator", "again", at)).toThrow();
+    expect(() => closeEntry(list, "Q1", "operator", "again", at)).toThrow();
+  });
+
+  it("merges a duplicate into the older entry with its askers and links", () => {
+    const list = emptyList();
+    addQuestion(list, {
+      client: "Acme",
+      text: "Pick a voice",
+      session: "A",
+      at,
+    });
+    addQuestion(list, {
+      client: "Acme",
+      text: "Which voice reads the asks aloud?",
+      session: "B",
+      at,
+      task: "t-1",
+    });
+    const { kept } = mergeEntries(list, "Q2", "Q1", at);
+    expect(kept.askers.map((a) => a.session)).toEqual(["A", "B"]);
+    expect(kept.task).toBe("t-1");
+    expect(list.open.map((e) => e.id)).toEqual(["Q1"]);
   });
 
   it("shows an entry open for a day for a check, once a day", () => {
@@ -190,7 +221,7 @@ describe("questions.ts", () => {
     );
     expect(one.exitCode).toBe(0);
     expect(JSON.parse(one.stdout.toString())).toMatchObject({
-      id: "q1",
+      id: "Q1",
       joined: false,
     });
     const two = run(
@@ -204,14 +235,14 @@ describe("questions.ts", () => {
       "Builder",
     );
     expect(JSON.parse(two.stdout.toString())).toMatchObject({
-      id: "q1",
+      id: "Q1",
       joined: true,
       askers: 2,
     });
     const answered = run(
       "s-chief",
       "answer",
-      "q1",
+      "Q1",
       "--answer",
       "The second one",
       "--by",
@@ -219,7 +250,7 @@ describe("questions.ts", () => {
     );
     expect(answered.exitCode).toBe(0);
     expect(JSON.parse(answered.stdout.toString())).toMatchObject({
-      id: "q1",
+      id: "Q1",
       closed: "operator",
       failed: ["Worker", "Builder"],
     });

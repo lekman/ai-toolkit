@@ -162,8 +162,10 @@ client's repositories, or a `Done:` status.
 ## Step 2b: Close Answered Asks
 
 Questions now live on the commander's question list, and the evening page
-reads them from there. Run `questions.ts check` first, and close each entry
-the conversation answered with `questions.ts answer` or `close`, as
+reads them from there. In a dry run, run `questions.ts check --dry-run`,
+list each entry it would settle as a Step 2b row, and run no `answer` or
+`close`. Otherwise run `questions.ts check` first, and close each entry the
+conversation answered with `questions.ts answer` or `close`, as
 `/commander:questions` says. The rest of this step is for the to-do tasks
 that earlier versions saved.
 

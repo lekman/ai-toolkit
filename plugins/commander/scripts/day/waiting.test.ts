@@ -1,4 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { clientIdFor, clientNameFor } from "../todo-logic.ts";
 import { renderBrief } from "./render.ts";
@@ -43,6 +46,9 @@ import {
   type Waiting,
   words,
 } from "./waiting.ts";
+
+// The question list is read from the commander's folder: keep the tests off the real one.
+process.env.COMMANDER_HOME = mkdtempSync(join(tmpdir(), "waiting-home-"));
 
 describe("the same ask", () => {
   it("merges two wordings of one ask", () => {
@@ -1074,6 +1080,59 @@ describe("asks through the day", () => {
       [["n"], "open", true],
       [["a"], "done", false],
     ]);
+  });
+
+  it("reads question list rows from the list, and adds one that arrived after the brief", () => {
+    const home = process.env.COMMANDER_HOME!;
+    const write = (open: object[]) =>
+      writeFileSync(
+        join(home, "questions.json"),
+        JSON.stringify({ next: 3, open, closed: [] }),
+      );
+    const entry = (id: string) => ({
+      id,
+      client: "acme",
+      text: `Question ${id}`,
+      askers: [{ session: "A", at: "2026-12-04T09:00:00Z", text: "x" }],
+      since: "2026-12-04",
+      ownerOnly: false,
+    });
+    write([entry("Q1"), entry("Q2")]);
+    const atBrief = [
+      {
+        title: "Question Q1",
+        clientIds: ["acme"],
+        since: "2026-12-04",
+        raisedBy: ["A"],
+        blocking: false,
+        ids: ["Q1"],
+      },
+    ];
+    try {
+      const rows = trackedAsks("Sam", "2026-12-04", atBrief, [], [], db([]), [
+        "acme",
+      ])!;
+      expect(rows.map((r) => [r.ids[0], r.status, !!r.added])).toEqual([
+        ["Q1", "open", false],
+        ["Q2", "open", true],
+      ]);
+      write([entry("Q2")]);
+      const later = trackedAsks(
+        "Sam",
+        "2026-12-04",
+        atBrief,
+        rows,
+        [],
+        db([]),
+        ["acme"],
+      )!;
+      expect(later.map((r) => [r.ids[0], r.status])).toEqual([
+        ["Q2", "open"],
+        ["Q1", "done"],
+      ]);
+    } finally {
+      write([]);
+    }
   });
 
   it("keeps a row as it was when its task cannot be read", () => {

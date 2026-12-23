@@ -75,7 +75,7 @@ export const KEPT_CLOSED = 200;
  * cannot be undone in a few minutes.
  */
 const OWNER_ONLY =
-  /\b(?:money|pay(?:s|ment|ing)?|invoice|price|cost|budget|spend|subscription|licen[cs]e|purchase|buy|credential|password|token|secret|api key|sign[- ]?in|account|identity|customer|client-facing|production|prod|delete|deletion|drop|destroy|purge|wipe|remove the|permanent|irreversible|migrat(?:e|ion)|ruleset|permission|access)\b/i;
+  /\b(?:money|pay|invoice|price|pricing|cost|budget|spend|refund|subscri|licen[cs]|purchas|buy|bought|credential|password|token|secret|api[- ]?key|sign[- ]?in|account|identit|customer|client-facing|production|delet|drop|destroy|purg|wip|remove the|permanen|irreversib|migrat|ruleset|permission|access)\w*|\bprod\b/i;
 
 /** Whether a question may be answered only by the operator. */
 export const isOwnerOnly = (text: string) => OWNER_ONLY.test(text);
@@ -142,7 +142,7 @@ export function addQuestion(
     return { entry: found, joined: true };
   }
   const entry: Entry = {
-    id: `q${list.next}`,
+    id: `Q${list.next}`,
     client: q.client,
     text: q.text,
     askers: [asker],
@@ -190,6 +190,38 @@ export function closeEntry(
   return closed;
 }
 
+/**
+ * Fold an entry that asks the same as an older one into it: its askers,
+ * and the task, pull request and owner-only mark the older one lacks. The
+ * newer entry is closed as merged; its question stays open in the older.
+ */
+export function mergeEntries(
+  list: QuestionList,
+  id: string,
+  into: string,
+  at: string,
+): { kept: Entry; dropped: Entry } {
+  const dropped = list.open.find((e) => e.id === id);
+  const kept = list.open.find((e) => e.id === into);
+  if (!dropped || !kept)
+    throw new Error(`no open question ${dropped ? into : id}`);
+  for (const asker of dropped.askers)
+    if (
+      !kept.askers.some(
+        (a) =>
+          norm(a.session) === norm(asker.session) &&
+          norm(a.text) === norm(asker.text),
+      )
+    )
+      kept.askers.push(asker);
+  kept.task ??= dropped.task;
+  kept.pr ??= dropped.pr;
+  kept.holdsUp ??= dropped.holdsUp;
+  kept.ownerOnly ||= dropped.ownerOnly;
+  closeEntry(list, id, "work", `merged into ${into}`, at);
+  return { kept, dropped };
+}
+
 /** Whole days from one date to another, both YYYY-MM-DD. */
 const daysBetween = (from: string, to: string) =>
   Math.floor((Date.parse(to) - Date.parse(from)) / 86_400_000);
@@ -207,7 +239,11 @@ export function dueForCheck(list: QuestionList, day: string): Entry[] {
 }
 
 const cell = (s: string | undefined) =>
-  (s ?? "-").replace(/\|/g, "\\|").replace(/\s+/g, " ").trim() || "-";
+  (s ?? "-")
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(/\s+/g, " ")
+    .trim() || "-";
 
 const shortDate = (date: string) => {
   const d = new Date(`${date}T12:00:00Z`);
@@ -261,7 +297,7 @@ export const answerMessage = (closed: Closed, asked: string) =>
   ].join("\n");
 
 /** Whether an id is a question list entry's, not a task's. */
-export const isQuestionId = (id: string) => /^q\d+$/.test(id);
+export const isQuestionId = (id: string) => /^Q\d+$/.test(id);
 
 /**
  * An open entry as a page's waiting item. `clientIdOf` gives the task

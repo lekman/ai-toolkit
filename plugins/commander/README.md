@@ -612,7 +612,8 @@ refuses in another session, and says to send the question to the commander.
   permanent change is the operator's alone, and an answer by the commander
   is refused.
 - **An answer closes the entry** in the same step, and goes to every session
-  that asked, through the tasks server.
+  that asked, through the tasks server. So does an entry that its work
+  settles. `merge` folds a duplicate into the older entry, with its askers.
 - **An entry closes by itself** when its task is done or dropped, or its
   pull request merged: `questions.ts check`, which `/commander:nudge` runs
   on each tick. It also lists the entries open for a day or more for the

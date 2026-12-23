@@ -116,7 +116,9 @@ The Decide tab opens with **Waiting on you**: every open entry of the
 commander's question list (`/commander:questions`), and every to-do task
 that an earlier version saved and that still waits on the `operator` named
 in `day.json`, over all clients, one row per ask. A row from the list shows
-as done once its entry is answered.
+as done once its entry is answered. Answer a list row (an id such as `Q3`)
+with `/commander:questions`, not with `respond.ts close`, so the answer
+reaches every session that asked.
 What blocks a worker comes first, then the oldest. Read it out before the
 order, because an answer there frees a worker.
 

@@ -18,6 +18,9 @@ import { spawnSync } from "node:child_process";
  *   bun questions.ts answer <id> --answer <words> --by operator|commander
  *        [--rule <the standing rule or reason>]
  *   bun questions.ts close <id> --evidence <what settled it>
+ *   bun questions.ts merge <id> --into <older id>
+ *                                           the same question twice: move
+ *                                           its askers and links over
  *   bun questions.ts check [--dry-run]      close what its work settled;
  *                                           list what is due for a check
  *   bun questions.ts checked <id> [--ask-again <date>]
@@ -28,8 +31,8 @@ import { spawnSync } from "node:child_process";
  * text names money, credentials, customers, production or a permanent
  * change is the operator's alone, and `answer --by commander` refuses it.
  *
- * `answer` closes the entry in the same step and sends the answer to every
- * session that asked, through the tasks server, in the operator's own words
+ * `answer`, `close` and `check` close the entry and send the answer, or
+ * what settled it, to every session that asked, through the tasks server, in the operator's own words
  * when the operator gave it. An entry with a `--task` marks that task as
  * waiting on the commander while it is open, and takes the wait off when it
  * closes. `check` closes an entry whose task is done or dropped, or whose
@@ -62,6 +65,8 @@ import {
   dueForCheck,
   emptyList,
   type Entry,
+  matchOf,
+  mergeEntries,
   type QuestionList,
   refusal,
   render,
@@ -106,6 +111,12 @@ function markTask(entry: Entry, waiting: boolean, note: string): string {
   } catch (error) {
     return ` (task ${entry.task} not changed: ${(error as Error).message.split("\n")[0]})`;
   }
+}
+
+/** Take the wait off an entry's task, unless another open entry still links it. */
+function release(list: QuestionList, entry: Entry, note: string): string {
+  if (!entry.task || list.open.some((e) => e.task === entry.task)) return "";
+  return markTask(entry, false, note);
 }
 
 /** Send an answer to every session that asked. Returns the sessions told and those that were not. */
@@ -184,6 +195,8 @@ async function main(argv: string[]): Promise<void> {
     const session = option(argv, "--by");
     if (!client || !text || !session)
       fail("add needs --client, --text and --by", 2);
+    const task = option(argv, "--task");
+    const before = task ? matchOf(list, client, text)?.task : undefined;
     const { entry, joined } = addQuestion(list, {
       client,
       text,
@@ -191,27 +204,36 @@ async function main(argv: string[]): Promise<void> {
       at: now,
       recommended: option(argv, "--recommended"),
       holdsUp: option(argv, "--holds-up"),
-      task: option(argv, "--task"),
+      task,
       pr: option(argv, "--pr"),
       handoff: option(argv, "--handoff"),
       askAgain: option(argv, "--ask-again"),
       ...(argv.includes("--owner-only") ? { ownerOnly: true } : {}),
     });
     writeList(list);
-    const marked = joined
-      ? ""
-      : markTask(
+    // Mark the task when this question linked it: a new entry, or a joined one that had no task.
+    const linked =
+      !!task && entry.task === task && !(joined && before === task);
+    const marked = linked
+      ? markTask(
           entry,
           true,
           `Waits on question ${entry.id}: ${text.slice(0, 100)}`,
-        );
+        )
+      : "";
+    const unlinked =
+      task && entry.task !== task
+        ? ` (task ${task} not linked: ${entry.id} already links ${entry.task})`
+        : "";
     console.log(
       JSON.stringify({
         id: entry.id,
         joined,
         ownerOnly: entry.ownerOnly,
         askers: entry.askers.length,
-      }) + marked,
+      }) +
+        marked +
+        unlinked,
     );
     return;
   }
@@ -221,24 +243,48 @@ async function main(argv: string[]): Promise<void> {
     const session = option(argv, "--by");
     if (!client || !session) fail("add-list needs --client and --by", 2);
     const reply = await Bun.stdin.text();
-    // An item's reason in brackets, such as (identity), is not part of the question.
-    const items = toDoItems(reply).map((item) =>
-      item
-        .replace(/\s*\((?:identity|money|judge?ment)\b[^)]*\)\s*$/i, "")
-        .trim(),
-    );
-    const out = items.map((text) => {
+    // An item's reason in brackets, such as (identity), is not part of the
+    // question, but identity and money make it the operator's alone.
+    const items = toDoItems(reply).map((item) => {
+      const reason = /\s*\((identity|money|judge?ment)\b[^)]*\)\s*$/i.exec(
+        item,
+      );
+      return {
+        text: (reason ? item.slice(0, reason.index) : item).trim(),
+        ownerOnly: /^(?:identity|money)$/i.test(reason?.[1] ?? ""),
+      };
+    });
+    const out = items.map(({ text, ownerOnly }) => {
       const { entry, joined } = addQuestion(list, {
         client,
         text,
         session,
         at: now,
         handoff: option(argv, "--handoff"),
+        ...(ownerOnly ? { ownerOnly: true } : {}),
       });
       return { id: entry.id, joined, ownerOnly: entry.ownerOnly };
     });
     if (out.length) writeList(list);
     console.log(JSON.stringify(out));
+    return;
+  }
+
+  if (command === "merge") {
+    const id = argv[1];
+    const into = option(argv, "--into");
+    if (!id || !into || id === into)
+      fail("merge needs <id> --into <older id>", 2);
+    const { kept, dropped } = mergeEntries(list, id, into, now);
+    writeList(list);
+    // The task wait stays: the question is still open, now under the older entry.
+    const freed =
+      dropped.task && kept.task !== dropped.task
+        ? ` (task ${dropped.task} stays waiting: ${into} links ${kept.task ?? "no task"})`
+        : "";
+    console.log(
+      JSON.stringify({ id, into, askers: kept.askers.length }) + freed,
+    );
     return;
   }
 
@@ -268,15 +314,12 @@ async function main(argv: string[]): Promise<void> {
     }
     const closed = closeEntry(list, id, closedBy, answer, now);
     writeList(list);
-    const marked = markTask(
+    const marked = release(
+      list,
       entry,
-      false,
-      `Question ${id} answered: ${answer.slice(0, 100)}`,
+      `Question ${id} closed: ${answer.slice(0, 100)}`,
     );
-    const { told, failed } =
-      command === "answer"
-        ? await tell(closed, entry)
-        : { told: [], failed: [] };
+    const { told, failed } = await tell(closed, entry);
     console.log(
       JSON.stringify({ id, closed: closedBy, told, failed }) + marked,
     );
@@ -298,8 +341,8 @@ async function main(argv: string[]): Promise<void> {
 
   if (command === "check") {
     const dry = argv.includes("--dry-run");
-    const settled: { id: string; evidence: string }[] = [];
-    for (const entry of [...list.open]) {
+    const found: { entry: Entry; evidence: string }[] = [];
+    for (const entry of list.open) {
       let evidence: null | string = null;
       if (entry.task) {
         const state = taskState(entry.task);
@@ -308,12 +351,25 @@ async function main(argv: string[]): Promise<void> {
       }
       if (!evidence && entry.pr && merged(entry.pr))
         evidence = `${entry.pr} merged`;
-      if (!evidence) continue;
-      settled.push({ id: entry.id, evidence });
-      if (!dry) closeEntry(list, entry.id, "work", evidence, now);
+      if (evidence) found.push({ entry, evidence });
     }
-    if (!dry && settled.length) writeList(list);
-    const due = dueForCheck(list, day).map((e) => ({
+    const settled: { id: string; evidence: string; told?: string[] }[] = [];
+    // The reads above can take a while: close on the list as it is now.
+    const current = dry ? list : readList();
+    for (const { entry, evidence } of found) {
+      const open = current.open.find((e) => e.id === entry.id);
+      if (!open) continue;
+      if (dry) {
+        settled.push({ id: entry.id, evidence });
+        continue;
+      }
+      const closed = closeEntry(current, entry.id, "work", evidence, now);
+      writeList(current);
+      release(current, open, `Question ${entry.id} closed: ${evidence}`);
+      const { told } = await tell(closed, open);
+      settled.push({ id: entry.id, evidence, told });
+    }
+    const due = dueForCheck(current, day).map((e) => ({
       id: e.id,
       client: e.client,
       text: e.text,

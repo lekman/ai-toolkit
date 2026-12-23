@@ -43,6 +43,10 @@ lets `check` close the entry when the pull request merges. A card-only
 client's question text stays in its own tools: add only the task id and a
 short title with no client content.
 
+When an entry turns out to ask the same as an older one in other words,
+fold it in, so the answer reaches every asker:
+`$Q merge <newer id> --into <older id>`.
+
 ## Answer It
 
 Decide each new entry in the same turn:
@@ -56,8 +60,9 @@ Decide each new entry in the same turn:
 
 An entry about money, credentials, customers, production or a permanent
 change is the operator's alone. The list marks it `(operator)`, and
-`--by commander` refuses it. `answer` closes the entry and sends the answer
-to every session that asked; the output lists any session it could not
+`--by commander` refuses it. A worker's item marked `(identity)` or
+`(money)` is the operator's too. `answer` closes the entry and sends the
+answer to every session that asked; the output lists any session it could not
 reach, so tell that one through Herdr.
 
 ## Keep It Current

@@ -78,8 +78,9 @@ them already.
   list and never raise it as an ask.
 - **One entry per question.** `questions.ts add` joins a question to the
   open entry it matches. When it adds a second entry for the same question
-  in other words, close the newer one with
-  `questions.ts close <id> --evidence "same as <older id>"`.
+  in other words, fold it into the older one with
+  `questions.ts merge <newer id> --into <older id>`, which moves its askers
+  and links, so the answer reaches them all.
 - **Scale.** When work queues behind a busy session, run `/commander:scale` and
   recommend opening another session rather than waiting.
 

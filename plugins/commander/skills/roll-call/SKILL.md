@@ -46,7 +46,7 @@ the machine, such as `server/t17`. This terminal's own address is
 
 - **`hc send` refuses because Commander is blocked** → Commander waits on a
   prompt. Say so, and give the operator a To do item to answer it in
-  Commander's terminal, or in Beam. Do not force the send, because Enter
+  Commander's terminal, or from Atlas. Do not force the send, because Enter
   could pick a choice on that prompt.
 - **No match, or no `hc`** → Commander is not running in Herdr. Say which,
   and give the operator Commander's start command from

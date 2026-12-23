@@ -243,3 +243,8 @@ sources:
       Jev judges only the To do sweep, merging duplicates stays with the rule,
       and a failed call keeps an ask open.
     from: "Commander brief H-1223-7, 23 December 2026: the operator chose Jev on for closing only"
+  - id: SRC-43
+    text: >-
+      The commander asks every item of its To do list with AskUserQuestion,
+      so the operator clicks an answer and never types one.
+    from: "Commander brief H-1223-29, 23 December 2026: the operator chose Commander only for this check"

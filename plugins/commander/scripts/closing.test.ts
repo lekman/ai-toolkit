@@ -1,14 +1,18 @@
 import { describe, expect, it } from "bun:test";
-import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  ASK_REASON,
+  askedSinceTyped,
   handsOver,
   hasToDo,
+  isCommanderSession,
   itemsWithoutReason,
   lastReply,
   needsToDo,
+  problem,
   REASON,
   toDoItems,
   verdict,
@@ -310,5 +314,107 @@ describe("a To do item says what stopped the agent", () => {
     expect(
       await verdict({ last_assistant_message: list }, {}, quick),
     ).toBeNull();
+  });
+});
+
+const asking = JSON.stringify({
+  type: "assistant",
+  message: {
+    content: [{ type: "tool_use", name: "AskUserQuestion", input: {} }],
+  },
+});
+const answered = JSON.stringify({
+  type: "user",
+  message: { content: [{ type: "tool_result", content: "Merge it" }] },
+});
+const list = "Merged.\n\n**To do**\n1. Approve #4. (identity)";
+
+describe("the commander asks its To do list", () => {
+  it("sends a commander's list back once when nothing was asked since the user's message", async () => {
+    const path = transcript(typed("go"), said(list));
+    expect(
+      await verdict({ transcript_path: path }, herdr, quick, true),
+    ).toEqual({ decision: "block", reason: ASK_REASON });
+    expect(
+      await verdict(
+        { transcript_path: path, stop_hook_active: true },
+        herdr,
+        quick,
+        true,
+      ),
+    ).toBeNull();
+  });
+
+  it("lets the list through when an AskUserQuestion was shown or answered in the turn", async () => {
+    const shown = transcript(typed("go"), asking, said(list));
+    expect(
+      await verdict({ transcript_path: shown }, herdr, quick, true),
+    ).toBeNull();
+    const done = transcript(typed("go"), asking, answered, said(list));
+    expect(
+      await verdict(
+        { transcript_path: done, last_assistant_message: list },
+        herdr,
+        quick,
+        true,
+      ),
+    ).toBeNull();
+  });
+
+  it("counts only questions since the user's last message", () => {
+    expect(askedSinceTyped([typed("a"), asking, typed("b")])).toBe(false);
+    expect(askedSinceTyped([typed("a"), asking, answered])).toBe(true);
+  });
+
+  it("does not check other sessions, or a commander reply with no list", async () => {
+    const path = transcript(typed("go"), said(list));
+    expect(await verdict({ transcript_path: path }, herdr, quick)).toBeNull();
+    const plain = transcript(typed("go"), said("I merged it."));
+    expect(
+      await verdict({ transcript_path: plain }, herdr, quick, true),
+    ).toBeNull();
+    expect(
+      await verdict(
+        { transcript_path: path },
+        { ...herdr, CLOSING_CHECK: "off" },
+        quick,
+        true,
+      ),
+    ).toBeNull();
+  });
+
+  it("names every problem in the one send-back", () => {
+    const reason = problem("Done.\n\n**To do**\n1. Approve #4.", {
+      commander: true,
+    });
+    expect(reason).toContain("does not say what stopped you");
+    expect(reason).toContain(ASK_REASON);
+  });
+
+  it("knows the commander by its session name", () => {
+    const home = mkdtempSync(join(tmpdir(), "closing-roster-"));
+    const roster = join(home, "commander.json");
+    writeFileSync(
+      roster,
+      JSON.stringify({
+        commander: "Chief",
+        agents: [{ name: "Chief-api" }],
+      }),
+    );
+    const sessions = join(home, "sessions");
+    mkdirSync(sessions);
+    const name = (id: string, n: string) =>
+      writeFileSync(
+        join(sessions, `${id}.json`),
+        JSON.stringify({ sessionId: id, name: n }),
+      );
+    name("a", "Chief");
+    name("b", "Chief-2");
+    name("c", "Chief-api");
+    const env = { COMMANDER_ROSTER: roster, CLAUDE_SESSIONS_DIR: sessions };
+    expect(isCommanderSession("a", env)).toBe(true);
+    expect(isCommanderSession("b", env)).toBe(true);
+    expect(isCommanderSession("c", env)).toBe(false);
+    expect(isCommanderSession("x", env)).toBe(false);
   });
 });

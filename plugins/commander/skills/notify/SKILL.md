@@ -45,9 +45,9 @@ which needs retry handling the script does not do.
 
 The commander asks with `AskUserQuestion`, in a Herdr terminal or not. In
 Herdr, Atlas shows the session as waiting on the operator, who answers in
-the terminal or from Atlas. To ask without stopping, and to have the phone
-remind the operator while the question waits, ask through the pending list
-instead, and carry on with other work:
+the terminal or from Atlas. To have the phone remind the operator while a
+question waits, also record it in the pending list, and remove it once it is
+answered:
 
 ```bash
 $NOTIFY ask --key <key> --question "<the question in one line>" \

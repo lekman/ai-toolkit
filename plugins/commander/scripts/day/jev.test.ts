@@ -263,6 +263,52 @@ describe("with the switch off", () => {
   });
 });
 
+describe("the switch for the sweep only", () => {
+  it("turns on the sweep's judge but not the answer's", () => {
+    const settings = jevSettings({ on: true }, "home");
+    expect(settings.on).toBe(true);
+    expect(settings.answers).toBe(false);
+    const config = {
+      clients: {},
+      homeClientId: "home",
+      jev: { on: true },
+    } as unknown as Config;
+    expect(heldJudge(config, [])).toBeDefined();
+    expect(
+      settledBy(config, [{ id: "t1", clientId: "home", ask: "x" }], "y", []),
+    ).toBeNull();
+  });
+
+  it("needs on as well as answers for the answer's judge", () => {
+    expect(jevSettings({ answers: true }, "home").answers).toBe(false);
+    expect(jevSettings({ on: true, answers: true }, "home").answers).toBe(true);
+  });
+
+  it("keeps an ask open when the call fails, though the rule would close it", () => {
+    // No key and no tools on the PATH, so reading the key fails at once and nothing is sent.
+    const saved = process.env.TYPESAFE_API_KEY;
+    const path = process.env.PATH;
+    delete process.env.TYPESAFE_API_KEY;
+    process.env.PATH = "/nonexistent";
+    try {
+      const config = {
+        clients: {},
+        homeClientId: "home",
+        jev: { on: true, tokenFile: "/nonexistent/jev-test-token" },
+      } as unknown as Config;
+      const warnings: string[] = [];
+      const judge = heldJudge(config, warnings)!;
+      const ask = { id: "t1", clientId: "home", title: "Approve the plan" };
+      expect(judge(ask as never, ["Something else entirely"])).toBe(true);
+      expect(judge(ask as never, ["Another thing"])).toBe(true);
+      expect(warnings.length).toBe(1);
+    } finally {
+      process.env.PATH = path;
+      if (saved !== undefined) process.env.TYPESAFE_API_KEY = saved;
+    }
+  });
+});
+
 describe("score", () => {
   const outcome = (
     truth: boolean | null,

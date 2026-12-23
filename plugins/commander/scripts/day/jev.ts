@@ -13,8 +13,10 @@
 
 /** The switch and its settings, from day.json's `jev` block. */
 export interface JevConfig {
-  /** Ask Jev at all. Default false. */
+  /** Ask Jev in the To do sweep. Default false. */
   on?: boolean;
+  /** Also ask Jev which of several asks an answer settles, in `respond.ts answered`. Needs `on`. Default false. */
+  answers?: boolean;
   /** The model, by version, never the moving alias. */
   model?: string;
   /** A probability at or above this is a yes. */
@@ -229,6 +231,7 @@ export function jevSettings(
   );
   return {
     on,
+    answers: on && config?.answers === true,
     model: config?.model ?? JEV_DEFAULTS.model,
     yes: config?.yes ?? JEV_DEFAULTS.yes,
     no: config?.no ?? JEV_DEFAULTS.no,

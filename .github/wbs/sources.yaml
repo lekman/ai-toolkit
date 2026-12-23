@@ -238,3 +238,8 @@ sources:
       limit, check one figure of it, and hand work to the strong model after
       two failures, as an experiment measured against the week before.
     from: "Commander brief H-1222-36, 22 December 2026: subagent model rules as an experiment, which the operator agreed to"
+  - id: SRC-42
+    text: >-
+      Jev judges only the To do sweep, merging duplicates stays with the rule,
+      and a failed call keeps an ask open.
+    from: "Commander brief H-1223-7, 23 December 2026: the operator chose Jev on for closing only"

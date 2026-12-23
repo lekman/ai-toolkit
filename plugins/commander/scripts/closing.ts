@@ -437,9 +437,10 @@ export function replyOf(input: StopInput): string {
 }
 
 /**
- * Hand a reply that ends with a To do list to todo-tasks.ts, which records
- * each item as a task that waits on the operator. It runs on its own, so
- * the stop does not wait for the task database.
+ * Hand a reply that ends with a To do list to todo-tasks.ts, which closes
+ * the session's earlier to-do tasks that the list no longer holds. It adds
+ * no task. It runs on its own, so the stop does not wait for the task
+ * database.
  */
 function recordToDos(input: StopInput & { session_id?: string; cwd?: string }) {
   if (process.env.TODO_TASKS === "off") return;

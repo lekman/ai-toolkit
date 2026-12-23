@@ -1,9 +1,11 @@
 #!/usr/bin/env bun
 /**
- * todo-tasks — record the To do list a session's reply ends with as tasks
- * that wait on the operator, so the evening wrap and the morning brief show
- * them. The Stop hook starts it in the background after a reply that ends
- * with a To do list.
+ * todo-tasks — close the to-do tasks that a session's To do list no longer
+ * holds. A To do item is not saved as a task any more: the task database
+ * holds work, and questions go to the commander's list. Tasks that earlier
+ * versions saved from To do lists still close here, as each session's list
+ * moves on. The Stop hook starts it in the background after a reply that
+ * ends with a To do list.
  *
  * Usage: bun todo-tasks.ts < {"reply": "...", "sessionId": "...", "cwd": "..."}
  *        bun todo-tasks.ts < {"reply": "...", "session": "<session name>"}
@@ -14,9 +16,7 @@
  * do list of a session that runs on another machine, with the `handoffs`
  * its reply named.
  *
- * Each task it adds carries the handoff ids the reply names. After the
- * list is recorded, the session's own open to-dos that the list no longer
- * holds are closed: see `sweepToDos` in day/waiting-io.ts. The commander's
+ * The session's own open to-dos that the list no longer holds are closed: see `sweepToDos` in day/waiting-io.ts. The commander's
  * list closes only asks that also have an answer recorded. The list is
  * kept in todo-last.json, and `sweep` runs the same check again for every
  * session there and prints what it closed as JSON, for /commander:nudge.
@@ -27,14 +27,6 @@
  * read.
  *
  * It does nothing unless ~/.claude/commander/day.json names an `operator`.
- * Each item gets its own client, by the rules in todo-logic.ts: a client
- * the item names (a repository, a ticket key, a client's id or name), then
- * a roster agent it names, then the session's own client. The commander's
- * own client is `homeClientId`, else obsidian.json's `default_client`, and
- * never the client of the folder it runs in. An item with no client is not
- * recorded. It never adds the same ask twice, an ask in other words about
- * the same pull request, ticket or address included, and it does not raise
- * an ask again on the day it was closed: see day/waiting-io.ts.
  *
  * Exit code: always 0, because nothing waits for it. What it did, or why it
  * did nothing, including a machine whose day.json names no operator, goes
@@ -50,35 +42,20 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { obsidianClients } from "./ask.system.ts";
 import { home, readConfig, tasks } from "./day/io.ts";
 import { heldJudge } from "./day/jev.system.ts";
-import { today } from "./day/model.ts";
-import { ghEventsConfig } from "./day/prs-io.ts";
-import { repoClients } from "./day/prs.ts";
 import { decisionSince } from "./day/respond-rules.ts";
 import {
   database,
   type Database,
   type Full,
   operatorOf,
-  recordToDos,
   sweepToDos,
   type Swept,
 } from "./day/waiting-io.ts";
 import { toDoItems } from "./day/waiting.ts";
-import { DEFAULTS, handoffIds } from "./events-logic.ts";
 import { sessionName } from "./roster.ts";
-import {
-  type ClientMaps,
-  dayClientNames,
-  isCommander,
-  itemClient,
-  type Roster,
-  sessionClient,
-  type TaskClient,
-  ticketClients,
-} from "./todo-logic.ts";
+import { isCommander, type Roster, type TaskClient } from "./todo-logic.ts";
 
 /** The last To do list of one session, and when it was written. */
 export interface LastList {
@@ -115,18 +92,6 @@ export function keepLast(session: string, list: LastList): boolean {
   mkdirSync(home(), { recursive: true });
   writeFileSync(lastFile(), `${JSON.stringify(Object.fromEntries(all))}\n`);
   return true;
-}
-
-/** The handoff pattern from events.json, or the default one. */
-function handoffPattern(): string {
-  try {
-    const own = JSON.parse(
-      readFileSync(join(home(), "events.json"), "utf8"),
-    ) as { handoffPattern?: string };
-    return own.handoffPattern ?? DEFAULTS.handoffPattern;
-  } catch {
-    return DEFAULTS.handoffPattern;
-  }
 }
 
 const clientIds = () => tasks<TaskClient[]>(["clients"]).map((c) => c.id);
@@ -274,59 +239,18 @@ if (import.meta.main && process.argv[2] === "sweep") {
       note("skipped: the session has no name");
       process.exit(0);
     }
-    // With no roster, items fall back to the default client or name their own.
     const known = readRoster();
-    const roster = known ?? {};
-    const obsidian = obsidianClients();
-    const names: Record<string, string> = {};
-    for (const name of [
-      ...Object.values(obsidian.clients ?? {}),
-      ...Object.keys(obsidian.planner ?? {}),
-    ])
-      names[name] = name;
-    const maps: ClientMaps = {
-      clients: tasks<TaskClient[]>(["clients"]),
-      names: { ...names, ...dayClientNames(config.clients) },
-      repos: repoClients(ghEventsConfig(), config.repoClients),
-      roster,
-      tickets: ticketClients(obsidian.planner, config.ticketClients),
-    };
-    const fallback = sessionClient(
-      roster,
-      session,
-      input.cwd ?? "",
-      config.homeClientId ?? obsidian.default_client,
-    );
     const reply = input.reply ?? "";
     const listedAt = Number.isNaN(Date.parse(input.at ?? ""))
       ? new Date().toISOString()
       : input.at!;
-    const done = recordToDos({
-      reply,
-      session,
-      clientFor: (item) => itemClient(item, maps, fallback),
-      operator,
-      day: today(config.timezone),
-      handoffs: input.handoffs ?? handoffIds(reply, handoffPattern()),
-    });
-    if (done.length)
-      note(
-        `${session}: ${done.map((d) => `${d.action}${d.clientId ? ` ${d.clientId}` : ""}${d.id ? ` ${d.id}` : ""}`).join(", ")}`,
-      );
     const items = toDoItems(reply);
     if (items.length) {
       const list = { at: listedAt, items };
       const warnings: string[] = [];
       // A list older than the one kept says nothing about what is open now.
       const swept = keepLast(session, list)
-        ? sweep(
-            known,
-            session,
-            list,
-            operator,
-            maps.clients.map((c) => c.id),
-            warnings,
-          )
+        ? sweep(known, session, list, operator, clientIds(), warnings)
         : [];
       if (swept.length)
         note(

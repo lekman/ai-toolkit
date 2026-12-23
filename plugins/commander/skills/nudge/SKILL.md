@@ -137,10 +137,11 @@ the handoff on a tick where the worker is no longer in the list.
 
 ## Step 1c: To-dos That Left a Worker's List
 
-A to-do at the end of a worker's reply becomes a task that waits on the
-operator. When the worker's later To do list no longer holds the item, the
-task is closed. The recorder does this when it records the list. Run the
-same check on every tick, so a close that failed is tried again:
+A to-do is not saved as a task any more, but earlier versions saved each
+item of a worker's To do list as a task that waits on the operator. When
+the worker's later To do list no longer holds the item, that task is
+closed. The Stop hook does this when a list is written. Run the same check
+on every tick, so a close that failed is tried again:
 
 ```bash
 bun <skill-base-dir>/../../scripts/todo-tasks.ts sweep

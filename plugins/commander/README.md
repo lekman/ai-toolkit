@@ -460,8 +460,10 @@ task whose `blockedOn.waitingFor` is the operator's name.
        `--dry-run`, both list what they would settle and change no task.
 - `TODO_TASKS=off` turns the recording off for a session. What it did, and
   why it skipped a reply, is in `~/.claude/commander/todo-tasks.log`.
-- A trial switch adds TypeSafe's Jev as a second judge for ways 1 and 2.
-  It is off unless `day.json` has `"jev": { "on": true }`. Jev returns the
+- A switch adds TypeSafe's Jev as a second judge for ways 1 and 2.
+  `"jev": { "on": true }` in `day.json` turns it on for the sweep (way 1)
+  only. Way 2, which of several asks an answer settles, also needs
+  `"answers": true`. Merging a new to-do into an open task never asks Jev. Jev returns the
   probability that the list still holds the ask, or that the answer settles
   it. At or above `yes` (0.7) or at or below `no` (0.3), Jev's answer
   stands. Between them, or when Jev was not asked, the text rule decides
@@ -471,11 +473,13 @@ task whose `blockedOn.waitingFor` is the operator's name.
   holds an email address or a long number is not sent. Before that check,
   each name in `jev.roles` is replaced by its role, such as "the reviewer",
   and the operator's name by "the operator". One sweep or one answer makes
-  at most `jev.maxCalls` (10) calls, and none after one fails; the rule
-  decides the rest. A clear no
+  at most `jev.maxCalls` (10) calls, and none after one fails. After a
+  failed call the sweep keeps every ask left in the run open; when the
+  calls are used up, the rule decides the rest. A clear no
   from Jev on an ask the rule saw listed closes it and is noted in the log. The key is read from
   1Password with the service account's token in `jev.tokenFile`, in the
-  same command as the call. `bun scripts/day/jev-trial.ts --cases <file>`
+  same command as the call. `"on": false` turns it off again.
+  `bun scripts/day/jev-trial.ts --cases <file>`
   scores both judges against cases whose answers a person has set.
 
 ### Pull Requests and the Calendar on the Day Pages

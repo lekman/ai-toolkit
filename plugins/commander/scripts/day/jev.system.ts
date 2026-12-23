@@ -117,6 +117,14 @@ export function callJev(request: JevRequest, settings: JevSettings): unknown {
   }
 }
 
+/** The probability in a reply. A reply without one counts as a failed call, so it is never read as a no. */
+function answerOf(response: unknown, question: string): number {
+  const p = noulOf(response, question);
+  if (p === null)
+    throw new Error(`Jev: the reply has no answer to ${question}.`);
+  return p;
+}
+
 /** What a judge needs to know about the clients' names. */
 export interface Blocked {
   names: readonly string[];
@@ -142,7 +150,7 @@ export function stillAsked(
   return within(
     budget,
     () =>
-      noulOf(
+      answerOf(
         callJev(stillAskedRequest(settings.model, ask, toDo), settings),
         "still_asked",
       ),
@@ -165,7 +173,7 @@ export function settles(
   return within(
     budget,
     () =>
-      noulOf(
+      answerOf(
         callJev(settlesRequest(settings.model, ask, answer), settings),
         "settles",
       ),
@@ -195,8 +203,8 @@ export function blockedOf(config: Config): Blocked {
  * After `maxCalls` calls in one sweep, or after a call fails, the rule
  * decides alone. Only asks that are sent use up a call. A clear no
  * from Jev on an ask the rule saw listed is noted in warnings, because it
- * closes the ask. Undefined with the switch off, so the sweep keeps its
- * own rule.
+ * closes the ask. Once a call has failed, every ask left in the run stays
+ * open. Undefined with the switch off, so the sweep keeps its own rule.
  */
 export function heldJudge(
   config: Config,
@@ -216,6 +224,8 @@ export function heldJudge(
       warnings,
       budget,
     );
+    // A failed call keeps the ask open: an outage must not close asks.
+    if (p === null && budget.failed) return true;
     const judged = decide(p, rule, settings);
     if (rule && !judged.value)
       warnings.push(
@@ -227,7 +237,7 @@ export function heldJudge(
 
 /**
  * Which of several asks an answer settles, by Jev. Null, so the rule (ask
- * which) stands, when Jev is off, when there are more asks than `maxCalls`,
+ * which) stands, when Jev is off or `jev.answers` is not set, when there are more asks than `maxCalls`,
  * when any answer falls between the thresholds, or when Jev says the answer
  * settles none of them.
  */
@@ -238,7 +248,7 @@ export function settledBy(
   warnings: string[],
 ): string[] | null {
   const settings = settingsOf(config);
-  if (!settings.on || !asks.length || asks.length > settings.maxCalls)
+  if (!settings.answers || !asks.length || asks.length > settings.maxCalls)
     return null;
   const blocked = blockedOf(config);
   const budget: Budget = { left: settings.maxCalls, failed: false };

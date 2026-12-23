@@ -150,6 +150,7 @@ nodes:
         SRC-25,
         SRC-34,
         SRC-39,
+        SRC-42,
         SRC-26,
         SRC-27,
         SRC-35,
@@ -298,12 +299,32 @@ nodes:
     depends_on: []
     pipeline: pull-request
     size: M
+  - id: F-23
+    issue: 450
+    type: feature
+    title: A fast decision model helps close asks
+    outcome: A fast decision model helps close asks to the operator that a text rule gets wrong, and never closes one when it cannot answer.
+    parent: E-2
+    covers: [SRC-42]
+    non_goals:
+      - Merging a new to-do into an open task by the model's judgement
+      - Sending client content to the model
+    depends_on: []
+  - id: S-65
+    issue: 448
+    type: story
+    title: The Jev switch judges the To do sweep only, and keeps asks open when it fails
+    outcome: With the Jev switch on, only the To do sweep asks Jev; which ask an answer settles needs its own setting; and a failed call keeps the sweep's asks open.
+    parent: F-23
+    depends_on: []
+    pipeline: pull-request
+    size: S
   - id: S-55
     issue: 409
     type: story
     title: A fast decision model can judge whether a reply answers an ask, behind a switch
     outcome: With a switch that is off by default, a fast decision model judges whether a worker's reply answers an open ask, and the text rule decides whenever its answer is unclear.
-    parent: F-6
+    parent: F-23
     depends_on: []
     pipeline: pull-request
     size: S

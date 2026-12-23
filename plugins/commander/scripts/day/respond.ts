@@ -33,7 +33,7 @@
  * or --all says it covers each of them. When --answer closes nothing,
  * because no open ask matches or none of the matches could be closed, it
  * prints the open asks it read, so the right --for or --id can be given,
- * and exits 4. With day.json's `jev.on`, Jev is asked first whether the
+ * and exits 4. With day.json's `jev.on` and `jev.answers`, Jev is asked first whether the
  * answer settles each of several matches; when every answer is clear, it
  * closes those Jev says yes to (see jev.ts).
  *

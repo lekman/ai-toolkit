@@ -8,7 +8,7 @@
  * Usage: bun todo-tasks.ts < {"reply": "...", "sessionId": "...", "cwd": "..."}
  *        bun todo-tasks.ts < {"reply": "...", "session": "<session name>"}
  *
- *        bun todo-tasks.ts sweep
+ *        bun todo-tasks.ts sweep [--dry-run [--jev on|off]]
  *
  * The second form is for the hub, where events.ts listen hands over the To
  * do list of a session that runs on another machine, with the `handoffs`
@@ -20,6 +20,8 @@
  * list closes only asks that also have an answer recorded. The list is
  * kept in todo-last.json, and `sweep` runs the same check again for every
  * session there and prints what it closed as JSON, for /commander:nudge.
+ * With --dry-run it closes nothing and prints what it would close; --jev
+ * then judges with the Jev switch on or off, whatever day.json says.
  * It exits 1 when the task database could not be read, and 3 when the
  * check was not whole: a search was cut short, or the roster could not be
  * read.
@@ -57,6 +59,7 @@ import { repoClients } from "./day/prs.ts";
 import { decisionSince } from "./day/respond-rules.ts";
 import {
   database,
+  type Database,
   type Full,
   operatorOf,
   recordToDos,
@@ -156,6 +159,7 @@ function sweep(
   clients: readonly string[],
   warnings: string[],
   judge: ReturnType<typeof heldJudge> = heldJudge(readConfig(), warnings),
+  db: Database = database,
 ): Swept[] {
   if (!roster) {
     warnings.push(
@@ -183,7 +187,7 @@ function sweep(
       relays: roster.commander && !relay ? [roster.commander] : [],
       stillHeld: judge,
     },
-    database,
+    db,
     warnings,
   );
 }
@@ -196,11 +200,27 @@ if (import.meta.main && process.argv[2] === "sweep") {
     if (operator) {
       const clients = clientIds();
       const roster = readRoster();
+      const dry = process.argv.includes("--dry-run");
+      const jev = process.argv[process.argv.indexOf("--jev") + 1];
+      const config = readConfig();
+      if (dry && process.argv.includes("--jev"))
+        config.jev = { ...config.jev, on: jev === "on" };
       // One judge for the whole run, so jev.maxCalls caps the run and not each session.
-      const judge = heldJudge(readConfig(), warnings);
+      const judge = heldJudge(config, warnings);
+      // A dry run reads as a real one does and writes nothing.
+      const db: Database = dry ? { ...database, done: () => {} } : database;
       for (const [session, list] of Object.entries(readLast()))
         closed.push(
-          ...sweep(roster, session, list, operator, clients, warnings, judge),
+          ...sweep(
+            roster,
+            session,
+            list,
+            operator,
+            clients,
+            warnings,
+            judge,
+            db,
+          ),
         );
     }
     console.log(JSON.stringify(closed, null, 2));

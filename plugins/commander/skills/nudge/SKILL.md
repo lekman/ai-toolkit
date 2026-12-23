@@ -174,6 +174,20 @@ Use `--all` only when the worker's final reply ended with no To do list,
 because an ask that the reply still lists is still open. Never close an
 ask without an answer or a `DONE` to quote.
 
+## Step 1d: The Question List
+
+Run the commander's question check on every tick:
+
+```bash
+bun <skill-base-dir>/../../scripts/questions.ts check
+```
+
+It closes the entries whose task is done or dropped, or whose pull request
+merged, and prints them under `settled`. Report each one in Step 4. Under
+`due` are the entries open for a day or more that were not checked today:
+check each against its work as `/commander:questions` says. The list, not
+the task database, says what waits on the operator.
+
 ## Step 2: Decide per Agent
 
 Go through the roster agents in roster order. When an agent's state differs

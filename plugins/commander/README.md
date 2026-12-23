@@ -52,6 +52,11 @@ act in without you.
 - [ask](skills/ask/SKILL.md): ask the owner through Atlas and keep working,
   message another agent on any machine or account, and read this session's
   messages. Its hooks run in every session, not only the commander's.
+- [questions](skills/questions/SKILL.md): the commander's question list,
+  one entry for each open question or confirmation for the operator,
+  however many sessions ask it. The commander answers what is easy to undo
+  or covered by a standing rule, asks the operator the rest, and each answer
+  goes back to every session that asked. Questions are not tasks.
 - [brief](skills/brief/SKILL.md): start the day with one page on the
   tailnet. Scripts read the task database, a capacity log and the calendars,
   say whether the day is overloaded against a usual day of that weekday,
@@ -587,6 +592,36 @@ fails when the committed schema is out of date.
   terminals at the last snapshot, and `last-sessions.previous.json`, the list
   before a snapshot dropped sessions. `last-restore.md` and `.json`: what the
   last restore did. `bin/restore-run.sh`: the launcher the launchd jobs call.
+
+## The Question List
+
+The task database and the dashboard hold work only. A question or a
+confirmation for the operator is one entry on the commander's list, kept by
+[scripts/questions.ts](scripts/questions.ts) in
+`~/.claude/commander/questions.json`, with `questions.md` beside it as a
+page. Only the roster's commander writes it; every other command but `show`
+refuses in another session, and says to send the question to the commander.
+
+- **One entry per question.** A question that matches an open entry of the
+  same client, by the same rules that match to-dos (`sameSubject` in
+  [scripts/day/waiting.ts](scripts/day/waiting.ts)), joins it with its
+  session as one more asker.
+- **The commander answers or asks.** It answers what is easy to undo or a
+  standing rule covers, and names the rule. It asks the operator the rest.
+  An entry whose text names money, credentials, customers, production or a
+  permanent change is the operator's alone, and an answer by the commander
+  is refused.
+- **An answer closes the entry** in the same step, and goes to every session
+  that asked, through the tasks server.
+- **An entry closes by itself** when its task is done or dropped, or its
+  pull request merged: `questions.ts check`, which `/commander:nudge` runs
+  on each tick. It also lists the entries open for a day or more for the
+  commander to check.
+- **Work that waits says so on its own task.** An entry added with `--task`
+  marks that task as waiting on the commander, and the mark comes off when
+  the entry closes. `QUESTIONS_TASKS=off` leaves tasks alone.
+- The brief's and the wrap's **Waiting on you** read the list, together with
+  the to-do tasks that earlier versions saved until those close.
 
 ## A To Do List Says What Waits on the Owner
 

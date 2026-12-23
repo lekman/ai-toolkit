@@ -112,8 +112,11 @@ page's link and the index's link. Exit code 1 means the task database could not 
 always leads to the newest brief, so a bookmark stays current after each
 refresh. The wrap has the same at `<archive site>/wrap/`.
 
-The Decide tab opens with **Waiting on you**: every open task that waits
-on the `operator` named in `day.json`, over all clients, one row per ask.
+The Decide tab opens with **Waiting on you**: every open entry of the
+commander's question list (`/commander:questions`), and every to-do task
+that an earlier version saved and that still waits on the `operator` named
+in `day.json`, over all clients, one row per ask. A row from the list shows
+as done once its entry is answered.
 What blocks a worker comes first, then the oldest. Read it out before the
 order, because an answer there frees a worker.
 

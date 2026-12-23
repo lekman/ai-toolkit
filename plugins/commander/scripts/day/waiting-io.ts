@@ -3,7 +3,16 @@
  * database. A task waits on someone when it is blocked and its blockedOn
  * names them, which is what `tasks add --waiting-on` writes.
  */
-import { type Config, report, tasks } from "./io.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  asWaitingItem,
+  emptyList,
+  isQuestionId,
+  type QuestionList,
+} from "../questions-logic.ts";
+import { type Config, home, report, tasks } from "./io.ts";
 import { isWorkingDay, type Item, nextWorkingDay } from "./model.ts";
 import {
   type Ask,
@@ -702,6 +711,30 @@ export const named = (held: readonly Held[], config: Config): Held[] =>
 /** The operator's name from the config, or null when the waiting list is off. */
 export const operatorOf = (config: Config) => config.operator?.trim() || null;
 
+/** The commander's question list, or an empty one when it is missing or cannot be read. */
+export function questionList(
+  path = join(home(), "questions.json"),
+): QuestionList {
+  try {
+    if (!existsSync(path)) return emptyList();
+    return { ...emptyList(), ...JSON.parse(readFileSync(path, "utf8")) };
+  } catch {
+    return emptyList();
+  }
+}
+
+/** A client id for a list entry's client: an id or a name, matched without case, else the name itself. */
+function clientIdOf(clients: readonly { id: string; name?: string }[]) {
+  return (client: string) => {
+    const c = client.trim().toLowerCase();
+    return (
+      clients.find(
+        (x) => x.id.toLowerCase() === c || x.name?.toLowerCase() === c,
+      )?.id ?? client
+    );
+  };
+}
+
 /**
  * The asks a page shows and the ones it holds back, read now. `day` is the
  * day the answers are needed for, and `backOn` the day a client that is off
@@ -716,10 +749,16 @@ export function waitingOn(
   clientIds?: readonly string[],
 ): { waiting: Cluster[]; held: Held[]; failed: boolean } {
   try {
-    const clients =
-      clientIds ?? tasks<{ id: string }[]>(["clients"]).map((c) => c.id);
+    const known = clientIds
+      ? clientIds.map((id) => ({ id }))
+      : tasks<{ id: string; name?: string }[]>(["clients"]);
+    const clients = known.map((c) => c.id);
+    // The commander's question list, and the to-do tasks earlier versions saved.
+    const listed = questionList().open.map((entry) =>
+      asWaitingItem(entry, clientIdOf(known)),
+    );
     const { shown, held } = hold(
-      readWaiting(operator, clients, db, warnings),
+      [...readWaiting(operator, clients, db, warnings), ...listed],
       day,
       backOn,
     );
@@ -753,7 +792,16 @@ export function trackedAsks(
   try {
     const clients =
       clientIds ?? tasks<{ id: string }[]>(["clients"]).map((c) => c.id);
-    const groups = atBrief.map((row) => row.ids);
+    // A row from the question list is open while its entry is on the list.
+    const fromList = (row: Cluster) => row.ids.every(isQuestionId);
+    const open = new Set(questionList().open.map((e) => e.id));
+    const listRows: Ask[] = atBrief.filter(fromList).map((row) => ({
+      ...row,
+      status: row.ids.some((id) => open.has(id)) ? "open" : "done",
+    }));
+    const groups = atBrief
+      .filter((row) => !fromList(row))
+      .map((row) => row.ids);
     const added = earlier.filter((row) => row.added).map((row) => row.ids);
     const unread: string[] = [];
     let rows = asks(
@@ -784,6 +832,7 @@ export function trackedAsks(
         kept,
       ];
     }
+    rows = [...rows, ...listRows];
     return [
       ...rows.filter((row) => row.status === "open"),
       ...rows.filter((row) => row.status !== "open"),

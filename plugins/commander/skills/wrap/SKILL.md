@@ -161,6 +161,12 @@ client's repositories, or a `Done:` status.
 
 ## Step 2b: Close Answered Asks
 
+Questions now live on the commander's question list, and the evening page
+reads them from there. Run `questions.ts check` first, and close each entry
+the conversation answered with `questions.ts answer` or `close`, as
+`/commander:questions` says. The rest of this step is for the to-do tasks
+that earlier versions saved.
+
 An ask is an open task that waits on the operator: it is blocked, and its
 `blockedOn.waitingFor` names the `operator` in
 `~/.claude/commander/day.json`. The operator often answers an ask in the

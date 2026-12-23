@@ -142,6 +142,10 @@ not in the roster when it has open rows.
 
 Then, only if non-empty:
 
+- **Questions**: the open entries of the commander's question list, from
+  `bun <skill-base-dir>/../../scripts/questions.ts show`, one line each with
+  its id and who asked. Questions are read from the list, not from the
+  task database.
 - **Needs you**: rows in `blocked` or `decision`, with the worker's one line,
   agents whose Herdr status is `blocked`, and sessions outside Herdr that
   `ListAgents` shows in `requires_action`. Mark any the operator's phone has already

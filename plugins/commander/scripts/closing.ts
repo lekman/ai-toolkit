@@ -19,14 +19,23 @@
  * written in brackets in the item: `(identity)`, `(money)` or `(judgement)`.
  * An item with none of them is work the agent can still do itself.
  *
+ * In the roster's commander session, a reply that ends with a To do list
+ * is also sent back when no AskUserQuestion was shown since the operator's
+ * last message, so the operator can click each answer and never has to
+ * type one. Other sessions are not checked for this.
+ *
  * It runs only in a Herdr terminal (`HC_TERMINAL_ID` set), and never when
  * the session already goes on because of a stop hook (`stop_hook_active`),
- * so it asks at most once per stop. `CLOSING_CHECK=off` turns it off. Every
+ * so it asks at most once per stop. When a reply has more than one problem,
+ * the one send-back names them all. `CLOSING_CHECK=off` turns it off. Every
  * failure lets the stop through: no transcript, or one it cannot read.
  */
 import { spawn } from "node:child_process";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
+
+import { rosterNames, sessionName } from "./roster.ts";
 
 /** How much of the transcript's end is read to find the last message. */
 const TAIL_BYTES = 512 * 1024;
@@ -166,11 +175,94 @@ export const whyReason = (items: readonly string[]) =>
     "Print the corrected To do list only. If no item is left, add no closing line and stop.",
   ].join(" ");
 
+/** The reason that sends the commander back to ask its To do list with AskUserQuestion. */
+export const ASK_REASON = [
+  "The user answers a To do list by clicking, so ask every item with AskUserQuestion now.",
+  "Put up to four items in one call, and make more calls for the rest.",
+  "Give each question its options with the recommended one first, labelled (Recommended).",
+  "For an act only the user can take, offer Done, Explain further and Not yet.",
+  "Do not ask again an item the user answered in their last message or in an earlier AskUserQuestion.",
+  "Keep the To do list in the reply.",
+].join(" ");
+
+/** What the check knows about the session besides the reply. */
+export interface Turn {
+  /** The session is the roster's commander. */
+  commander?: boolean;
+  /** How many questions AskUserQuestion showed since the user's last message. */
+  asked?: number;
+}
+
 /** Why a reply is sent back, or null when it may stop. */
-export function problem(text: string): string | null {
-  if (needsToDo(text)) return REASON;
-  const missing = itemsWithoutReason(text);
-  return missing.length ? whyReason(missing) : null;
+export function problem(text: string, turn: Turn = {}): string | null {
+  const reasons: string[] = [];
+  const listMissing = needsToDo(text);
+  if (listMissing) reasons.push(REASON);
+  else {
+    const missing = itemsWithoutReason(text);
+    if (missing.length) reasons.push(whyReason(missing));
+  }
+  // Fewer questions than items means some item was not asked. A list still
+  // to be added has its items asked too.
+  const items = toDoItems(text).length;
+  if (turn.commander && (listMissing || (turn.asked ?? 0) < items))
+    reasons.push(ASK_REASON);
+  return reasons.length ? reasons.join(" ") : null;
+}
+
+type Record_ = {
+  type?: string;
+  isMeta?: boolean;
+  isSidechain?: boolean;
+  message?: { content?: unknown };
+};
+
+/** Whether a transcript record is something the user typed, which ends the reply. */
+function isTyped(record: Record_): boolean {
+  if (record.type !== "user" || record.isMeta) return false;
+  const content = record.message?.content;
+  return typeof content === "string"
+    ? content.trim() !== ""
+    : Array.isArray(content) &&
+        content.some((b) => b && (b as { type?: string }).type === "text");
+}
+
+/** The main thread's records after the last thing typed to the agent, oldest first. */
+function sinceTyped(lines: readonly string[]): Record_[] {
+  const records: Record_[] = [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    let record: Record_;
+    try {
+      record = JSON.parse(lines[i]!);
+    } catch {
+      continue;
+    }
+    if (record.isSidechain) continue;
+    if (isTyped(record)) break;
+    records.unshift(record);
+  }
+  return records;
+}
+
+/** How many questions AskUserQuestion showed since the last thing typed to the agent. */
+export function askedSinceTyped(lines: readonly string[]): number {
+  let count = 0;
+  for (const record of sinceTyped(lines)) {
+    const content = record.message?.content;
+    if (record.type !== "assistant" || !Array.isArray(content)) continue;
+    for (const b of content) {
+      const block = b as {
+        type?: string;
+        name?: string;
+        input?: { questions?: unknown };
+      };
+      if (block?.type !== "tool_use" || block.name !== "AskUserQuestion")
+        continue;
+      const questions = block.input?.questions;
+      count += Array.isArray(questions) ? Math.max(1, questions.length) : 1;
+    }
+  }
+  return count;
 }
 
 /**
@@ -180,29 +272,8 @@ export function problem(text: string): string | null {
  */
 export function lastReply(lines: readonly string[]): string {
   const parts: string[] = [];
-  for (let i = lines.length - 1; i >= 0; i--) {
-    let record: {
-      type?: string;
-      isMeta?: boolean;
-      isSidechain?: boolean;
-      message?: { content?: unknown };
-    };
-    try {
-      record = JSON.parse(lines[i]!);
-    } catch {
-      continue;
-    }
-    if (record.isSidechain) continue;
+  for (const record of sinceTyped(lines)) {
     const content = record.message?.content;
-    if (record.type === "user" && !record.isMeta) {
-      const typed =
-        typeof content === "string"
-          ? content.trim() !== ""
-          : Array.isArray(content) &&
-            content.some((b) => b && (b as { type?: string }).type === "text");
-      if (typed) break;
-      continue;
-    }
     if (record.type !== "assistant" || !Array.isArray(content)) continue;
     const text = content
       .filter(
@@ -213,7 +284,7 @@ export function lastReply(lines: readonly string[]): string {
       )
       .map((b) => b.text)
       .join("\n");
-    if (text.trim()) parts.unshift(text);
+    if (text.trim()) parts.push(text);
   }
   return parts.join("\n\n");
 }
@@ -239,6 +310,7 @@ function tailLines(path: string): string[] {
 
 /** What the Stop hook is given: the transcript, and on newer Claude Code the reply itself. */
 export interface StopInput {
+  session_id?: string;
   transcript_path?: string;
   stop_hook_active?: boolean;
   last_assistant_message?: string;
@@ -260,28 +332,73 @@ export async function verdict(
   input: StopInput,
   env: Record<string, string | undefined>,
   retries = RETRIES,
+  commander = false,
 ): Promise<{ decision: "block"; reason: string } | null> {
   if (!env.HC_TERMINAL_ID || env.CLOSING_CHECK === "off") return null;
   if (input.stop_hook_active) return null;
+  // An AskUserQuestion is written to the transcript before the reply's last text.
+  const askedNow = () => {
+    // Without a transcript the commander's list is not sent back for this.
+    if (!commander || !input.transcript_path) return Infinity;
+    try {
+      return askedSinceTyped(tailLines(input.transcript_path));
+    } catch {
+      return Infinity;
+    }
+  };
   if (typeof input.last_assistant_message === "string") {
-    const reason = problem(input.last_assistant_message);
+    const reason = problem(input.last_assistant_message, {
+      commander,
+      asked: askedNow(),
+    });
     return reason ? { decision: "block", reason } : null;
   }
   if (!input.transcript_path) return null;
   let previous: string | undefined;
+  let turn: Turn = {};
   for (let attempt = 0; attempt <= retries.times; attempt++) {
     let reply: string;
     try {
-      reply = lastReply(tailLines(input.transcript_path));
+      const lines = tailLines(input.transcript_path);
+      reply = lastReply(lines);
+      turn = { commander, asked: askedSinceTyped(lines) };
     } catch {
       return null;
     }
-    if (problem(reply) === null && reply === previous) return null;
+    if (problem(reply, turn) === null && reply === previous) return null;
     previous = reply;
     if (attempt < retries.times) await Bun.sleep(retries.waitMs);
   }
-  const reason = previous === undefined ? null : problem(previous);
+  const reason = previous === undefined ? null : problem(previous, turn);
   return reason ? { decision: "block", reason } : null;
+}
+
+/**
+ * Whether the session is the commander of this machine's roster, by its
+ * name in the session records. COMMANDER_ROSTER replaces
+ * ~/.claude/commander.json and CLAUDE_SESSIONS_DIR ~/.claude/sessions.
+ */
+export function isCommanderSession(
+  sessionId: string | undefined,
+  env: Record<string, string | undefined>,
+): boolean {
+  const { commander, names } = rosterNames(
+    env.COMMANDER_ROSTER ?? join(homedir(), ".claude", "commander.json"),
+  );
+  if (!commander || !sessionId) return false;
+  const session = sessionName(
+    env.CLAUDE_SESSIONS_DIR ?? join(homedir(), ".claude", "sessions"),
+    sessionId,
+  );
+  if (!session) return false;
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "-");
+  // "Chief" and a second session "Chief-2" are the commander; "Chief-api"
+  // and an unlisted "Chief-review" are not.
+  const name = norm(session);
+  const own = norm(commander);
+  if (names.some((n) => n !== commander && norm(n) === name)) return false;
+  if (name === own) return true;
+  return name.startsWith(`${own}-`) && /^\d+$/.test(name.slice(own.length + 1));
 }
 
 /** The reply a stop ends with, from the hook's input or the transcript. */
@@ -332,7 +449,15 @@ if (import.meta.main) {
   } catch {
     process.exit(0);
   }
-  const out = await verdict(input, process.env);
+  const out = await verdict(
+    input,
+    process.env,
+    RETRIES,
+    isCommanderSession(
+      input.session_id ?? process.env.CLAUDE_CODE_SESSION_ID,
+      process.env,
+    ),
+  );
   if (out) console.log(JSON.stringify(out));
   else recordToDos(input);
 }

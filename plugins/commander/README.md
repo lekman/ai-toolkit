@@ -612,6 +612,20 @@ brackets in the item: `(identity)`, `(money)` or `(judgement)`. A few words
 may follow, as in `(identity: only a code owner can approve)`. The hook
 names the items without a reason and asks for the corrected list.
 
+In the roster's commander session, a reply that ends with a To do list is
+also sent back once when `AskUserQuestion` showed fewer questions than the
+list has items since the owner's last message. A turn that a loop tick or
+another agent's message started counts as well. The reason asks the commander to put every item to the owner
+with `AskUserQuestion`, so the owner clicks an answer and never types one:
+up to four items in one call and more calls for the rest, the recommended
+option first, and Done, Explain further and Not yet for an act only the
+owner can take. An item the owner answered in their last message or in an
+earlier question is not asked again. The hook knows the commander by the
+session's name in `~/.claude/sessions`: the roster's `commander`, or that
+name with a number after it, such as `Commander-2`. Other sessions are not
+checked for this. When a reply has more than one problem, the one send-back
+names them all.
+
 - It runs only in a Herdr terminal, where `HC_TERMINAL_ID` is set.
 - It asks once per stop: never while `stop_hook_active` is set.
 - `CLOSING_CHECK=off` turns it off for a session.

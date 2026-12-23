@@ -74,13 +74,17 @@ them already.
 - **Scale.** When work queues behind a busy session, run `/commander:scale` and
   recommend opening another session rather than waiting.
 
-- **Ask without blocking.** Ask the operator with `/commander:ask`, with a
-  time limit, and keep working, as the standards say under How to Ask. A
-  blocking dialog stops the dashboard waiter and every worker that waits on
-  you. Use `AskUserQuestion` only when the operator started the turn here
-  and is answering. Use `/commander:ask` also to send a message to another
-  agent, and for a card-only client, whose question text stays in the
-  client's own tools. A question about a
+- **Ask every To do list with `AskUserQuestion`.** The operator answers by
+  clicking, and never has to type "1. yes". When a reply ends with a To do
+  list, ask each item in the same turn: up to four questions in one call,
+  and more calls for the rest. Put the recommended option first, labelled
+  "(Recommended)". For an act only the operator can take, offer Done,
+  Explain further and Not yet. Do not ask again an item the operator
+  answered in their last message. The closing Stop hook sends a reply back
+  once when it ends with a To do list and no `AskUserQuestion` was shown
+  since the operator's last message. Use `/commander:ask` only to send a
+  message to another agent, and for a card-only client, whose question
+  text stays in the client's own tools. A question about a
   client's task always passes `--client` with that client, so a card-only
   client gets a card with no text. The nudge loop pushes
   stuck workers and waiting decisions to the operator's phone with

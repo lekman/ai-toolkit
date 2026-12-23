@@ -408,6 +408,30 @@ describe("the commander asks its To do list", () => {
     ).toBeNull();
   });
 
+  it("counts a question asked through the ask script, for a card-only client", () => {
+    const viaScript = JSON.stringify({
+      type: "assistant",
+      message: {
+        content: [
+          {
+            type: "tool_use",
+            name: "Bash",
+            input: {
+              command:
+                'bun "$DIR/scripts/ask.ts" ask --question "A?" --question "B?" --client x',
+            },
+          },
+        ],
+      },
+    });
+    expect(askedSinceTyped([typed("go"), viaScript, toolResult])).toBe(2);
+    expect(askedSinceTyped([typed("go"), toolCall, toolResult])).toBe(0);
+  });
+
+  it("lets the list through when the turn began before the lines it read", () => {
+    expect(askedSinceTyped([toolCall, toolResult, said(list)])).toBe(Infinity);
+  });
+
   it("names every problem in the one send-back", () => {
     const reason = problem("Done.\n\n**To do**\n1. Approve #4.", {
       commander: true,

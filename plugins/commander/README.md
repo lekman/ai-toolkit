@@ -613,8 +613,11 @@ may follow, as in `(identity: only a code owner can approve)`. The hook
 names the items without a reason and asks for the corrected list.
 
 In the roster's commander session, a reply that ends with a To do list is
-also sent back once when `AskUserQuestion` showed fewer questions than the
-list has items since the owner's last message. A turn that a loop tick or
+also sent back once when fewer questions were put to the owner than the
+list has items since the owner's last message. A question counts when
+`AskUserQuestion` shows it, or when the ask script's `ask` puts it through
+Atlas, as it does for a card-only client. A turn longer than the 512 KB
+the hook reads is let through. A turn that a loop tick or
 another agent's message started counts as well. The reason asks the commander to put every item to the owner
 with `AskUserQuestion`, so the owner clicks an answer and never types one:
 up to four items in one call and more calls for the rest, the recommended

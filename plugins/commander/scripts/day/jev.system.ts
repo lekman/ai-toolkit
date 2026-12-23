@@ -117,6 +117,14 @@ export function callJev(request: JevRequest, settings: JevSettings): unknown {
   }
 }
 
+/** The probability in a reply. A reply without one counts as a failed call, so it is never read as a no. */
+function answerOf(response: unknown, question: string): number {
+  const p = noulOf(response, question);
+  if (p === null)
+    throw new Error(`Jev: the reply has no answer to ${question}.`);
+  return p;
+}
+
 /** What a judge needs to know about the clients' names. */
 export interface Blocked {
   names: readonly string[];
@@ -142,7 +150,7 @@ export function stillAsked(
   return within(
     budget,
     () =>
-      noulOf(
+      answerOf(
         callJev(stillAskedRequest(settings.model, ask, toDo), settings),
         "still_asked",
       ),
@@ -165,7 +173,7 @@ export function settles(
   return within(
     budget,
     () =>
-      noulOf(
+      answerOf(
         callJev(settlesRequest(settings.model, ask, answer), settings),
         "settles",
       ),

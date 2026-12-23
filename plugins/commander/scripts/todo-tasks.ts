@@ -211,7 +211,16 @@ if (import.meta.main && process.argv[2] === "sweep") {
       const db: Database = dry ? { ...database, done: () => {} } : database;
       for (const [session, list] of Object.entries(readLast()))
         closed.push(
-          ...sweep(roster, session, list, operator, clients, warnings, judge, db),
+          ...sweep(
+            roster,
+            session,
+            list,
+            operator,
+            clients,
+            warnings,
+            judge,
+            db,
+          ),
         );
     }
     console.log(JSON.stringify(closed, null, 2));

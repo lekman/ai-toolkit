@@ -362,8 +362,8 @@ describe("the commander asks its To do list", () => {
   });
 
   it("counts only questions since the user's last message", () => {
-    expect(askedSinceTyped([typed("a"), asking, typed("b")])).toBe(false);
-    expect(askedSinceTyped([typed("a"), asking, answered])).toBe(true);
+    expect(askedSinceTyped([typed("a"), asking, typed("b")])).toBe(0);
+    expect(askedSinceTyped([typed("a"), asking, answered])).toBe(1);
   });
 
   it("does not check other sessions, or a commander reply with no list", async () => {
@@ -380,6 +380,31 @@ describe("the commander asks its To do list", () => {
         quick,
         true,
       ),
+    ).toBeNull();
+  });
+
+  it("sends the list back when fewer questions were asked than it has items", async () => {
+    const two =
+      "Merged.\n\n**To do**\n1. Approve #4. (identity)\n2. Pay the bill. (money)";
+    const one = transcript(typed("go"), asking, answered, said(two));
+    expect(
+      (await verdict({ transcript_path: one }, herdr, quick, true))?.reason,
+    ).toBe(ASK_REASON);
+    const both = JSON.stringify({
+      type: "assistant",
+      message: {
+        content: [
+          {
+            type: "tool_use",
+            name: "AskUserQuestion",
+            input: { questions: [{}, {}] },
+          },
+        ],
+      },
+    });
+    const asked = transcript(typed("go"), both, answered, said(two));
+    expect(
+      await verdict({ transcript_path: asked }, herdr, quick, true),
     ).toBeNull();
   });
 
@@ -411,10 +436,12 @@ describe("the commander asks its To do list", () => {
     name("a", "Chief");
     name("b", "Chief-2");
     name("c", "Chief-api");
+    name("d", "Chief-review");
     const env = { COMMANDER_ROSTER: roster, CLAUDE_SESSIONS_DIR: sessions };
     expect(isCommanderSession("a", env)).toBe(true);
     expect(isCommanderSession("b", env)).toBe(true);
     expect(isCommanderSession("c", env)).toBe(false);
+    expect(isCommanderSession("d", env)).toBe(false);
     expect(isCommanderSession("x", env)).toBe(false);
   });
 });

@@ -35,7 +35,7 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { rosterMatch, rosterNames, sessionName } from "./roster.ts";
+import { rosterNames, sessionName } from "./roster.ts";
 
 /** How much of the transcript's end is read to find the last message. */
 const TAIL_BYTES = 512 * 1024;
@@ -181,16 +181,16 @@ export const ASK_REASON = [
   "Put up to four items in one call, and make more calls for the rest.",
   "Give each question its options with the recommended one first, labelled (Recommended).",
   "For an act only the user can take, offer Done, Explain further and Not yet.",
-  "Do not ask again an item the user answered in their last message.",
-  "Keep the To do list as it is.",
+  "Do not ask again an item the user answered in their last message or in an earlier AskUserQuestion.",
+  "Keep the To do list in the reply.",
 ].join(" ");
 
 /** What the check knows about the session besides the reply. */
 export interface Turn {
   /** The session is the roster's commander. */
   commander?: boolean;
-  /** An AskUserQuestion was shown since the user's last message. */
-  asked?: boolean;
+  /** How many questions AskUserQuestion showed since the user's last message. */
+  asked?: number;
 }
 
 /** Why a reply is sent back, or null when it may stop. */
@@ -202,11 +202,10 @@ export function problem(text: string, turn: Turn = {}): string | null {
     const missing = itemsWithoutReason(text);
     if (missing.length) reasons.push(whyReason(missing));
   }
-  if (
-    turn.commander &&
-    !turn.asked &&
-    (listMissing || toDoItems(text).length > 0)
-  )
+  // Fewer questions than items means some item was not asked. A list still
+  // to be added has its items asked too.
+  const items = toDoItems(text).length;
+  if (turn.commander && (listMissing || (turn.asked ?? 0) < items))
     reasons.push(ASK_REASON);
   return reasons.length ? reasons.join(" ") : null;
 }
@@ -245,19 +244,25 @@ function sinceTyped(lines: readonly string[]): Record_[] {
   return records;
 }
 
-/** Whether the agent showed an AskUserQuestion since the last thing typed to it. */
-export function askedSinceTyped(lines: readonly string[]): boolean {
-  return sinceTyped(lines).some(
-    (record) =>
-      record.type === "assistant" &&
-      Array.isArray(record.message?.content) &&
-      record.message.content.some(
-        (b) =>
-          !!b &&
-          (b as { type?: string }).type === "tool_use" &&
-          (b as { name?: string }).name === "AskUserQuestion",
-      ),
-  );
+/** How many questions AskUserQuestion showed since the last thing typed to the agent. */
+export function askedSinceTyped(lines: readonly string[]): number {
+  let count = 0;
+  for (const record of sinceTyped(lines)) {
+    const content = record.message?.content;
+    if (record.type !== "assistant" || !Array.isArray(content)) continue;
+    for (const b of content) {
+      const block = b as {
+        type?: string;
+        name?: string;
+        input?: { questions?: unknown };
+      };
+      if (block?.type !== "tool_use" || block.name !== "AskUserQuestion")
+        continue;
+      const questions = block.input?.questions;
+      count += Array.isArray(questions) ? Math.max(1, questions.length) : 1;
+    }
+  }
+  return count;
 }
 
 /**
@@ -333,13 +338,12 @@ export async function verdict(
   if (input.stop_hook_active) return null;
   // An AskUserQuestion is written to the transcript before the reply's last text.
   const askedNow = () => {
-    if (!commander) return false;
     // Without a transcript the commander's list is not sent back for this.
-    if (!input.transcript_path) return true;
+    if (!commander || !input.transcript_path) return Infinity;
     try {
       return askedSinceTyped(tailLines(input.transcript_path));
     } catch {
-      return true;
+      return Infinity;
     }
   };
   if (typeof input.last_assistant_message === "string") {
@@ -357,7 +361,7 @@ export async function verdict(
     try {
       const lines = tailLines(input.transcript_path);
       reply = lastReply(lines);
-      turn = { commander, asked: commander && askedSinceTyped(lines) };
+      turn = { commander, asked: askedSinceTyped(lines) };
     } catch {
       return null;
     }
@@ -387,12 +391,14 @@ export function isCommanderSession(
     sessionId,
   );
   if (!session) return false;
-  // The longest roster name the session falls under: "Chief-api" is the
-  // agent of that name, and "Chief-2" is a second session of the commander.
-  const best = names
-    .filter((name) => rosterMatch(session, [name]) !== null)
-    .sort((a, b) => b.length - a.length)[0];
-  return best === commander;
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "-");
+  // "Chief" and a second session "Chief-2" are the commander; "Chief-api"
+  // and an unlisted "Chief-review" are not.
+  const name = norm(session);
+  const own = norm(commander);
+  if (names.some((n) => n !== commander && norm(n) === name)) return false;
+  if (name === own) return true;
+  return name.startsWith(`${own}-`) && /^\d+$/.test(name.slice(own.length + 1));
 }
 
 /** The reply a stop ends with, from the hook's input or the transcript. */

@@ -613,14 +613,16 @@ may follow, as in `(identity: only a code owner can approve)`. The hook
 names the items without a reason and asks for the corrected list.
 
 In the roster's commander session, a reply that ends with a To do list is
-also sent back once when no `AskUserQuestion` was shown since the owner's
-last message. The reason asks the commander to put every item to the owner
+also sent back once when `AskUserQuestion` showed fewer questions than the
+list has items since the owner's last message. A turn that a loop tick or
+another agent's message started counts as well. The reason asks the commander to put every item to the owner
 with `AskUserQuestion`, so the owner clicks an answer and never types one:
 up to four items in one call and more calls for the rest, the recommended
 option first, and Done, Explain further and Not yet for an act only the
-owner can take. An item the owner answered in their last message is not
-asked again. The hook knows the commander by the session's name in
-`~/.claude/sessions` and the roster's `commander`. Other sessions are not
+owner can take. An item the owner answered in their last message or in an
+earlier question is not asked again. The hook knows the commander by the
+session's name in `~/.claude/sessions`: the roster's `commander`, or that
+name with a number after it, such as `Commander-2`. Other sessions are not
 checked for this. When a reply has more than one problem, the one send-back
 names them all.
 

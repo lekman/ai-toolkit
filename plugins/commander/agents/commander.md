@@ -82,9 +82,10 @@ them already.
   Explain further and Not yet. Do not ask again an item the operator
   answered in their last message. The closing Stop hook sends a reply back
   once when it ends with a To do list and no `AskUserQuestion` was shown
-  since the operator's last message. Use `/commander:ask` only to send a
-  message to another agent, and for a card-only client, whose question
-  text stays in the client's own tools. A question about a
+  since the operator's last message. Ask an item about a card-only
+  client's work with `/commander:ask --client` instead, so its question
+  text stays in the client's own tools; the hook counts that question as
+  asked. Use `/commander:ask` also to send a message to another agent. A question about a
   client's task always passes `--client` with that client, so a card-only
   client gets a card with no text. The nudge loop pushes
   stuck workers and waiting decisions to the operator's phone with

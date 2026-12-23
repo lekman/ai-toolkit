@@ -244,20 +244,41 @@ function sinceTyped(lines: readonly string[]): Record_[] {
   return records;
 }
 
-/** How many questions AskUserQuestion showed since the last thing typed to the agent. */
+/** A run of the ask script's `ask` command, which puts a question to the operator through Atlas. */
+const ASK_SCRIPT = /ask\.ts["']?\s+ask\b/;
+
+/**
+ * How many questions were put to the operator since the last thing typed to
+ * the agent: by AskUserQuestion, or by the ask script, which keeps a
+ * card-only client's question in that client's tools. Infinity when the
+ * lines hold nothing typed, because the turn began before them and its
+ * questions cannot be counted.
+ */
 export function askedSinceTyped(lines: readonly string[]): number {
+  const records = sinceTyped(lines);
+  if (records.length === lines.filter((line) => line.trim()).length)
+    return Infinity;
   let count = 0;
-  for (const record of sinceTyped(lines)) {
+  for (const record of records) {
     const content = record.message?.content;
     if (record.type !== "assistant" || !Array.isArray(content)) continue;
     for (const b of content) {
       const block = b as {
         type?: string;
         name?: string;
-        input?: { questions?: unknown };
+        input?: { questions?: unknown; command?: unknown };
       };
-      if (block?.type !== "tool_use" || block.name !== "AskUserQuestion")
+      if (block?.type !== "tool_use") continue;
+      const command = block.input?.command;
+      if (
+        block.name === "Bash" &&
+        typeof command === "string" &&
+        ASK_SCRIPT.test(command)
+      ) {
+        count += Math.max(1, command.match(/--question\b/g)?.length ?? 0);
         continue;
+      }
+      if (block.name !== "AskUserQuestion") continue;
       const questions = block.input?.questions;
       count += Array.isArray(questions) ? Math.max(1, questions.length) : 1;
     }
@@ -376,7 +397,8 @@ export async function verdict(
 /**
  * Whether the session is the commander of this machine's roster, by its
  * name in the session records. COMMANDER_ROSTER replaces
- * ~/.claude/commander.json and CLAUDE_SESSIONS_DIR ~/.claude/sessions.
+ * ~/.claude/commander.json, and CLAUDE_SESSIONS_DIR the session records,
+ * which are otherwise in the account's folder (CLAUDE_CONFIG_DIR or ~/.claude).
  */
 export function isCommanderSession(
   sessionId: string | undefined,
@@ -386,8 +408,9 @@ export function isCommanderSession(
     env.COMMANDER_ROSTER ?? join(homedir(), ".claude", "commander.json"),
   );
   if (!commander || !sessionId) return false;
+  const account = env.CLAUDE_CONFIG_DIR?.trim() || join(homedir(), ".claude");
   const session = sessionName(
-    env.CLAUDE_SESSIONS_DIR ?? join(homedir(), ".claude", "sessions"),
+    env.CLAUDE_SESSIONS_DIR ?? join(account, "sessions"),
     sessionId,
   );
   if (!session) return false;

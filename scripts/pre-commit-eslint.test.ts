@@ -6,16 +6,22 @@ import { join } from "node:path";
 let dir: string;
 
 function git(...args: string[]) {
-  const run = Bun.spawnSync(["git", ...args], { cwd: dir, env: { PATH: process.env.PATH } });
+  const run = Bun.spawnSync(["git", ...args], {
+    cwd: dir,
+    env: { PATH: process.env.PATH },
+  });
   expect(run.exitCode).toBe(0);
   return run.stdout.toString();
 }
 
 function lint() {
-  return Bun.spawnSync(["bash", join(import.meta.dir, "pre-commit-eslint.sh")], {
-    cwd: dir,
-    env: { PATH: `${dir}:${process.env.PATH}` },
-  });
+  return Bun.spawnSync(
+    ["bash", join(import.meta.dir, "pre-commit-eslint.sh")],
+    {
+      cwd: dir,
+      env: { PATH: `${dir}:${process.env.PATH}` },
+    },
+  );
 }
 
 beforeEach(() => {

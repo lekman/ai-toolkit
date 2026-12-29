@@ -52,9 +52,36 @@ function argsOf(command: string, program: string): string[][] {
     const at = words.findIndex(
       (w) => w === program || w.endsWith(`/${program}`),
     );
-    if (at >= 0) out.push(words.slice(at + 1));
+    if (at < 0) continue;
+    // A program name in another command's arguments is not an invocation.
+    if (program === "tasks" || invokes(words.slice(0, at)))
+      out.push(words.slice(at + 1));
   }
   return out;
+}
+
+const WRAPPERS = new Set(["command", "env", "exec", "sudo"]);
+
+/**
+ * Whether the words before a program leave it as the command that runs:
+ * assignments, whose quoted values may span words, and then optionally a
+ * wrapper with any options and operands of its own.
+ */
+function invokes(prefix: string[]): boolean {
+  for (let i = 0; i < prefix.length; i++) {
+    const word = prefix[i]!;
+    if (WRAPPERS.has(word)) return true;
+    const value = /^[A-Za-z_][A-Za-z0-9_]*=(.*)$/.exec(word)?.[1];
+    if (value === undefined) return false;
+    // A quote left open continues the value into the following words.
+    for (const quote of ["'", '"']) {
+      if (value.split(quote).length % 2 === 0) {
+        while (++i < prefix.length && !prefix[i]!.includes(quote));
+        break;
+      }
+    }
+  }
+  return true;
 }
 
 /** The first word that is not a global option, skipping the values `withValue` options take. */
@@ -214,10 +241,11 @@ export function record(dir: string, session: string, ids: string[]): void {
 function lookUp(
   cli: string,
   id: string,
+  timeout = 15000,
 ): { detailsId: string | null; title: string | null } | null {
   const run = spawnSync("python3", [cli, "--json", "show", id], {
     encoding: "utf8",
-    timeout: 15000,
+    timeout,
   });
   if (run.status !== 0) return null;
   try {
@@ -287,11 +315,17 @@ if (import.meta.main) {
   }
   if (kind === "pr") {
     // The newest tasks first: the pull request is most likely for one of them.
-    const found = [...tasks]
-      .reverse()
-      .slice(0, 5)
-      .map((id) => ({ id, task: lookUp(cli, id) }));
-    if (found.some((f) => f.task === null || f.task.detailsId)) process.exit(0);
-    deny(noDetailsReason(found[0]!.id, found[0]!.task!.title));
+    // Share one timeout across all lookups, below the hook's 20 second limit.
+    const deadline = Date.now() + 15000;
+    const newest = tasks.at(-1)!;
+    let title: string | null = null;
+    for (const id of tasks.reverse()) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) process.exit(0);
+      const task = lookUp(cli, id, remaining);
+      if (!task || task.detailsId) process.exit(0);
+      if (id === newest) title = task.title;
+    }
+    deny(noDetailsReason(newest, title));
   }
 }

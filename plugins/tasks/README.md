@@ -141,6 +141,13 @@ its pull requests and its Details page. The hook is
 | `gh pr create`                                       | That, and a Details page on one of those tasks |
 | `task_complete`, `tasks done`, `tasks state ID done` | A Details page on that task                    |
 
+The hook reacts to `git` and `gh` only where a command starts, after
+assignments, or after `env`, `command`, `exec` or `sudo` with their own
+options, so `echo git commit` needs
+no task. For `gh pr create` it looks at every task the session recorded,
+newest first, within 15 seconds in all; when that time runs out it lets the
+call through, as when the task database cannot be reached.
+
 A refused call says what to do: find, add or claim the task, or write the
 Details page and set the task's `detailsId` to the page's file name. One
 sentence on the page is enough when there is little to say. Work with pull

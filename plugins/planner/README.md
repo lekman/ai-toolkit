@@ -8,7 +8,7 @@ Planning over an Obsidian vault, at four time scales: the next task
 the mechanics of the dashboard (add, tick, wrap up), planner owns what goes on
 it and what "done" means.
 
-All planning state lives in the vault, never in a repo: a master note per repo
+Project plans live in the vault, not in a repo: a master note per repo
 (`<Initiatives>/<repo> — Master Plan.md`) for _where the work stands_, and a
 subpage per initiative (`<Initiatives>/<repo>/<kind>/<key>-<slug>.md`) for the
 scope, acceptance criteria and Test Plan. The dashboard links to the subpage;
@@ -16,7 +16,7 @@ the repo holds code and shipped documentation only.
 
 ## Why Next Does Not Rank Tasks
 
-The operator orders each client's items by hand, most important first, and that
+For clients still on the dashboard, the operator orders items by hand, most important first, and that
 order _is_ the priority signal. A ranking pass would fight it: the same command
 would choose differently on two consecutive runs, for reasons that are not
 visible in the file. So `/planner:next` reads position as intent and re-orders
@@ -53,13 +53,14 @@ Sessions asked "what's my plan" tend to reach for calendars or a knowledge
 index first, and both give confidently wrong answers, because task state
 lives only in the tracker. Calendars know meetings, not tasks; a retrieval
 index is always stale for state (which is why `Dashboard.md` is deliberately
-excluded from indexing). The skill hard-codes the source order: dashboard
-first, retrieval and calendars as supplements only.
+excluded from indexing). `/planner:today` reads the task database first and
+stops if it cannot reach it. Calendars supplement the task list.
 
 ## Commands
 
 - `/planner:next`: pick the next task for one client and start it, with no
-  discussion. The dashboard's own ordering is the priority signal, so it takes
+  discussion. For migrated clients it searches and claims in the task
+  database. For clients still on the dashboard it takes
   the first open item, moving only `🧾` admin jobs and items with no
   `[Details]` plan ahead of it, and skipping anything tagged `🚧` as blocked. Claims the item before working, because several
   agents share one dashboard. Pass `confirm`, `ask` or `dry-run` — all the same

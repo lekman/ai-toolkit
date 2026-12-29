@@ -75,7 +75,7 @@
     {
       "name": "mail",
       "source": "./plugins/mail",
-      "description": "Junk-mail triage for Microsoft 365: read-only inventory, keep/delete table, then rescue-to-Inbox and recoverable delete only after approval."
+      "description": "Microsoft 365 junk triage: rescue or delete messages and mark all unread mail in Archive and Deleted Items as read. Interactive runs ask first. Unattended runs do not."
     },
     {
       "name": "commander",

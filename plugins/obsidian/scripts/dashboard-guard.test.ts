@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -168,7 +169,10 @@ test("items under clients that have not moved are untouched by the rule", () => 
 
 function snapshot(dir: string, body: string) {
   const config = join(dir, "config.json");
-  writeFileSync(config, JSON.stringify({ vault: dir, dashboard: "Dashboard.md" }));
+  writeFileSync(
+    config,
+    JSON.stringify({ vault: dir, dashboard: "Dashboard.md" }),
+  );
   writeFileSync(join(dir, "Dashboard.md"), body);
   const run = Bun.spawnSync(["bash", GUARD], {
     env: {
@@ -211,6 +215,7 @@ test("keeps both snapshots taken in the same second", () => {
     const next = SOUND.replace("Today", "Changed");
     const second = snapshot(dir, next);
     expect(readFileSync(first, "utf8")).toBe(SOUND);
+    expect(statSync(first).mode & 0o077).toBe(0);
     expect(readFileSync(second, "utf8")).toBe(next);
   } finally {
     rmSync(dir, { recursive: true, force: true });

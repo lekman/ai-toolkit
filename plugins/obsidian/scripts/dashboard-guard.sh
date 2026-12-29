@@ -121,7 +121,8 @@ STAMP=$(date "+%Y%m%d-%H%M%S")
 SNAP="$SNAP_DIR/$BASE-$STAMP.md"
 # Reserve the name before copying. Two sessions can write in the same second.
 n=0
-until (set -C; : >"$SNAP") 2>/dev/null; do
+# Owner-only, as cp gave a new file the dashboard's own mode before.
+until (umask 077; set -C; : >"$SNAP") 2>/dev/null; do
   [ -e "$SNAP" ] || { echo "Cannot create $SNAP" >&2; exit 1; }
   n=$((n + 1))
   SNAP="$SNAP_DIR/$BASE-$STAMP-$n.md"

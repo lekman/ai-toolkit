@@ -465,3 +465,16 @@ test("still guards gh pr create that reads its body from a heredoc", () => {
   // On main the guard reaches its check and passes with a message.
   expect(guard(command).shown).toContain("Stack guard: not checked");
 });
+
+test("printing a pull request command is not opening one", () => {
+  openPullRequests([{ number: 7, head: "docs/readme", files: ["b.txt"] }]);
+  git("checkout", "-q", "-b", "feat/a");
+  commit("b.txt", "b");
+  expect(guard("echo gh pr create").code).toBe(0);
+  expect(guard("printf '%s' gh pr create").code).toBe(0);
+  expect(guard("echo ready && gh pr create").code).toBe(2);
+  expect(guard("env GH_PAGER= /usr/local/bin/gh pr create").code).toBe(2);
+  expect(guard("env -u GH_PAGER gh pr create").code).toBe(2);
+  expect(guard("command -- gh pr create").code).toBe(2);
+  expect(guard("sudo -u root gh pr create").code).toBe(2);
+});

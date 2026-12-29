@@ -23,7 +23,8 @@ the loop, and without a single silent pass along the way.
 
 One positional argument, the PR number or a branch name. With no argument,
 the PR for the current branch. `--merge` merges on a pass with the method
-the repository allows. `--admin` adds the ruleset bypass and is only for an
+the repository allows, and a refused merge exits with the merge command's
+own status. `--admin` adds the ruleset bypass and is only for an
 operator who has said so for this repository.
 
 ## The Green Test
@@ -54,6 +55,8 @@ All six must hold on the head commit, re-checked after every push.
 ### 1. No Unresolved Review Threads
 
 Counted through the API, paginated to the end. Never eyeball the PR page.
+A page that cannot be read fails the condition, because no count is not a
+count of zero.
 
 ### 2. The Reviewer Has Reviewed the Head Commit
 

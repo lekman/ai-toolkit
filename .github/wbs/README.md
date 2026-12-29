@@ -18,6 +18,10 @@ shapes when they were added. The pull request that added them lists them.
 A second feature and its three leaves were added the same way on the same
 day: issues 374 to 377, a worker's ask reaches the commander.
 
+A feature and seven leaves were added on 29 December 2026 for repairs that
+an outside review found: issues 461 to 468. The operator had not seen
+these shapes when they were added.
+
 | File           | Holds                                       |
 | -------------- | ------------------------------------------- |
 | `sources.yaml` | The 20 source items the tree must satisfy.  |

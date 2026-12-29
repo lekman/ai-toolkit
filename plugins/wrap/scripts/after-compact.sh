@@ -8,7 +8,9 @@
 # It prints nothing when there is neither, and never fails the session.
 
 input=$(cat 2>/dev/null || true)
-transcript=$(printf '%s' "$input" | sed -n 's/.*"transcript_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+# Keep escaped pairs together until the closing quote, then unescape path punctuation.
+transcript=$(printf '%s' "$input" | sed -En 's/.*"transcript_path"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' |
+  head -1 | sed -E 's@\\(["\\/])@\1@g')
 state="${SESSION_STATE_FILE:-.tmp/session-state.md}"
 
 if [ -f "$state" ]; then

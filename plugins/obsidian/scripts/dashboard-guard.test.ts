@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -155,4 +165,59 @@ test("items under clients that have not moved are untouched by the rule", () => 
   expect(
     run(MOVED.replace("- [ ] Today", "- [ ] Today\n- [ ] Another")).code,
   ).toBe(0);
+});
+
+function snapshot(dir: string, body: string) {
+  const config = join(dir, "config.json");
+  writeFileSync(
+    config,
+    JSON.stringify({ vault: dir, dashboard: "Dashboard.md" }),
+  );
+  writeFileSync(join(dir, "Dashboard.md"), body);
+  const run = Bun.spawnSync(["bash", GUARD], {
+    env: {
+      DASHBOARD_SNAPSHOT_DIR: join(dir, "copies"),
+      OBSIDIAN_CONFIG: config,
+      PATH: `${dir}:${process.env.PATH}`,
+    },
+  });
+  expect(run.exitCode).toBe(0);
+  return run.stdout.toString().trim();
+}
+
+test("prunes only direct dated snapshots", () => {
+  const dir = mkdtempSync(join(tmpdir(), "prune-"));
+  try {
+    const copies = join(dir, "copies");
+    mkdirSync(join(copies, "manual"), { recursive: true });
+    const old = "Dashboard-20200102-030405.md";
+    for (const name of [old, "Dashboard-notes.md", join("manual", old)]) {
+      const path = join(copies, name);
+      writeFileSync(path, "old");
+      utimesSync(path, 100, 100);
+    }
+    snapshot(dir, SOUND);
+    expect(existsSync(join(copies, old))).toBe(false);
+    expect(existsSync(join(copies, "Dashboard-notes.md"))).toBe(true);
+    expect(existsSync(join(copies, "manual", old))).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("keeps both snapshots taken in the same second", () => {
+  const dir = mkdtempSync(join(tmpdir(), "simultaneous-"));
+  try {
+    writeFileSync(join(dir, "date"), "#!/bin/sh\necho 20261227-200000\n", {
+      mode: 0o755,
+    });
+    const first = snapshot(dir, SOUND);
+    const next = SOUND.replace("Today", "Changed");
+    const second = snapshot(dir, next);
+    expect(readFileSync(first, "utf8")).toBe(SOUND);
+    expect(statSync(first).mode & 0o077).toBe(0);
+    expect(readFileSync(second, "utf8")).toBe(next);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

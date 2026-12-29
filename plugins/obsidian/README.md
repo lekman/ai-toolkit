@@ -33,7 +33,11 @@ is what they run before touching the file. It refuses when an iCloud conflict
 copy exists or when `## Focus` has a second unprefixed day or lines spilled
 below the bands, copies the dashboard to `~/.claude/dashboard-snapshots/` —
 outside the vault, so the snapshot cannot sync or become a conflict copy
-itself — and prunes anything older than 14 days. After writing, skills run it
+itself — and prunes its own dated snapshots older than 14 days: files directly in that
+folder named `<dashboard>-YYYYMMDD-HHMMSS.md` or `…-HHMMSS-<n>.md`. Other
+files and subfolders are left alone, so do not store a file there under such
+a name. Two snapshots in the same second get
+separate names; the second adds a number before `.md`. After writing, skills run it
 again with `--check` to confirm the shape they left.
 
 The rule is written once and referenced by all nine writing skills. The same

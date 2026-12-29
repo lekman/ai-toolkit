@@ -119,10 +119,23 @@ fi
 mkdir -p "$SNAP_DIR"
 STAMP=$(date "+%Y%m%d-%H%M%S")
 SNAP="$SNAP_DIR/$BASE-$STAMP.md"
-cp "$DASHBOARD" "$SNAP"
+# Reserve the name before copying. Two sessions can write in the same second.
+n=0
+# Owner-only, as cp gave a new file the dashboard's own mode before.
+until (umask 077; set -C; : >"$SNAP") 2>/dev/null; do
+  [ -e "$SNAP" ] || { echo "Cannot create $SNAP" >&2; exit 1; }
+  n=$((n + 1))
+  SNAP="$SNAP_DIR/$BASE-$STAMP-$n.md"
+done
+cp "$DASHBOARD" "$SNAP" || { rm -f "$SNAP"; exit 1; }
 
 # Keep the directory bounded. Snapshots are only useful while the edit that
 # produced them is still in question.
-find "$SNAP_DIR" -name "$BASE-*.md" -type f -mtime "+$KEEP_DAYS" -delete 2>/dev/null || true
+while IFS= read -r -d '' old; do
+  name=${old##*/}
+  [[ $name == "$BASE-"* ]] || continue
+  [[ ${name#"$BASE-"} =~ ^[0-9]{8}-[0-9]{6}(-[0-9]+)?\.md$ ]] || continue
+  rm -f -- "$old" || true
+done < <(find "$SNAP_DIR" -maxdepth 1 -type f -mtime "+$KEEP_DAYS" -print0 2>/dev/null)
 
 echo "$SNAP"

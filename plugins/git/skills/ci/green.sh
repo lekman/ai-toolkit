@@ -92,6 +92,17 @@ BOTS=$(
 	gh api --paginate "repos/$REPO/pulls/$N/reviews" --jq '.[]|select(.user.type=="Bot")|.user.login' 2>/dev/null
 	gh api --paginate "repos/$REPO/issues/$N/comments" --jq '.[]|select(.user.type=="Bot")|.user.login' 2>/dev/null
 )
+# A rate-limited bot may leave only a neutral check, with no review object.
+NEUTRAL=""
+case "$REVIEWER" in
+auto | claude | copilot | coderabbit)
+	NEUTRAL=$(gh api --paginate "repos/$REPO/commits/$HEAD/check-runs?per_page=100" --jq '
+		.check_runs[] | select(.conclusion=="neutral")
+		| (.app.slug, .name) | strings | ascii_downcase
+		| sub("^github[ -]"; "") | sub("^coderabbitai"; "coderabbit")
+		| match("^(claude|copilot|coderabbit)([^a-z0-9]|$)") | .captures[0].string') || NEUTRAL=unknown
+	;;
+esac
 if [ "$REVIEWER" = "auto" ]; then
 	if printf '%s\n' "$BOTS" | grep -qi '^claude'; then
 		REVIEWER=claude
@@ -99,10 +110,24 @@ if [ "$REVIEWER" = "auto" ]; then
 		REVIEWER=copilot
 	elif printf '%s\n' "$BOTS" | grep -qi 'coderabbit'; then
 		REVIEWER=coderabbit
+	elif [ -n "$NEUTRAL" ] && [ "$NEUTRAL" != "unknown" ]; then
+		REVIEWER=${NEUTRAL%%$'\n'*}
 	else
 		REVIEWER=none
 	fi
 fi
+# Keep reading the body for the summary even when the check vetoes the review.
+review() {
+	if [ "$NEUTRAL" = "unknown" ]; then
+		say "2 review on head" "FAIL  (could not read checks on head)"
+		fail
+	elif printf '%s\n' "$NEUTRAL" | grep -qx "$REVIEWER"; then
+		say "2 review on head" "FAIL  ($REVIEWER: neutral check, review did not happen)"
+		fail
+	else
+		say "2 review on head" "$1"
+	fi
+}
 BODY=""
 case "$REVIEWER" in
 claude)
@@ -111,10 +136,10 @@ claude)
 	# comment's timestamp.
 	RUN=$(gh run list --repo "$REPO" -c "$HEAD" --json name,status,conclusion --jq '[.[]|select(.name|test("claude";"i"))]|first|"\(.status) \(.conclusion)"' 2>/dev/null)
 	case "$RUN" in
-	"" | "null null") say "2 review on head" "FAIL  (claude: no run on the head yet)"; fail ;;
-	"completed success") say "2 review on head" "PASS  (claude: run on head succeeded)" ;;
-	completed*) say "2 review on head" "FAIL  (claude: run on head ended ${RUN#completed })"; fail ;;
-	*) say "2 review on head" "FAIL  (claude: run ${RUN%% *})"; fail ;;
+	"" | "null null") review "FAIL  (claude: no run on the head yet)"; fail ;;
+	"completed success") review "PASS  (claude: run on head succeeded)" ;;
+	completed*) review "FAIL  (claude: run on head ended ${RUN#completed })"; fail ;;
+	*) review "FAIL  (claude: run ${RUN%% *})"; fail ;;
 	esac
 	BODY=$(gh api --paginate "repos/$REPO/issues/$N/comments" --jq '[.[]|select(.user.login|test("^claude"))]|last|.body // ""' 2>/dev/null)
 	;;
@@ -124,42 +149,42 @@ copilot)
 		--jq "[.[]|select(.user.login|test(\"[Cc]opilot\"))|select(.commit_id==\"$HEAD\")]|last|.body // \"\"")
 	COUNTS=$(printf '%s' "$BODY" | grep -oE 'reviewed [0-9]+ out of [0-9]+ changed files' | head -1)
 	if [ -z "$BODY" ]; then
-		say "2 review on head" "FAIL  (copilot: none yet)"
+		review "FAIL  (copilot: none yet)"
 		fail
 	elif printf '%s' "$BODY" | grep -q 'encountered an error'; then
 		# An error record is a review object with no review in it, and the
 		# ruleset counts it. An empty commit moves the head and gets a real one.
-		say "2 review on head" "FAIL  (copilot: reviewer errored, push to retrigger)"
+		review "FAIL  (copilot: reviewer errored, push to retrigger)"
 		fail
 	elif [ -n "$COUNTS" ]; then
 		A=$(printf '%s' "$COUNTS" | grep -oE 'reviewed [0-9]+' | grep -oE '[0-9]+')
 		T=$(printf '%s' "$COUNTS" | grep -oE 'of [0-9]+' | grep -oE '[0-9]+')
 		if [ "$A" = "$T" ]; then
-			say "2 review on head" "PASS  (copilot: $A/$T files)"
+			review "PASS  (copilot: $A/$T files)"
 		elif [ "${GREEN_ALLOW_FILE_GAP:-}" = "1" ]; then
-			say "2 review on head" "PASS  (copilot: $A/$T, gap allowed by GREEN_ALLOW_FILE_GAP)"
+			review "PASS  (copilot: $A/$T, gap allowed by GREEN_ALLOW_FILE_GAP)"
 		else
 			# A rename or a deletion carries nothing to review, but "often
 			# benign" is not a thing a gate can decide. Name the file, then allow.
-			say "2 review on head" "FAIL  (copilot: $A/$T; list the files, set GREEN_ALLOW_FILE_GAP=1 if the gap is a rename or deletion)"
+			review "FAIL  (copilot: $A/$T; list the files, set GREEN_ALLOW_FILE_GAP=1 if the gap is a rename or deletion)"
 			fail
 		fi
 	else
-		say "2 review on head" "PASS  (copilot: overview form, no marker)"
+		review "PASS  (copilot: overview form, no marker)"
 	fi
 	;;
 coderabbit)
 	BODY=$(gh api --paginate "repos/$REPO/pulls/$N/reviews" \
 		--jq "[.[]|select(.user.login|test(\"coderabbit\";\"i\"))|select(.commit_id==\"$HEAD\")]|last|.body // \"\"")
 	if [ -z "$BODY" ]; then
-		say "2 review on head" "FAIL  (coderabbit: none yet)"
+		review "FAIL  (coderabbit: none yet)"
 		fail
 	else
-		say "2 review on head" "PASS  (coderabbit: $(printf '%s' "$BODY" | grep -oE 'Actionable comments posted: [0-9]+' | head -1))"
+		review "PASS  (coderabbit: $(printf '%s' "$BODY" | grep -oE 'Actionable comments posted: [0-9]+' | head -1))"
 	fi
 	;;
 none)
-	say "2 review on head" "SKIP  (no AI reviewer has posted on this PR; only threads gate)"
+	review "SKIP  (no AI reviewer has posted on this PR; only threads gate)"
 	;;
 *)
 	echo "unknown reviewer: $REVIEWER"
@@ -195,7 +220,16 @@ STATES=$(gh pr checks "$N" --repo "$REPO" --json bucket --jq \
 	'"\([.[]|select(.bucket|IN("fail","cancel"))]|length) \([.[]|select(.bucket=="pending")]|length)"' 2>/dev/null || echo "? ?")
 CF=${STATES%% *}
 CP=${STATES##* }
-if [ "$CF" = "0" ] && [ "$CP" = "0" ]; then
+# Before the first job exists, pr checks has no entry for the workflow.
+if ! UNSTARTED=$(gh api --paginate "repos/$REPO/actions/runs?head_sha=$HEAD&per_page=100" --jq '
+	.workflow_runs[] | select(.status|IN("queued","pending","waiting","requested"))
+	| "\(.name) #\(.id) (\(.status))"'); then
+	say "4 checks" "FAIL  (could not read workflow runs on head)"
+	fail
+elif [ -n "$UNSTARTED" ]; then
+	say "4 checks" "FAIL  (not started: ${UNSTARTED//$'\n'/, })"
+	fail
+elif [ "$CF" = "0" ] && [ "$CP" = "0" ]; then
 	say "4 checks" "PASS  (0 failing, 0 pending)"
 else
 	say "4 checks" "FAIL  ($CF failing or cancelled, $CP pending)"

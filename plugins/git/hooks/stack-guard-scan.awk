@@ -22,8 +22,12 @@ function mask(ch) {
     if (word == ending) ending = ""
     next
   }
-  out = ""
-  pending = ""
+  if (!continued) {
+    out = ""
+    pending = ""
+  }
+  continued = 0
+  comment = 0
   n = length(line)
   i = 1
   while (i <= n) {
@@ -33,6 +37,11 @@ function mask(ch) {
       else out = out mask(c)
       i++
       continue
+    }
+    # Remove an unescaped backslash-newline before splitting words.
+    if (!comment && c == "\\" && i == n) {
+      continued = 1
+      break
     }
     if (state == "double") {
       if (c == "\\" && i < n) {
@@ -50,6 +59,8 @@ function mask(ch) {
       i += 2
       continue
     }
+    # A trailing backslash in a shell comment cannot join the next command.
+    if (c == "#" && (out == "" || out ~ /[ \t;&|()<>]$/)) comment = 1
     if (c == "'") { state = "single"; i++; continue }
     if (c == "\"") { state = "double"; i++; continue }
     if (substr(line, i, 2) == "<<" && substr(line, i + 2, 1) != "<") {
@@ -68,9 +79,14 @@ function mask(ch) {
     out = out c
     i++
   }
+  if (continued) next
   print out
   if (pending != "" && state == "") {
     ending = pending
     tabs = pending_tabs
   }
+}
+
+END {
+  if (continued) print out
 }

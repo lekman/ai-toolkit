@@ -101,6 +101,13 @@ beforeEach(() => {
     join(fake, "gh"),
     `#!/usr/bin/env bash
 dir="$(dirname "$0")"
+if [ -f "$dir/target" ]; then
+  [ "$GH_REPO" = owner/name ] || exit 1
+  case "$1 $2" in
+    "repo view") echo trunk; exit ;;
+    "pr list") [[ " $* " == *" --base trunk "* ]] || exit 1 ;;
+  esac
+fi
 case "$1 $2" in
   "pr list") cat "$dir/list.json" ;;
   "pr view") cat "$dir/files-$3.txt" 2>/dev/null ;;
@@ -113,6 +120,41 @@ esac
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+test("non-ASCII text gives the same decision as plain letters", () => {
+  openPullRequests([{ number: 7, head: "other", files: ["a.txt"] }]);
+  commit("a.txt", "a");
+  const plain = guard('gh pr create --title "plain"');
+  expect(plain.code).toBe(2);
+  expect(guard('gh pr create --title "café… — déjà"')).toEqual(plain);
+});
+
+for (const command of [
+  "gh pr create --repo owner/name",
+  "gh pr create \\\n  --repo owner/name",
+  "gh \\\n  pr create -R owner/name",
+  "gh pr create --repo owner/name>out.txt",
+  "gh pr create -R owner/name<input.txt",
+  "gh pr create --repo=owner/name",
+  "gh pr create -R owner/name",
+  "gh -R owner/name pr create",
+  "echo --repo wrong/repo;gh pr create -R owner/name;echo done",
+]) {
+  test(`checks the named repository for ${command}`, () => {
+    writeFileSync(join(fake, "target"), "");
+    git("update-ref", "refs/remotes/origin/trunk", "HEAD");
+    openPullRequests([{ number: 7, head: "other", files: ["a.txt"] }]);
+    commit("a.txt", "a");
+    expect(guard(command).code).toBe(2);
+  });
+}
+
+test("ignores a repository flag on the next command", () => {
+  openPullRequests([{ number: 7, head: "other", files: ["a.txt"] }]);
+  commit("a.txt", "a");
+  const command = "gh pr create \\\n  --draft\ngh pr list -R wrong/repo";
+  expect(guard(command).code).toBe(2);
+});
 
 test("passes when there is no other open pull request", () => {
   git("checkout", "-q", "-b", "feat/a");

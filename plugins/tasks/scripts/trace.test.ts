@@ -127,6 +127,7 @@ function hook(payload: object, show: object | null, dir: string) {
     stdin: new TextEncoder().encode(JSON.stringify(payload)),
     env: { ...process.env, TASKS_TRACE_DIR: dir, TASKS_CLI: cli },
   });
+  expect(run.exitCode, run.stderr.toString()).toBe(0);
   const out = run.stdout.toString().trim();
   return out ? JSON.parse(out).hookSpecificOutput : null;
 }
@@ -198,4 +199,44 @@ describe("the hook", () => {
     expect(run.exitCode).toBe(0);
     expect(run.stdout.toString().trim()).toBe("");
   });
+});
+
+it("does not require a task to print a commit example", () => {
+  const dir = mkdtempSync(join(tmpdir(), "trace-"));
+  const check = (command: string) =>
+    hook(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "example",
+        tool_name: "Bash",
+        tool_input: { command },
+      },
+      null,
+      dir,
+    );
+  expect(check("echo git commit")).toBe(null);
+  expect(check("printf '%s' gh pr create")).toBe(null);
+  expect(check("echo ready && git commit")?.permissionDecision).toBe("deny");
+  expect(ships("env MODE=ci git push")).toBe("commit");
+});
+
+it("accepts a Details page on the first of six tasks", () => {
+  const dir = mkdtempSync(join(tmpdir(), "trace-"));
+  const cli = join(dir, "tasks-stub.py");
+  writeFileSync(
+    cli,
+    'import json, sys\nprint(json.dumps({"detailsId": "page" if sys.argv[-1] == "a" else None}))\n',
+  );
+  record(dir, "s1", ["a", "b", "c", "d", "e", "f"]);
+  const run = Bun.spawnSync(["bun", HOOK], {
+    stdin: Buffer.from(JSON.stringify({
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      tool_name: "Bash",
+      tool_input: { command: "gh pr create" },
+    })),
+    env: { ...process.env, TASKS_TRACE_DIR: dir, TASKS_CLI: cli },
+  });
+  expect(run.exitCode).toBe(0);
+  expect(run.stdout.toString()).toBe("");
 });

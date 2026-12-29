@@ -75,8 +75,10 @@ command="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/
 # pull request body, a commit message or a JSON string is not taken for the
 # command itself.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-bare="$(printf '%s\n' "$command" | awk -f "${here}/stack-guard-scan.awk")"
-pr_create='(^|[^[:alnum:]_-])gh([[:space:]]+-[^[:space:]]+)*[[:space:]]+pr[[:space:]]+create'
+# macOS awk can split a multibyte character in substr(). Scan ASCII shell
+# syntax byte by byte, leaving the rest of the text intact.
+bare="$(printf '%s\n' "$command" | LC_ALL=C awk -f "${here}/stack-guard-scan.awk")"
+pr_create='(^|[^[:alnum:]_-])gh([[:space:]]+((--repo|-R)[[:space:]]+[^[:space:];&|]+|-[^[:space:]]+))*[[:space:]]+pr[[:space:]]+create'
 
 # Only `gh pr create`. `gh stack submit` opens its pull requests through the
 # extension and never reaches this, so stacking is never blocked by the guard
@@ -89,9 +91,12 @@ printf '%s' "$bare" | grep -Eq "$pr_create" || exit 0
 # A `cd` that fails here would stop an `&&` chain in the shell too, so the
 # guard lets the command through.
 before=""
+invocation=""
 while IFS= read -r line; do
   if [[ $line =~ $pr_create ]]; then
     before+="${line%%"${BASH_REMATCH[0]}"*}"
+    invocation="${BASH_REMATCH[0]#*gh}${line#*"${BASH_REMATCH[0]}"}"
+    invocation="${invocation%%[;&|)]*}"
     break
   fi
   before+="${line}"$'\n'
@@ -107,9 +112,14 @@ while IFS= read -r part; do
   cd "$target" 2>/dev/null || exit 0
 done < <(printf '%s' "$before" | tr ';&|' '\n\n\n')
 
-# The default branch, from the local remote HEAD first — no network, and it is
-# the same answer `gh` would give.
-default="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"
+# A repository flag belongs to this invocation only. Pass it to every gh
+# lookup, including the default branch: origin may be a different repository.
+default=""
+if [[ $invocation =~ [[:space:]](--repo|-R)([[:space:]]+|=)([^[:space:]/]+/[^[:space:]]+) ]]; then
+  export GH_REPO="${BASH_REMATCH[3]}"
+else
+  default="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"
+fi
 [ -z "$default" ] &&
   default="$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null)"
 [ -z "$default" ] && exit 0

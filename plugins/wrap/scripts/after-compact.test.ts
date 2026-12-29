@@ -62,12 +62,18 @@ test("the compact command accepts a plugin path with spaces", () => {
   try {
     const root = join(dir, "my plugin");
     symlinkSync(join(import.meta.dir, ".."), root);
-    const config = JSON.parse(readFileSync(join(root, "hooks/hooks.json"), "utf8"));
+    const config = JSON.parse(
+      readFileSync(join(root, "hooks/hooks.json"), "utf8"),
+    );
     const command = config.hooks.SessionStart[1].hooks[0].command;
     writeFileSync(join(dir, "state"), "My state");
     const run = Bun.spawnSync(["bash", "-c", command], {
       cwd: dir,
-      env: { ...process.env, CLAUDE_PLUGIN_ROOT: root, SESSION_STATE_FILE: "state" },
+      env: {
+        ...process.env,
+        CLAUDE_PLUGIN_ROOT: root,
+        SESSION_STATE_FILE: "state",
+      },
       stdin: Buffer.from("{}"),
     });
     expect(run.exitCode).toBe(0);

@@ -469,3 +469,17 @@ describe("the commander asks its To do list", () => {
     expect(isCommanderSession("x", env)).toBe(false);
   });
 });
+
+it("does not stop a session waiting for your nightly build", async () => {
+  const check = (text: string) =>
+    verdict({ last_assistant_message: text }, herdr, quick);
+  expect(
+    await check(
+      "CI is waiting for your nightly build to finish automatically.",
+    ),
+  ).toBeNull();
+  expect((await check("Waiting for you to approve."))?.decision).toBe("block");
+  expect(
+    (await check("I'm waiting for your sign-off to deploy."))?.decision,
+  ).toBe("block");
+});

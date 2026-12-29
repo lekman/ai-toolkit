@@ -50,11 +50,18 @@ mkdir -p "$(dirname "$out")" "$COMMANDER_HOME"
 lock="$COMMANDER_HOME/snapshot.lock"
 if ! mkdir "$lock" 2>/dev/null; then
   holder=$(cat "$lock/pid" 2>/dev/null || true)
+  # A lock with no pid that is under a minute old is still being set up by
+  # another snapshot. An older one was left by a run that died.
+  if [ -z "$holder" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin -1 2>/dev/null)" ]; then
+    echo "$(stamp)  Another snapshot is starting; this one stops."
+    exit 0
+  fi
   if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
     echo "$(stamp)  Another snapshot runs (pid $holder); this one stops."
     exit 0
   fi
-  rm -rf "$lock"; mkdir "$lock"
+  rm -rf "$lock"
+  mkdir "$lock" || exit 1
 fi
 trap 'rm -rf "$lock"; rm -f "${tmp:-}"' EXIT
 echo $$ >"$lock/pid"

@@ -57,7 +57,7 @@ const TABLE_ROW = /^\s*\|.*\|\s*$/;
 
 /** Sentences that hand the next step to the user. */
 const NEEDS_YOU =
-  /\b(you need to|you must|you'll need to|you will need to|needs? your (?:approval|go|review|decision|input|answer)|waiting (?:on|for) you|your (?:go|approval|decision|call|answer)\b)/i;
+  /\b(you need to|you must|you'll need to|you will need to|needs? your (?:approval|go|review|decision|input|answer)|waiting (?:on|for) (?:you\b|your (?:sign-?off|approval|review|go|ok|okay|decision|input|answer|confirmation)\b)|your (?:go|approval|decision|call|answer)\b)/i;
 /** Words that turn a handover into its opposite: "no longer needs your approval". */
 const NEGATION = /\b(?:no longer|not|never|no|without)\b|n't\b/i;
 /** Where one clause of a sentence ends and the next begins. */

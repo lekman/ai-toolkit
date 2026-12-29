@@ -270,3 +270,23 @@ esac
   expect(calls).toMatch(/send t2 cd .* claude --name Builder/);
   expect(calls).not.toContain("send t1");
 }, 60_000);
+
+test("an epoch filename does not change the session start time", () => {
+  sessionFile(process.pid, "Example");
+  foreground(process.pid);
+  executable(join(bin, "column"), "#!/bin/sh\ncat\n");
+  // Model GNU date -r, which uses the named file instead of epoch seconds.
+  executable(
+    join(bin, "date"),
+    '#!/bin/sh\nif [ "$1" = -r ] && [ -f "$2" ]; then echo wrong; else exec /bin/date "$@"; fi\n',
+  );
+  writeFileSync(join(root, "0"), "");
+  const run = bash(
+    "-c",
+    'cd "$HOME" && TZ=UTC LC_ALL=C bash "$1"',
+    "list",
+    join(HERE, "list-sessions.sh"),
+  );
+  expect(run.code).toBe(0);
+  expect(run.out).toContain("01 Jan 00:00");
+});

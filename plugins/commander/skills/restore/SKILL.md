@@ -36,7 +36,8 @@ the list with a short one. Until the restore for this boot has run, a new
 list replaces the last one only when it still holds all of its sessions.
 When a write drops sessions, the old list stays beside it as
 `last-sessions.previous.json`. The snapshot also keeps the last list when
-Herdr does not answer, when one of its terminals cannot be read, or when
+Herdr does not answer, or stops answering after the first call, when one of
+its terminals cannot be read, or when
 another snapshot captured a newer list. It fails, and says so in its log,
 when it cannot write the list.
 
@@ -87,6 +88,9 @@ The rules from restart hold here too:
   running just before it types.
 - It runs once per boot. A second run in the same boot stops at once unless
   it has `--force`.
+- One snapshot and one restore run at a time. A run that finds a lock with
+  no process id yet, under a minute old, stops and leaves it; an older one
+  was left by a run that died, and is taken over.
 
 ## Step 1: Show the Last List and the Last Restore
 

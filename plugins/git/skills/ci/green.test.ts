@@ -56,36 +56,43 @@ function green(
   args: string[] = [],
   extra: Record<string, string> = {},
 ) {
-  const run = Bun.spawnSync(["bash", join(import.meta.dir, "green.sh"), ...args], {
-    cwd: fake,
-    env: {
-      ...process.env,
-      ...extra,
-      PATH: `${fake}:${process.env.PATH}`,
-      GREEN_REPO: "org/repo",
-      GREEN_REVIEWER: "auto",
-      RUNS: JSON.stringify({
-        workflow_runs: [
-          { name: "Claude Review", status: "completed", conclusion: "success" },
-          { name: "Build", status, id: 42 },
-        ],
-      }),
-      CHECKS: JSON.stringify({
-        check_runs: [{ name: check, conclusion: "neutral" }],
-      }),
-      REVIEWS: JSON.stringify(
-        bot
-          ? [
-              {
-                user: { type: "Bot", login: bot },
-                commit_id: "abc123",
-                body: "reviewed 2 out of 2 changed files",
-              },
-            ]
-          : [],
-      ),
+  const run = Bun.spawnSync(
+    ["bash", join(import.meta.dir, "green.sh"), ...args],
+    {
+      cwd: fake,
+      env: {
+        ...process.env,
+        ...extra,
+        PATH: `${fake}:${process.env.PATH}`,
+        GREEN_REPO: "org/repo",
+        GREEN_REVIEWER: "auto",
+        RUNS: JSON.stringify({
+          workflow_runs: [
+            {
+              name: "Claude Review",
+              status: "completed",
+              conclusion: "success",
+            },
+            { name: "Build", status, id: 42 },
+          ],
+        }),
+        CHECKS: JSON.stringify({
+          check_runs: [{ name: check, conclusion: "neutral" }],
+        }),
+        REVIEWS: JSON.stringify(
+          bot
+            ? [
+                {
+                  user: { type: "Bot", login: bot },
+                  commit_id: "abc123",
+                  body: "reviewed 2 out of 2 changed files",
+                },
+              ]
+            : [],
+        ),
+      },
     },
-  });
+  );
   return { code: run.exitCode, output: run.stdout.toString() };
 }
 

@@ -1,5 +1,4 @@
-wrote .github/wbs/shape.md
-rk, December 2026
+# Shape: ai-toolkit open work, December 2026
 
 Tree version 1. Generated from `tree.yaml`; do not edit by hand.
 

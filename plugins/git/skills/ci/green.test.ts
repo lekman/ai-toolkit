@@ -51,13 +51,17 @@ function green(bot: string, check: string, status = "completed") {
       CHECKS: JSON.stringify({
         check_runs: [{ name: check, conclusion: "neutral" }],
       }),
-      REVIEWS: JSON.stringify(bot ? [
-        {
-          user: { type: "Bot", login: bot },
-          commit_id: "abc123",
-          body: "reviewed 2 out of 2 changed files",
-        },
-      ] : []),
+      REVIEWS: JSON.stringify(
+        bot
+          ? [
+              {
+                user: { type: "Bot", login: bot },
+                commit_id: "abc123",
+                body: "reviewed 2 out of 2 changed files",
+              },
+            ]
+          : [],
+      ),
     },
   });
   return { code: run.exitCode, output: run.stdout.toString() };
@@ -75,7 +79,9 @@ for (const bot of ["claude", "copilot", "coderabbit"]) {
   test(`neutral ${bot} check overrides apparent review evidence`, () => {
     const result = green(bot, bot.toUpperCase());
     expect(result.code).toBe(1);
-    expect(result.output).toMatch(/2 review on head +FAIL .*review did not happen/);
+    expect(result.output).toMatch(
+      /2 review on head +FAIL .*review did not happen/,
+    );
     expect(result.output).toContain("4 checks               PASS");
   });
 
@@ -86,9 +92,10 @@ for (const bot of ["claude", "copilot", "coderabbit"]) {
   });
 }
 
-
 test("detects a neutral reviewer even before a bot posts", () => {
   const result = green("", "CodeRabbit");
   expect(result.code).toBe(1);
-  expect(result.output).toMatch(/2 review on head +FAIL .*review did not happen/);
+  expect(result.output).toMatch(
+    /2 review on head +FAIL .*review did not happen/,
+  );
 });

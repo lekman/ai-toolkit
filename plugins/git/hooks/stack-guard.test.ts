@@ -131,6 +131,10 @@ test("non-ASCII text gives the same decision as plain letters", () => {
 
 for (const command of [
   "gh pr create --repo owner/name",
+  "gh pr create \\\n  --repo owner/name",
+  "gh \\\n  pr create -R owner/name",
+  "gh pr create --repo owner/name>out.txt",
+  "gh pr create -R owner/name<input.txt",
   "gh pr create --repo=owner/name",
   "gh pr create -R owner/name",
   "gh -R owner/name pr create",
@@ -144,6 +148,13 @@ for (const command of [
     expect(guard(command).code).toBe(2);
   });
 }
+
+test("ignores a repository flag on the next command", () => {
+  openPullRequests([{ number: 7, head: "other", files: ["a.txt"] }]);
+  commit("a.txt", "a");
+  const command = "gh pr create \\\n  --draft\ngh pr list -R wrong/repo";
+  expect(guard(command).code).toBe(2);
+});
 
 test("passes when there is no other open pull request", () => {
   git("checkout", "-q", "-b", "feat/a");

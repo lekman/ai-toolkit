@@ -115,7 +115,8 @@ done < <(printf '%s' "$before" | tr ';&|' '\n\n\n')
 # A repository flag belongs to this invocation only. Pass it to every gh
 # lookup, including the default branch: origin may be a different repository.
 default=""
-if [[ $invocation =~ [[:space:]](--repo|-R)([[:space:]]+|=)([^[:space:]/]+/[^[:space:]]+) ]]; then
+repo_flag='[[:space:]](--repo|-R)([[:space:]]+|=)([^[:space:]/<>]+/[^[:space:]<>]+)'
+if [[ $invocation =~ $repo_flag ]]; then
   export GH_REPO="${BASH_REMATCH[3]}"
 else
   default="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"

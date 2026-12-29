@@ -107,6 +107,9 @@ the one the branch depends on.
 It reads the command without heredoc bodies, and with quoted text masked by
 [stack-guard-scan.awk](hooks/stack-guard-scan.awk), so `gh pr create` written
 in a commit message, a pull request body or a JSON string does not set it off.
+It matches `gh` only where a command starts, after assignments, `env`,
+`command`, `exec` or `sudo`, so `echo gh pr create` does not set it off
+either.
 
 It never fires on `gh stack submit`, which opens its pull requests through the
 extension, so the guard that asks for stacking never blocks stacking.

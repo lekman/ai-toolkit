@@ -67,19 +67,29 @@ fi
 
 # 1. Threads. Paginated to the end: zero unresolved out of a truncated page
 #    is not zero unresolved.
+#    A page that cannot be read fails the check: no count is not zero.
 UNRES=0
 TOTAL=0
 CURSOR=""
+COMPLETE=0
 while :; do
 	PAGE=$(gh api graphql -f query='query($o:String!,$r:String!,$n:Int!,$c:String){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$c){totalCount pageInfo{hasNextPage endCursor} nodes{isResolved}}}}}' \
 		-f o="$OWNER" -f r="$NAME" -F n="$N" ${CURSOR:+-f c="$CURSOR"} \
 		--jq '.data.repository.pullRequest.reviewThreads | "\([.nodes[]|select(.isResolved==false)]|length) \(.totalCount) \(.pageInfo.hasNextPage) \(.pageInfo.endCursor // "")"') || break
 	read -r U T MORE CURSOR <<<"$PAGE"
+	[[ "$U" =~ ^[0-9]+$ && "$T" =~ ^[0-9]+$ ]] || break
 	UNRES=$((UNRES + U))
 	TOTAL=$T
-	[ "$MORE" = "true" ] || break
+	if [ "$MORE" = "false" ]; then
+		COMPLETE=1
+		break
+	fi
+	[ "$MORE" = "true" ] && [ -n "$CURSOR" ] || break
 done
-if [ "$UNRES" = "0" ]; then
+if [ "$COMPLETE" = "0" ]; then
+	say "1 threads" "FAIL  (could not read all review threads)"
+	fail
+elif [ "$UNRES" = "0" ]; then
 	say "1 threads" "PASS  ($TOTAL total, 0 unresolved)"
 else
 	say "1 threads" "FAIL  ($UNRES unresolved of $TOTAL; run threads.sh list $N)"
@@ -280,8 +290,12 @@ if [ "$OK" = "1" ]; then
 	echo "=> GREEN"
 	if [ "$MERGE" = "1" ]; then
 		METHOD=$(gh repo view "$REPO" --json squashMergeAllowed,mergeCommitAllowed --jq 'if .squashMergeAllowed then "--squash" elif .mergeCommitAllowed then "--merge" else "--rebase" end')
+		ADMIN_FLAG=""
+		[ "$ADMIN" = "1" ] && ADMIN_FLAG=--admin
+		# A refused merge returns its own status, so a caller stops.
 		# shellcheck disable=SC2086
-		gh pr merge "$N" --repo "$REPO" $METHOD --delete-branch $([ "$ADMIN" = "1" ] && echo --admin) && echo "merged ($METHOD${ADMIN:+, admin})"
+		gh pr merge "$N" --repo "$REPO" $METHOD --delete-branch $ADMIN_FLAG || exit $?
+		echo "merged ($METHOD${ADMIN_FLAG:+, admin})"
 	fi
 	exit 0
 fi

@@ -722,6 +722,7 @@ nodes:
         SRC-38,
         SRC-40,
         SRC-41,
+        SRC-45,
       ]
     non_goals:
       - Changing a ruleset or a paid review plan, which the operator decides
@@ -1202,5 +1203,80 @@ nodes:
     outcome: When the agent revises a reviewed plan, the page says what changed since the version that was reviewed and marks those parts.
     parent: F-21
     depends_on: [S-60]
+    pipeline: pull-request
+    size: S
+
+  - id: F-25
+    issue: 461
+    type: feature
+    title: Faults an outside review found are repaired
+    outcome: The faults that an outside review of the scripts, hooks and plugin guides found on 27 December 2026 are repaired, each with a test that failed before the repair.
+    parent: E-5
+    covers: [SRC-45]
+    non_goals:
+      - New guards or new rules
+      - Findings that an earlier pull request already repaired
+    depends_on: []
+  - id: S-69
+    issue: 462
+    type: story
+    title: green.sh stops on an unread thread page or a refused merge
+    outcome: green.sh reports a pull request as not green when it cannot read every review thread, returns the merge command's failure, and the stack guard ignores a pull request command that is only printed.
+    parent: F-25
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-70
+    issue: 463
+    type: story
+    title: The ESLint pre-commit step leaves unstaged edits alone
+    outcome: The pre-commit ESLint step refuses a staged file that also has unstaged edits, and passes file names with any characters unchanged.
+    parent: F-25
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-71
+    issue: 464
+    type: story
+    title: Dashboard snapshots are pruned by name and never overwritten
+    outcome: The dashboard guard deletes only its own dated snapshots and keeps two snapshots taken in the same second.
+    parent: F-25
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-72
+    issue: 465
+    type: story
+    title: Commander's restart scripts keep their list, their lock and the right start time
+    outcome: The snapshot keeps the last session list when Herdr stops answering, a lock being created is not taken by a second run, a status about your build does not stop a turn, and the start time ignores a file named like a number.
+    parent: F-25
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-73
+    issue: 466
+    type: story
+    title: A handover is read once and never overwritten
+    outcome: Only one session reads a handover, two handovers archived in the same second are both kept, and the compact hook runs from a plugin path with spaces and reads an escaped transcript path.
+    parent: F-25
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: S-74
+    issue: 467
+    type: story
+    title: The tasks hook judges real commands and every recorded task
+    outcome: The trace hook does not ask for a task when a command only prints git or gh words, finds a Details page on any recorded task, and its test fails when the hook crashes.
+    parent: F-25
+    depends_on: []
+    pipeline: pull-request
+    size: S
+  - id: T-16
+    issue: 468
+    type: task
+    title: The plugin guides describe what the plugins do
+    outcome: The mail, git, planner and plugin index guides match the code for the mail read sweep, the git guards, the planner's daily source and the list of marketplace plugins.
+    parent: F-25
+    depends_on: []
     pipeline: pull-request
     size: S

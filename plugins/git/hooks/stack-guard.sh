@@ -78,7 +78,9 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # macOS awk can split a multibyte character in substr(). Scan ASCII shell
 # syntax byte by byte, leaving the rest of the text intact.
 bare="$(printf '%s\n' "$command" | LC_ALL=C awk -f "${here}/stack-guard-scan.awk")"
-pr_create='(^|[^[:alnum:]_-])gh([[:space:]]+((--repo|-R)[[:space:]]+[^[:space:];&|]+|-[^[:space:]]+))*[[:space:]]+pr[[:space:]]+create'
+# Match the program at a command boundary, not words handed to echo or
+# printf. Assignments, env, command, exec, sudo and a path may come first.
+pr_create='(^|[;&|(])[[:space:]]*(([^[:space:];&|()]+=[^[:space:];&|()]*|command|env|exec|sudo)[[:space:]]+)*([^[:space:];&|()]*/)?gh([[:space:]]+((--repo|-R)[[:space:]]+[^[:space:];&|]+|-[^[:space:]]+))*[[:space:]]+pr[[:space:]]+create'
 
 # Only `gh pr create`. `gh stack submit` opens its pull requests through the
 # extension and never reaches this, so stacking is never blocked by the guard

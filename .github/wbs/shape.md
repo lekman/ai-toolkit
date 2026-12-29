@@ -1,14 +1,17 @@
-# Shape: ai-toolkit open work, December 2026
+wrote .github/wbs/shape.md
+rk, December 2026
 
 Tree version 1. Generated from `tree.yaml`; do not edit by hand.
 
-| Epic | Title                                                          | Features | Leaves | Sizes     | Passed     |
-| ---- | -------------------------------------------------------------- | -------- | ------ | --------- | ---------- |
-| E-1  | Only planned work merges in a repository that follows the gate | 3        | 8      | 2S 6M 0L  | not graded |
-| E-2  | Sessions and the operator exchange messages with none lost     | 6        | 19     | 14S 5M 0L | not graded |
-| E-3  | The operator decides a thing once                              | 2        | 5      | 1S 4M 0L  | not graded |
-| E-4  | The day's plan lives in the task database only                 | 3        | 8      | 5S 3M 0L  | not graded |
-| E-5  | The repository's guards report what is true                    | 3        | 7      | 7S 0M 0L  | not graded |
+| Epic | Title | Features | Leaves | Sizes | Passed |
+| ---- | ----- | -------- | ------ | ----- | ------ |
+| E-1 | Only planned work merges in a repository that follows the gate | 3 | 8 | 2S 6M 0L | not graded |
+| E-2 | Sessions and the operator exchange messages with none lost | 8 | 29 | 21S 8M 0L | not graded |
+| E-3 | The operator decides a thing once | 2 | 5 | 1S 4M 0L | not graded |
+| E-4 | The day's plan lives in the task database only | 3 | 8 | 5S 3M 0L | not graded |
+| E-5 | The repository's guards report what is true | 5 | 24 | 23S 1M 0L | not graded |
+| E-6 | A reviewer reads the reference and the built screen on one page | 2 | 10 | 9S 1M 0L | not graded |
+| E-7 | The operator reviews an agent's plan before any code is written | 2 | 6 | 2S 4M 0L | not graded |
 
 ## E-1 Only planned work merges in a repository that follows the gate
 
@@ -43,6 +46,18 @@ A message, a timer or an ask that one session sends reaches its receiver once an
   - **S-15** An answer given in the asking session closes the ask (story, pull-request, M)
   - **S-16** A late ask cannot end a turn without its To do list (story, pull-request, S)
   - **S-38** A to-do task closes when it is answered or leaves its worker's list (story, pull-request, S)
+  - **S-62** A to-do in other words is one task, and answered questions are not done work (story, pull-request, M)
+  - **S-66** The commander asks its To do list with AskUserQuestion (story, pull-request, S)
+  - **S-53** A to-do is recorded once and an answer that closes nothing says so (story, pull-request, S)
+  - **S-54** The brief and the wrap close the asks their evidence settles (story, pull-request, M)
+  - **T-9** The commander README and version for the evidence check (task, pull-request, S)
+  - **T-10** The review fixes to the evidence check (task, pull-request, S)
+- **F-23** A fast decision model helps close asks (feature)
+  - **S-65** The Jev switch judges the To do sweep only, and keeps asks open when it fails (story, pull-request, S)
+  - **S-55** A fast decision model can judge whether a reply answers an ask, behind a switch (story, pull-request, S)
+- **F-24** Questions live on the commander's list, not in the task database (feature)
+  - **S-67** A To do item is not saved as a task (story, pull-request, S)
+  - **S-68** Questions reach the commander as one list entry and close with the answer (story, pull-request, M)
 - **F-15** A session stopped at a dialog reaches the operator (feature)
   - **S-34** The nudge loop reports a session stopped at a dialog at once (story, pull-request, S)
   - **S-35** The commander session is reminded to keep its nudge loop (story, pull-request, S)
@@ -98,6 +113,55 @@ A guard or a report in this repository says a change is safe only when it is.
   - **S-33** The unused report leaves out new and unlisted plugins (story, pull-request, S)
   - **T-3** The zod alert in packages/rag/core is closed (task, pull-request, S)
   - **T-4** The graphs practice names the plugin's current owner (task, pull-request, S)
+  - **S-49** A site shared on the tailnet is served over HTTPS (story, pull-request, S)
+  - **T-11** The standards and skills fit Claude Opus 5.6 (task, pull-request, S)
+  - **T-7** A page on fast decision models beside Claude Code (task, pull-request, S)
+  - **T-8** An optional estimate on the feature issue form (task, pull-request, S)
+- **F-22** Skills that check once and retry with a limit (feature)
+  - **T-12** Fix attempts stop after two at the same fault (task, pull-request, S)
+  - **T-13** git:commit and git:ci run the pre-push checks once (task, pull-request, S)
+  - **T-14** commander:restart waits with a limit and runs a named subset (task, pull-request, S)
+  - **T-15** git:commit states its outcome and rules (task, pull-request, S)
+  - **S-63** A session cannot commit or push past a repository's hooks (story, pull-request, M)
+  - **S-64** A subagent runs on the model its job needs, and its share of use is measured (story, pull-request, S)
+- **F-25** Faults an outside review found are repaired (feature)
+  - **S-69** green.sh stops on an unread thread page or a refused merge (story, pull-request, S)
+  - **S-70** The ESLint pre-commit step leaves unstaged edits alone (story, pull-request, S)
+  - **S-71** Dashboard snapshots are pruned by name and never overwritten (story, pull-request, S)
+  - **S-72** Commander's restart scripts keep their list, their lock and the right start time (story, pull-request, S)
+  - **S-73** A handover is read once and never overwritten (story, pull-request, S)
+  - **S-74** The tasks hook judges real commands and every recorded task (story, pull-request, S)
+  - **T-16** The plugin guides describe what the plugins do (task, pull-request, S)
+
+## E-6 A reviewer reads the reference and the built screen on one page
+
+A person who reviews an interface against its reference reads one report with both sides of every screen, and does not open each screen twice.
+
+- **F-18** Both sides of a comparison are captured from one pairs file (feature)
+  - **S-42** Static pages, URLs and stories are captured at one width (story, pull-request, M)
+  - **S-43** A screen captured by hand joins the comparison as an image (story, pull-request, S)
+  - **S-46** A screen declares the steps that bring its page to a state (story, pull-request, S)
+  - **S-50** A page that scrolls inside a fixed element is captured whole or refused (story, pull-request, S)
+  - **S-51** The capture names the folders a reviewer reads (story, pull-request, S)
+- **F-19** A report with each pair side by side (feature)
+  - **S-44** Reviewers read tiles and write findings per pair (story, pull-request, S)
+  - **S-45** The report is a folder to share or one file (story, pull-request, S)
+  - **S-47** The report ends with the questions to decide (story, pull-request, S)
+  - **S-48** Chosen differences are listed once in the pairs file (story, pull-request, S)
+  - **S-52** A second run marks each point of the first (story, pull-request, S)
+
+## E-7 The operator reviews an agent's plan before any code is written
+
+A plan reaches the operator as diagrams he can answer and comment on, and the agent builds only a version he approved.
+
+- **F-20** An agent shows its plan as diagrams in the conversation (feature)
+  - **S-56** A plan file is checked before anyone sees it (story, pull-request, M)
+  - **S-57** Each view of a plan is shown as a diagram in the conversation (story, pull-request, S)
+- **F-21** The operator reviews a plan on a page over the tailnet (feature)
+  - **S-58** The plan opens as a page on the tailnet (story, pull-request, M)
+  - **S-59** The operator answers decisions and comments on parts of the plan (story, pull-request, M)
+  - **S-60** The review goes back to the terminal that wrote the plan (story, pull-request, M)
+  - **S-61** A revised plan shows what changed since the review (story, pull-request, S)
 
 ## Open Disagreements
 

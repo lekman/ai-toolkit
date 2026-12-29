@@ -254,3 +254,9 @@ sources:
       for the operator is one entry on the commander's list, which closes
       when it is answered, and no To do item is saved as a task.
     from: "Commander brief H-1223-34, 23 December 2026, which the operator approved"
+  - id: SRC-45
+    text: >-
+      The faults that an outside review found in the repository's scripts,
+      hooks and plugin guides are repaired, one pull request per group, and
+      each finding left out has a reason.
+    from: "Commander briefs H-1227-28, 27 December 2026, and H-1229-22, 29 December 2026: repairs for faults an outside review found"

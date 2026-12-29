@@ -79,8 +79,9 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # syntax byte by byte, leaving the rest of the text intact.
 bare="$(printf '%s\n' "$command" | LC_ALL=C awk -f "${here}/stack-guard-scan.awk")"
 # Match the program at a command boundary, not words handed to echo or
-# printf. Assignments, env, command, exec, sudo and a path may come first.
-pr_create='(^|[;&|(])[[:space:]]*(([^[:space:];&|()]+=[^[:space:];&|()]*|command|env|exec|sudo)[[:space:]]+)*([^[:space:];&|()]*/)?gh([[:space:]]+((--repo|-R)[[:space:]]+[^[:space:];&|]+|-[^[:space:]]+))*[[:space:]]+pr[[:space:]]+create'
+# printf. Assignments, a path, and env, command, exec or sudo with any options
+# of their own may come first.
+pr_create='(^|[;&|(])[[:space:]]*([^[:space:];&|()]+=[^[:space:];&|()]*[[:space:]]+)*((command|env|exec|sudo)([[:space:]]+[^[:space:];&|()]+)*[[:space:]]+)?([^[:space:];&|()]*/)?gh([[:space:]]+((--repo|-R)[[:space:]]+[^[:space:];&|]+|-[^[:space:]]+))*[[:space:]]+pr[[:space:]]+create'
 
 # Only `gh pr create`. `gh stack submit` opens its pull requests through the
 # extension and never reaches this, so stacking is never blocked by the guard

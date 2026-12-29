@@ -474,4 +474,7 @@ test("printing a pull request command is not opening one", () => {
   expect(guard("printf '%s' gh pr create").code).toBe(0);
   expect(guard("echo ready && gh pr create").code).toBe(2);
   expect(guard("env GH_PAGER= /usr/local/bin/gh pr create").code).toBe(2);
+  expect(guard("env -u GH_PAGER gh pr create").code).toBe(2);
+  expect(guard("command -- gh pr create").code).toBe(2);
+  expect(guard("sudo -u root gh pr create").code).toBe(2);
 });

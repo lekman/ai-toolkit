@@ -27,5 +27,8 @@
     "eslint-plugin-jsdoc": "^64.1.0",
     "eslint-plugin-perfectionist": "^5.10.0",
     "typescript-eslint": "^8.65.0"
+  },
+  "overrides": {
+    "tar": "^8.1.6"
   }
 }

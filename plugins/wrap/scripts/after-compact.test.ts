@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -48,4 +55,35 @@ test("ignores a transcript path that does not exist", () => {
 test("survives empty or broken input", () => {
   expect(run("")).toBe("");
   expect(run("not json")).toBe("");
+});
+
+test("the compact command accepts a plugin path with spaces", () => {
+  const dir = mkdtempSync(join(tmpdir(), "compact-"));
+  try {
+    const root = join(dir, "my plugin");
+    symlinkSync(join(import.meta.dir, ".."), root);
+    const config = JSON.parse(readFileSync(join(root, "hooks/hooks.json"), "utf8"));
+    const command = config.hooks.SessionStart[1].hooks[0].command;
+    writeFileSync(join(dir, "state"), "My state");
+    const run = Bun.spawnSync(["bash", "-c", command], {
+      cwd: dir,
+      env: { ...process.env, CLAUDE_PLUGIN_ROOT: root, SESSION_STATE_FILE: "state" },
+      stdin: Buffer.from("{}"),
+    });
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout.toString()).toContain("My state");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("decodes escaped quotes in transcript paths", () => {
+  const dir = mkdtempSync(join(tmpdir(), "transcript-"));
+  try {
+    const path = join(dir, 'a"b\\c.jsonl');
+    writeFileSync(path, "{}\n");
+    expect(run(JSON.stringify({ transcript_path: path }))).toContain(path);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

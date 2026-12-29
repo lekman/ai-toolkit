@@ -66,11 +66,10 @@ in that repo. The file ends with a "Next session" contract telling the fresh
 agent to pick up carry-overs and judge the recommendations first. No global
 settings edit needed: installing the plugin wires it.
 
-Pickup is one-shot: right after injecting the file, the hook renames it to
-`.tmp/session-handover-<timestamp>.md`. A handover is therefore processed
-exactly once, but never lost: if the session that consumed it fails, rename
-the archived copy back to `session-handover.md` and it replays on the next
-start.
+The hook moves the file to `.tmp/session-handover-<timestamp>.md` before
+reading it. If the name is taken, it adds a number before `.md`. Only the
+session that moved it reads it. If that session fails,
+move the archived copy back to `.tmp/session-handover.md` to replay it.
 
 Keep `.tmp/` gitignored: the handover is per-machine working state, not code.
 

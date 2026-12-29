@@ -352,9 +352,9 @@ describe("plan", () => {
   });
 
   it("moves nothing when capacity is unknown", () => {
-    expect(
-      plan(ordered, null, "2026-12-04").every((p) => p.moveTo === null),
-    ).toBe(true);
+    const planned = plan(ordered, null, "2026-12-04");
+    expect(planned.map((p) => p.id)).toEqual(ordered.map((p) => p.id));
+    expect(planned.every((p) => p.moveTo === null)).toBe(true);
   });
 
   it("counts each client's kept effort against its contracted hours", () => {

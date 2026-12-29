@@ -1053,3 +1053,54 @@ esac
     readFileSync(join(fake, "calls.txt"), "utf8").trim().split("\n"),
   ).toHaveLength(calls.length);
 }, 60_000);
+
+test("the snapshot keeps its list when Herdr disappears after the probe", () => {
+  const saved = JSON.stringify(list(2000, "s-a"));
+  writeFileSync(join(home, "last-sessions.json"), saved);
+  writeFileSync(
+    join(home, "last-restore.json"),
+    JSON.stringify({ bootTime: 2000, herdr: true }),
+  );
+  executable(
+    join(fake, "hc"),
+    `#!/bin/bash
+[ -f "$COMMANDER_HOME/seen" ] && exit 1
+touch "$COMMANDER_HOME/seen"
+echo '{"terminals":[{"address":"t1"}]}'
+`,
+  );
+  expect(script("snapshot.sh", []).code).toBe(1);
+  expect(readFileSync(join(home, "last-sessions.json"), "utf8")).toBe(saved);
+});
+
+test("a lock awaiting its pid still belongs to the first run", () => {
+  terminals([]);
+  for (const name of ["snapshot", "restore"]) {
+    const lock = join(home, name + ".lock");
+    mkdirSync(lock);
+    // Stop restore before any terminal work even if it takes the lock.
+    writeFileSync(
+      join(home, "last-restore.json"),
+      JSON.stringify({ bootTime: 2000, herdr: true }),
+    );
+    const run = script(name + ".sh", []);
+    expect(run.code).toBe(0);
+    expect(existsSync(lock)).toBe(true);
+    expect(existsSync(join(home, "last-sessions.json"))).toBe(false);
+  }
+});
+
+test("a lock with no pid left by a run that died is taken over", () => {
+  terminals([]);
+  for (const name of ["snapshot", "restore"]) {
+    const lock = join(home, name + ".lock");
+    mkdirSync(lock);
+    utimesSync(lock, 100, 100);
+    writeFileSync(
+      join(home, "last-restore.json"),
+      JSON.stringify({ bootTime: 2000, herdr: true }),
+    );
+    script(name + ".sh", []);
+    expect(existsSync(lock)).toBe(false);
+  }
+});

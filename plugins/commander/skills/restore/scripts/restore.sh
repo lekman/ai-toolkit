@@ -94,10 +94,17 @@ if [ "$dry" = 0 ]; then
   lock="$COMMANDER_HOME/restore.lock"
   if ! mkdir "$lock" 2>/dev/null; then
     holder=$(cat "$lock/pid" 2>/dev/null)
+    # A lock with no pid that is under a minute old is still being set up by
+    # another run: leave it, and keep the exit trap from removing it. An older
+    # one was left by a run that died, and is taken over.
+    if [ -z "$holder" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin -1 2>/dev/null)" ]; then
+      lock=""; log "Another restore is starting. Stopping."; exit 0
+    fi
     if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
       lock=""; log "Another restore runs (pid $holder). Stopping."; exit 0
     fi
-    rm -rf "$lock"; mkdir "$lock"
+    rm -rf "$lock"
+    if ! mkdir "$lock"; then lock=""; exit 1; fi
   fi
   echo $$ >"$lock/pid"
   if [ "$force" = 0 ] && [ -s "$result_json" ] \

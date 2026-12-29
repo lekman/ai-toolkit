@@ -27,9 +27,7 @@ if [ -n "$rows" ]; then
     [(.pid | tostring) + (if .self then "*" else "" end), (.label // "-"), (.named | yn), (.rc | yn),
      .status, (.state // "-"), .entrypoint, (.terminal // "-"), .account, .version, .file, .cwd] | @tsv' <<<"$rows" \
     | while IFS=$'\t' read -r pid name named rc status state src term account ver file cwd; do
-        epoch=$(jq -r '.startedAt / 1000 | floor' "$file")
-        # BSD date takes -r <seconds>; GNU date takes -d @<seconds>.
-        started=$(date -r "$epoch" '+%d %b %H:%M' 2>/dev/null || date -d "@$epoch" '+%d %b %H:%M')
+        started=$(jq -r '.startedAt / 1000 | floor | strflocaltime("%d %b %H:%M")' "$file")
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
           "$pid" "$name" "$named" "$rc" "$status" "$state" "$src" "$term" "$account" "$ver" "$started" "$cwd"
       done

@@ -216,6 +216,8 @@ collect_sessions() {
     else
       missed=1
     fi
+  else
+    missed=1
   fi
   while IFS= read -r dir; do
   conf=$(dirname "$dir")

@@ -28,6 +28,10 @@ path, or a spec.
 /plugin install catalog@ai-toolkit
 /plugin install screen-compare@ai-toolkit
 /plugin install plan-review@ai-toolkit
+/plugin install dependabot@ai-toolkit
+/plugin install tone@ai-toolkit
+/plugin install mail@ai-toolkit
+/plugin install slideshow@ai-toolkit
 ```
 
 Then invoke a skill, for example `/git:commit`.
@@ -35,11 +39,12 @@ Then invoke a skill, for example `/git:commit`.
 ## What Each Plugin Does
 
 - **git**, [commit](git/skills/commit/SKILL.md) / [pr](git/skills/pr/SKILL.md)
-  / [purge](git/skills/purge/SKILL.md):
+  / [ci](git/skills/ci/SKILL.md) / [purge](git/skills/purge/SKILL.md):
   analyse changes and create grouped conventional commits with QA checks and
   strict hook compliance; open pull requests from the repository's own template,
   falling back to a tracker-agnostic
-  [default](git/templates/pull_request_template.md). Ships a `PreToolUse`
+  [default](git/templates/pull_request_template.md). The CI skill checks review
+  threads and build results before merging. Ships a `PreToolUse`
   [stack guard](git/hooks/stack-guard.sh) that blocks a `gh pr create`
   against the default branch when the branch shares files or commits with one
   of your open pull requests, and redirects to `gh stack`. A shared lockfile or
@@ -50,6 +55,12 @@ Then invoke a skill, for example `/git:commit`.
   merged branches local and remote, judging "merged" from the pull request
   rather than the commit graph, because a squash merge leaves none of the
   branch's commits on the default branch. See [git/README.md](git/README.md).
+- **dependabot**, [triage](dependabot/skills/triage/SKILL.md) /
+  [onboard](dependabot/skills/onboard/SKILL.md): check which repositories
+  have alerts and configure grouped dependency updates.
+- **mail**, [junk](mail/skills/junk/SKILL.md): triage Junk Email and mark
+  unread messages in Archive and Deleted Items as read. See [Mail](mail/README.md)
+  for interactive and unattended runs.
 - **planner (goal workflow)**, [goal](planner/skills/goal/SKILL.md) /
   [execute](planner/skills/execute/SKILL.md): agree a Definition of Done as a
   Test Plan with the operator, then execute it autonomously to a validated
@@ -133,7 +144,8 @@ Then invoke a skill, for example `/git:commit`.
   Clients listed as local-only have their transcript read by a local model
   only. See [meeting/README.md](meeting/README.md).
 - **share**, [site](share/skills/site/SKILL.md) /
-  [files](share/skills/files/SKILL.md): put a local site such as Storybook on
+  [page](share/skills/page/SKILL.md) / [files](share/skills/files/SKILL.md):
+  render a Markdown page or put a local site such as Storybook on
   the tailnet with `tailscale serve`, so it stays off the LAN and the internet,
   and register or remove sets of temporary files on a small tailnet-only files
   site. The site groups each set under the Claude Code session that shared it

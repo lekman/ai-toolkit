@@ -2,8 +2,8 @@
 
 [ai-toolkit](../../README.md) / [Plugins](../README.md)
 
-Git workflow: four skills you invoke, and two hooks that run whether you
-remember them or not.
+Git workflow: four skills you invoke, three guards and a worktree hook
+installer that run automatically.
 
 - **`/git:commit`**: [skills/commit/SKILL.md](skills/commit/SKILL.md). Groups
   changed files by what they are for, generates a conventional message per
@@ -27,8 +27,9 @@ remember them or not.
   tells it to fix the code instead.
 - **The hook-skip guard**: [hooks/hook-skip-guard.ts](hooks/hook-skip-guard.ts).
   Stops a command that skips or turns off a repository's git hooks, or that
-  commits or pushes in a worktree with no hooks installed, and installs the
-  hooks in a new worktree.
+  commits or pushes in a worktree with no hooks installed.
+- **The worktree installer**: [hooks/worktree-hooks.ts](hooks/worktree-hooks.ts).
+  Installs the hooks in a new worktree.
 
 ## Why Purge Does Not Trust `git branch --merged`
 
@@ -94,9 +95,7 @@ blocks when all of the following hold:
   changes, or it holds that pull request's head commit.
 
 A branch that depends on none of them is independent work, and passes
-without being asked. When the branch's own changes or a pull request's files
-cannot be read, the guard counts it as dependent, because letting dependent
-work through is the costlier mistake.
+without being asked. Unreadable changes alone do not establish a dependency.
 
 When the command changes folder before `gh pr create` (`cd <folder> &&`,
 once or several times), the guard follows each `cd` in order and reads the

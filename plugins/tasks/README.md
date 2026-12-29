@@ -142,7 +142,8 @@ its pull requests and its Details page. The hook is
 | `task_complete`, `tasks done`, `tasks state ID done` | A Details page on that task                    |
 
 The hook reacts to `git` and `gh` only where a command starts, after
-assignments, `env`, `command`, `exec` or `sudo`, so `echo git commit` needs
+assignments, or after `env`, `command`, `exec` or `sudo` with their own
+options, so `echo git commit` needs
 no task. For `gh pr create` it looks at every task the session recorded,
 newest first, within 15 seconds in all; when that time runs out it lets the
 call through, as when the task database cannot be reached.

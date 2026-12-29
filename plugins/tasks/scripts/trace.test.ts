@@ -218,6 +218,10 @@ it("does not require a task to print a commit example", () => {
   expect(check("printf '%s' gh pr create")).toBe(null);
   expect(check("echo ready && git commit")?.permissionDecision).toBe("deny");
   expect(ships("env MODE=ci git push")).toBe("commit");
+  expect(ships("env -i git push")).toBe("commit");
+  expect(ships("sudo -u root git commit")).toBe("commit");
+  expect(ships("MESSAGE='release build' git commit -m x")).toBe("commit");
+  expect(ships('MESSAGE="release build" git commit -m x')).toBe("commit");
 });
 
 it("accepts a Details page on the first of six tasks", () => {
@@ -229,12 +233,14 @@ it("accepts a Details page on the first of six tasks", () => {
   );
   record(dir, "s1", ["a", "b", "c", "d", "e", "f"]);
   const run = Bun.spawnSync(["bun", HOOK], {
-    stdin: Buffer.from(JSON.stringify({
-      hook_event_name: "PreToolUse",
-      session_id: "s1",
-      tool_name: "Bash",
-      tool_input: { command: "gh pr create" },
-    })),
+    stdin: Buffer.from(
+      JSON.stringify({
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        tool_name: "Bash",
+        tool_input: { command: "gh pr create" },
+      }),
+    ),
     env: { ...process.env, TASKS_TRACE_DIR: dir, TASKS_CLI: cli },
   });
   expect(run.exitCode).toBe(0);

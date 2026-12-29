@@ -54,18 +54,34 @@ function argsOf(command: string, program: string): string[][] {
     );
     if (at < 0) continue;
     // A program name in another command's arguments is not an invocation.
-    const prefix = words.slice(0, at);
-    if (
-      program === "tasks" ||
-      prefix.every(
-        (w) =>
-          /^[A-Za-z_][A-Za-z0-9_]*=/.test(w) ||
-          ["command", "env", "exec", "sudo"].includes(w),
-      )
-    )
+    if (program === "tasks" || invokes(words.slice(0, at)))
       out.push(words.slice(at + 1));
   }
   return out;
+}
+
+const WRAPPERS = new Set(["command", "env", "exec", "sudo"]);
+
+/**
+ * Whether the words before a program leave it as the command that runs:
+ * assignments, whose quoted values may span words, and then optionally a
+ * wrapper with any options and operands of its own.
+ */
+function invokes(prefix: string[]): boolean {
+  for (let i = 0; i < prefix.length; i++) {
+    const word = prefix[i]!;
+    if (WRAPPERS.has(word)) return true;
+    const value = /^[A-Za-z_][A-Za-z0-9_]*=(.*)$/.exec(word)?.[1];
+    if (value === undefined) return false;
+    // A quote left open continues the value into the following words.
+    for (const quote of ["'", '"']) {
+      if (value.split(quote).length % 2 === 0) {
+        while (++i < prefix.length && !prefix[i]!.includes(quote));
+        break;
+      }
+    }
+  }
+  return true;
 }
 
 /** The first word that is not a global option, skipping the values `withValue` options take. */

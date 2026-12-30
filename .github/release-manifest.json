@@ -4,6 +4,6 @@
   "packages/claude-docker": "0.4.0",
   "packages/claude-foundry": "0.1.1",
   "packages/claude-local": "0.3.0",
-  "packages/rag/core": "0.4.4",
+  "packages/rag/core": "0.4.5",
   "packages/rag/local": "0.4.3"
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.5](https://github.com/lekman/ai-toolkit/compare/rag-core@v0.4.4...rag-core@v0.4.5) (2026-12-30)
+
+
+### Fixes
+
+* **deps:** zod 4.6.6 in rag/core and tasks-mcp ([#476](https://github.com/lekman/ai-toolkit/issues/476)) ([a928550](https://github.com/lekman/ai-toolkit/commit/a928550a82d32d661bbcb87de693fd62f86a4ed1)), refs [#366](https://github.com/lekman/ai-toolkit/issues/366)
+
 ## [0.4.4](https://github.com/lekman/ai-toolkit/compare/rag-core@v0.4.3...rag-core@v0.4.4) (2026-12-08)
 
 

@@ -50,9 +50,10 @@ Turn it on again:    claude plugin enable <plugin>
 A skill counts as unused when the record has no entry for it, or when its last
 use is the given number of days ago or more. A plugin counts as unused when
 every one of its skills is unused, at least one of them is in the model's list,
-and it was installed before the window began. A plugin installed inside the
-window, by `installedAt` in `installed_plugins.json`, is left out of the
-report, because it cannot have a full window of use. A plugin whose skills are
+and it was not installed inside the window. A plugin installed less than the
+given number of days ago, by `installedAt` in `installed_plugins.json`, is
+left out of the report, because it cannot have a full window of use. A plugin
+with no readable `installedAt` is judged by its skills' use alone. A plugin whose skills are
 all kept out of the model's list is left out too, because turning it off saves
 no context.
 

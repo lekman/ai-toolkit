@@ -382,14 +382,14 @@ function startedDirectly() {
 if (startedDirectly())
   process.exit(main(process.argv.slice(2)));
 export {
-  buildReport,
-  defaultPaths,
-  enabledPlugins,
-  frontMatter,
-  hiddenBySettings,
-  installFolder,
-  installedAt,
-  main,
+  render,
   readUsage,
-  render
+  main,
+  installedAt,
+  installFolder,
+  hiddenBySettings,
+  frontMatter,
+  enabledPlugins,
+  defaultPaths,
+  buildReport
 };

@@ -1280,3 +1280,12 @@ nodes:
     depends_on: []
     pipeline: pull-request
     size: S
+  - id: S-75
+    issue: 481
+    type: story
+    title: The offload report leaves out new plugins and plugins with no listed skill
+    outcome: The plugins-offload report leaves out a plugin installed inside the window and a plugin whose skills are all kept out of the model's list.
+    parent: F-14
+    depends_on: []
+    pipeline: pull-request
+    size: S

@@ -8,7 +8,7 @@ Tree version 1. Generated from `tree.yaml`; do not edit by hand.
 | E-2  | Sessions and the operator exchange messages with none lost      | 8        | 29     | 21S 8M 0L | not graded |
 | E-3  | The operator decides a thing once                               | 2        | 5      | 1S 4M 0L  | not graded |
 | E-4  | The day's plan lives in the task database only                  | 3        | 8      | 5S 3M 0L  | not graded |
-| E-5  | The repository's guards report what is true                     | 5        | 24     | 23S 1M 0L | not graded |
+| E-5  | The repository's guards report what is true                     | 5        | 25     | 24S 1M 0L | not graded |
 | E-6  | A reviewer reads the reference and the built screen on one page | 2        | 10     | 9S 1M 0L  | not graded |
 | E-7  | The operator reviews an agent's plan before any code is written | 2        | 6      | 2S 4M 0L  | not graded |
 
@@ -116,6 +116,7 @@ A guard or a report in this repository says a change is safe only when it is.
   - **T-11** The standards and skills fit Claude Opus 5.6 (task, pull-request, S)
   - **T-7** A page on fast decision models beside Claude Code (task, pull-request, S)
   - **T-8** An optional estimate on the feature issue form (task, pull-request, S)
+  - **S-75** The offload report leaves out new plugins and plugins with no listed skill (story, pull-request, S)
 - **F-22** Skills that check once and retry with a limit (feature)
   - **T-12** Fix attempts stop after two at the same fault (task, pull-request, S)
   - **T-13** git:commit and git:ci run the pre-push checks once (task, pull-request, S)

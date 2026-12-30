@@ -22,6 +22,10 @@ A feature and seven leaves were added on 29 December 2026 for repairs that
 an outside review found: issues 461 to 468. The operator had not seen
 these shapes when they were added.
 
+One story was added under Upkeep on 30 December 2026 for a plugin report
+that the day plan named as wrong: issue 481. The operator had not seen this
+shape when it was added.
+
 | File           | Holds                                       |
 | -------------- | ------------------------------------------- |
 | `sources.yaml` | The 20 source items the tree must satisfy.  |

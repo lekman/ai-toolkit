@@ -61,7 +61,12 @@ export type PluginRow = {
   mcp: boolean;
   /** Days since the most recent use of any of its skills. */
   idleDays: number | null;
-  /** True when it has skills and none was used inside the window. */
+  /** True when it was installed inside the window, so it cannot be judged. */
+  recent: boolean;
+  /**
+   * True when it is older than the window, has a skill in the model's list,
+   * and none of its skills was used inside the window.
+   */
   unused: boolean;
 };
 
@@ -138,15 +143,34 @@ export function installFolder(
   installedPath: string,
   pluginId: string,
 ): string | null {
-  if (!existsSync(installedPath)) return null;
+  const folder = installEntry(installedPath, pluginId)?.installPath;
+  return typeof folder === "string" && existsSync(folder) ? folder : null;
+}
+
+/**
+ * When the plugin was first installed, in milliseconds, from the same entry
+ * as its folder. Null when the record has no readable `installedAt`.
+ */
+export function installedAt(
+  installedPath: string,
+  pluginId: string,
+): number | null {
+  const value = installEntry(installedPath, pluginId)?.installedAt;
+  const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(time) ? time : null;
+}
+
+function installEntry(
+  installedPath: string,
+  pluginId: string,
+): Record<string, unknown> | undefined {
+  if (!existsSync(installedPath)) return undefined;
   const installed = readJson(installedPath);
   const plugins = isObject(installed) ? installed.plugins : undefined;
   const entries = isObject(plugins) ? plugins[pluginId] : undefined;
-  if (!Array.isArray(entries)) return null;
+  if (!Array.isArray(entries)) return undefined;
   const installs = entries.filter(isObject);
-  const pick = installs.find((e) => e.scope === "user") ?? installs[0];
-  const folder = pick?.installPath;
-  return typeof folder === "string" && existsSync(folder) ? folder : null;
+  return installs.find((e) => e.scope === "user") ?? installs[0];
 }
 
 /** The `key: value` lines of a file's front matter. */
@@ -327,10 +351,12 @@ function row(
 function pluginRow(
   id: string,
   folder: string | null,
+  installed: number | null,
   usage: UsageRecord,
   now: number,
   days: number,
 ): PluginRow {
+  const recent = installed !== null && now - installed < days * DAY;
   if (!folder) {
     return {
       id,
@@ -340,6 +366,7 @@ function pluginRow(
       hooks: false,
       mcp: false,
       idleDays: null,
+      recent,
       unused: false,
     };
   }
@@ -400,7 +427,11 @@ function pluginRow(
     hooks: isFile(join(root, "hooks", "hooks.json")) || "hooks" in manifest,
     mcp: isFile(join(root, ".mcp.json")) || "mcpServers" in manifest,
     idleDays: idle.length > 0 ? Math.min(...idle) : null,
-    unused: skills.length > 0 && skills.every((skill) => skill.unused),
+    recent,
+    unused:
+      !recent &&
+      skills.some((skill) => skill.listed) &&
+      skills.every((skill) => skill.unused),
   };
 }
 
@@ -424,7 +455,14 @@ export function hiddenBySettings(settingsPath: string): Set<string> {
 export function buildReport(paths: Paths, now: number, days: number): Report {
   const usage = readUsage(paths.state);
   const plugins = enabledPlugins(paths.settings).map((id) =>
-    pluginRow(id, installFolder(paths.installed, id), usage, now, days),
+    pluginRow(
+      id,
+      installFolder(paths.installed, id),
+      installedAt(paths.installed, id),
+      usage,
+      now,
+      days,
+    ),
   );
   const hidden = hiddenBySettings(paths.settings);
   const own = skillsIn(paths.skillsDir)
@@ -477,7 +515,7 @@ export function render(report: Report): string {
   }
 
   const partial = found
-    .filter((plugin) => !plugin.unused)
+    .filter((plugin) => !plugin.unused && !plugin.recent)
     .map((plugin) => ({
       plugin,
       stale: plugin.skills.filter((skill) => skill.unused && skill.listed),

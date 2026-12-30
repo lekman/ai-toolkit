@@ -16,6 +16,7 @@ import {
   enabledPlugins,
   frontMatter,
   hiddenBySettings,
+  installedAt,
   installFolder,
   main,
   type Paths,
@@ -461,4 +462,74 @@ test("an own skill hidden through skillOverrides is not offered again", () => {
   expect(report.own.find((s) => s.name === "mine")?.listed).toBe(false);
   expect(report.own.find((s) => s.name === "fresh")?.listed).toBe(true);
   expect(render(report)).toContain("Your own skills, unused (0)");
+});
+
+/** Add an enabled plugin with the given install time to the fixture. */
+function addPlugin(id: string, folder: string, installedAt: string): void {
+  const settings = JSON.parse(readFileSync(paths.settings, "utf8"));
+  settings.enabledPlugins[id] = true;
+  write(paths.settings, JSON.stringify(settings));
+  const installed = JSON.parse(readFileSync(paths.installed, "utf8"));
+  installed.plugins[id] = [{ scope: "user", installPath: folder, installedAt }];
+  write(paths.installed, JSON.stringify(installed));
+}
+
+test("a plugin installed inside the window is not judged", () => {
+  const now = Date.UTC(2026, 0, 31);
+  fixture(now);
+  const fresh = join(dir, "cache", "fresh", "1.0.0");
+  skill(join(fresh, "skills", "new"), "new");
+  addPlugin("fresh@market", fresh, new Date(now - 2 * DAY).toISOString());
+  const old = join(dir, "cache", "old", "1.0.0");
+  skill(join(old, "skills", "stale"), "stale");
+  addPlugin("old@market", old, new Date(now - 30 * DAY).toISOString());
+
+  const report = buildReport(paths, now, 30);
+  const byId = (id: string) => report.plugins.find((p) => p.id === id);
+  expect(byId("fresh@market")?.recent).toBe(true);
+  expect(byId("fresh@market")?.unused).toBe(false);
+  expect(byId("old@market")?.recent).toBe(false);
+  expect(byId("old@market")?.unused).toBe(true);
+
+  const text = render(report);
+  expect(text).not.toContain("fresh@market");
+  expect(text).toContain("old@market");
+});
+
+test("a plugin with no skill in the model's list is not offered", () => {
+  const now = Date.UTC(2026, 0, 31);
+  fixture(now);
+  const quiet = join(dir, "cache", "quiet", "1.0.0");
+  skill(
+    join(quiet, "skills", "typed"),
+    "typed",
+    "disable-model-invocation: true\n",
+  );
+  addPlugin("quiet@market", quiet, new Date(now - 90 * DAY).toISOString());
+
+  const report = buildReport(paths, now, 30);
+  const quietRow = report.plugins.find((p) => p.id === "quiet@market");
+  expect(quietRow?.skills.every((s) => s.unused)).toBe(true);
+  expect(quietRow?.unused).toBe(false);
+  expect(render(report)).not.toContain("quiet@market");
+});
+
+test("installedAt reads the time of the entry the folder comes from", () => {
+  write(
+    paths.installed,
+    JSON.stringify({
+      plugins: {
+        "a@m": [
+          { scope: "project", installedAt: "2026-01-01T00:00:00.000Z" },
+          { scope: "user", installedAt: "2026-01-02T00:00:00.000Z" },
+        ],
+        "b@m": [{ scope: "user", installedAt: "not a date" }],
+        "c@m": [{ scope: "user" }],
+      },
+    }),
+  );
+  expect(installedAt(paths.installed, "a@m")).toBe(Date.UTC(2026, 0, 2));
+  expect(installedAt(paths.installed, "b@m")).toBeNull();
+  expect(installedAt(paths.installed, "c@m")).toBeNull();
+  expect(installedAt(paths.installed, "missing@m")).toBeNull();
 });

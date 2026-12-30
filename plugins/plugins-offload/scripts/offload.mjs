@@ -52,17 +52,24 @@ function enabledPlugins(settingsPath) {
   return Object.entries(enabled).filter(([, on]) => on === true).map(([id]) => id).sort();
 }
 function installFolder(installedPath, pluginId) {
+  const folder = installEntry(installedPath, pluginId)?.installPath;
+  return typeof folder === "string" && existsSync(folder) ? folder : null;
+}
+function installedAt(installedPath, pluginId) {
+  const value = installEntry(installedPath, pluginId)?.installedAt;
+  const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(time) ? time : null;
+}
+function installEntry(installedPath, pluginId) {
   if (!existsSync(installedPath))
-    return null;
+    return;
   const installed = readJson(installedPath);
   const plugins = isObject(installed) ? installed.plugins : undefined;
   const entries = isObject(plugins) ? plugins[pluginId] : undefined;
   if (!Array.isArray(entries))
-    return null;
+    return;
   const installs = entries.filter(isObject);
-  const pick = installs.find((e) => e.scope === "user") ?? installs[0];
-  const folder = pick?.installPath;
-  return typeof folder === "string" && existsSync(folder) ? folder : null;
+  return installs.find((e) => e.scope === "user") ?? installs[0];
 }
 function frontMatter(text) {
   const fields = {};
@@ -182,7 +189,8 @@ function row(id, found, usage, names, now, days) {
     unused: idleDays === null || idleDays >= days
   };
 }
-function pluginRow(id, folder, usage, now, days) {
+function pluginRow(id, folder, installed, usage, now, days) {
+  const recent = installed !== null && now - installed < days * DAY;
   if (!folder) {
     return {
       id,
@@ -192,6 +200,7 @@ function pluginRow(id, folder, usage, now, days) {
       hooks: false,
       mcp: false,
       idleDays: null,
+      recent,
       unused: false
     };
   }
@@ -230,7 +239,8 @@ function pluginRow(id, folder, usage, now, days) {
     hooks: isFile(join(root, "hooks", "hooks.json")) || "hooks" in manifest,
     mcp: isFile(join(root, ".mcp.json")) || "mcpServers" in manifest,
     idleDays: idle.length > 0 ? Math.min(...idle) : null,
-    unused: skills.length > 0 && skills.every((skill) => skill.unused)
+    recent,
+    unused: !recent && skills.some((skill) => skill.listed) && skills.every((skill) => skill.unused)
   };
 }
 function hiddenBySettings(settingsPath) {
@@ -244,7 +254,7 @@ function hiddenBySettings(settingsPath) {
 }
 function buildReport(paths, now, days) {
   const usage = readUsage(paths.state);
-  const plugins = enabledPlugins(paths.settings).map((id) => pluginRow(id, installFolder(paths.installed, id), usage, now, days));
+  const plugins = enabledPlugins(paths.settings).map((id) => pluginRow(id, installFolder(paths.installed, id), installedAt(paths.installed, id), usage, now, days));
   const hidden = hiddenBySettings(paths.settings);
   const own = skillsIn(paths.skillsDir).map((skill) => ({
     ...skill,
@@ -282,7 +292,7 @@ function render(report) {
     const last = plugin.idleDays === null ? "never used" : `last use ${idleText(plugin.idleDays)} ago`;
     lines.push(`  ${plugin.id.padEnd(width)}   ${count.padEnd(9)}   ${last}${stillRuns(plugin)}`);
   }
-  const partial = found.filter((plugin) => !plugin.unused).map((plugin) => ({
+  const partial = found.filter((plugin) => !plugin.unused && !plugin.recent).map((plugin) => ({
     plugin,
     stale: plugin.skills.filter((skill) => skill.unused && skill.listed)
   })).filter(({ stale }) => stale.length > 0);
@@ -372,13 +382,14 @@ function startedDirectly() {
 if (startedDirectly())
   process.exit(main(process.argv.slice(2)));
 export {
-  render,
-  readUsage,
-  main,
-  installFolder,
-  hiddenBySettings,
-  frontMatter,
-  enabledPlugins,
+  buildReport,
   defaultPaths,
-  buildReport
+  enabledPlugins,
+  frontMatter,
+  hiddenBySettings,
+  installFolder,
+  installedAt,
+  main,
+  readUsage,
+  render
 };
